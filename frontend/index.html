@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>知识中心 · 行测研习室</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="data.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <a class="brand" href="index.html"><span class="brand-symbol">∑</span><span>行测研习室<small>MATH WORKSPACE</small></span></a>
+    <div class="rail-label">学习工作台</div>
+    <div class="rail-current"><span aria-hidden="true">▤</span> 知识中心</div>
+    <a class="practice-nav" href="practice.html">▷　专项训练</a>
+    <div class="rail-footer"><span class="online-dot"></span> 本地知识库<br><span class="rail-hint">数据保存在项目文件中</span></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div><span class="top-caption">学习工作台</span><span class="top-slash">/</span><strong>知识中心</strong></div><div class="top-actions"><span class="local-label">本地阅读</span><button id="theme" class="icon-button" type="button" aria-label="切换主题">☾</button></div></header>
+    <div class="page-heading"><div><p class="eyebrow">KNOWLEDGE CENTER</p><h1>知识中心</h1><p class="subtitle">从数学模型出发，理解每一种解题思路。</p></div><label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="搜索知识、公式、题目或 ID" aria-label="搜索知识、公式、题目或 ID"><kbd>/</kbd></label></div>
+    <div class="workspace">
+      <aside class="panel tree-panel"><div class="panel-heading"><div><h2>知识目录</h2><p>数量关系 · 三级分类</p></div><span id="tree-count" class="count" aria-live="polite"></span></div><label class="draft-toggle"><input id="show-drafts" type="checkbox"> <span>查看草稿与候选分类</span></label><div id="tree" class="tree"></div></aside>
+      <section id="content" class="panel content" aria-label="知识详情"></section>
+      <aside id="context" class="panel context"></aside>
+    </div>
+  </main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

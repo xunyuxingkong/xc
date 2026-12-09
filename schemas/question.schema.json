@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "module": {
+      "enum": [
+        "quantitative"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "original",
+            "user_provided",
+            "exam"
+          ]
+        },
+        "exam": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ]
+        },
+        "region": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ]
+        },
+        "year": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ]
+        },
+        "paper": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ]
+        },
+        "number": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ]
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verified": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "exam",
+        "region",
+        "year",
+        "paper",
+        "number",
+        "reference",
+        "verified"
+      ],
+      "additionalProperties": false
+    },
+    "stem": {
+      "type": "string",
+      "minLength": 1
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "key",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "correct_answer": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "question_type": {
+      "enum": [
+        "single_choice",
+        "calculation"
+      ]
+    },
+    "primary_node_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "related_node_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "method_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "difficulty": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "target_time_seconds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "solutions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "standard",
+              "shortcut"
+            ]
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "type",
+          "content"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "pitfalls": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "verified",
+        "published",
+        "deprecated"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "module",
+    "source",
+    "stem",
+    "options",
+    "correct_answer",
+    "question_type",
+    "primary_node_id",
+    "related_node_ids",
+    "method_ids",
+    "difficulty",
+    "target_time_seconds",
+    "solutions",
+    "pitfalls",
+    "assets",
+    "status"
+  ],
+  "additionalProperties": false
+}

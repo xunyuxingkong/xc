@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+/data/
+*.sqlite
+*.sqlite3
+report.txt
+drafts/
+previews/
+.workbuddy/screenshots/
