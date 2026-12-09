@@ -126,7 +126,7 @@ function xopp(strokeText) {
       await waitFor(async () => evaluate('document.readyState === "complete" && !!window.KNOWLEDGE_DATA && !!document.querySelector("#start")'), '页面加载');
       await evaluate('document.querySelector("#start").click()');
       await waitFor(async () => evaluate('document.querySelector("#workbench").hidden === false'), '工作台展开');
-      await waitFor(async () => !(await draftText()).includes('正在读取'), '草稿状态就绪');
+      await waitFor(async () => /尚未创建|预览更新于|草稿读取失败/.test(await draftText()), '草稿状态就绪');
     }
     const switchQuestion = id => evaluate(`(() => { const s = document.querySelector('#question-select'); s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event('change', {bubbles:true})); return true; })()`);
     const imageReady = () => evaluate('(() => { const img = document.querySelector("#preview-image"); return !img.hidden && img.complete && img.naturalWidth > 0; })()');

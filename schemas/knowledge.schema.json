@@ -8,7 +8,12 @@
     },
     "module": {
       "enum": [
-        "quantitative"
+        "political_theory",
+        "general_knowledge",
+        "verbal_reasoning",
+        "quantitative",
+        "logical_reasoning",
+        "data_analysis"
       ]
     },
     "category_id": {
@@ -43,7 +48,10 @@
       "maximum": 5
     },
     "target_time_seconds": {
-      "type": "integer",
+      "type": [
+        "integer",
+        "null"
+      ],
       "minimum": 1
     },
     "status": {
@@ -108,8 +116,7 @@
           "conditions"
         ],
         "additionalProperties": false
-      },
-      "minItems": 1
+      }
     },
     "question_ids": {
       "type": "array",
@@ -121,6 +128,123 @@
     "version": {
       "type": "integer",
       "minimum": 1
+    },
+    "schema_version": {
+      "const": 2
+    },
+    "kind": {
+      "enum": [
+        "concept",
+        "fact",
+        "indicator",
+        "logic_model",
+        "math_model",
+        "rule",
+        "strategy",
+        "theory"
+      ]
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "uniqueItems": true
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "uniqueItems": true
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "statement",
+          "conditions",
+          "exceptions"
+        ],
+        "additionalProperties": false
+      },
+      "uniqueItems": true
+    },
+    "source_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "uniqueItems": true
+    },
+    "effective_from": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "effective_to": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "verified_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "review_due": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "reviewer_note": {
+      "type": [
+        "string",
+        "null"
+      ]
     }
   },
   "required": [
@@ -141,5 +265,53 @@
     "question_ids",
     "version"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "schema_version"
+        ]
+      },
+      "then": {
+        "required": [
+          "kind",
+          "tags",
+          "source_refs"
+        ]
+      },
+      "else": {
+        "properties": {
+          "module": {
+            "const": "quantitative"
+          },
+          "formulas": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "math_model",
+              "indicator"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "formulas": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ]
 }

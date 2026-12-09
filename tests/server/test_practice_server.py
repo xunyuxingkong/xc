@@ -14,8 +14,11 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import practice_server as server_module  # noqa: E402
 
 
-def request(port, path, method='GET'):
-    req = urllib.request.Request(f'http://127.0.0.1:{port}{path}', method=method)
+def request(port, path, method='GET', headers=None):
+    if method == 'POST' and headers is None:
+        _, status = request(port, '/api/status')
+        headers = {'X-Xingce-Session': json.loads(status)['session_token']}
+    req = urllib.request.Request(f'http://127.0.0.1:{port}{path}', method=method, headers=headers or {})
     try:
         with urllib.request.urlopen(req, timeout=10) as response:
             return response.status, response.read()
@@ -125,6 +128,15 @@ class HttpApiTest(unittest.TestCase):
         data = json.loads(body)
         self.assertFalse(data['available'])
         self.assertIsNone(data['xournalpp'])
+
+    def test_write_requires_same_origin_and_session_token(self):
+        path = '/api/drafts/Q-HTTP-000999/create'
+        self.assertEqual(request(self.port, path, 'POST', {})[0], 403)
+        token = json.loads(request(self.port, '/api/status')[1])['session_token']
+        headers = {'Origin': 'https://example.invalid', 'X-Xingce-Session': token}
+        self.assertEqual(request(self.port, path, 'POST', headers)[0], 403)
+        self.assertFalse(self.store.path('Q-HTTP-000999').exists())
+        self.assertEqual(request(self.port, '/api/status', headers={'Host': 'example.invalid'})[0], 403)
 
     def test_draft_lifecycle(self):
         status, body = request(self.port, '/api/drafts/Q-HTTP-000001')

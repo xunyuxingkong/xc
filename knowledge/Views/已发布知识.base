@@ -1,0 +1,12 @@
+filters:
+  and:
+    - 'status == "published"'
+    - 'schema_version == 2'
+views:
+  - type: table
+    name: 已发布知识
+    order:
+      - file.name
+      - module
+      - kind
+      - difficulty

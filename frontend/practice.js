@@ -9,6 +9,26 @@
   const state = {question:null, answer:null, submitted:false, elapsed:0, started:0, dirty:false, saveTimer:0, draft:null, pollTimer:0, server:null};
   const storageKey = id => `xingce-practice-answer-v${ANSWER_VERSION}:${id}`;
 
+  $('#export-legacy').onclick = () => {
+    const records = {};
+    try {
+      for (const question of questions) {
+        const value = localStorage.getItem(storageKey(question.id));
+        if (value) records[question.id] = JSON.parse(value);
+      }
+    } catch (_) {
+      setStatus('读取旧作答记录失败', 'error');
+      return;
+    }
+    const blob = new Blob([JSON.stringify({format:'xingce-browser-answers-v2', records}, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'xingce-browser-answers.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   function currentElapsed() { return state.elapsed + (state.started ? Date.now() - state.started : 0); }
   function clock(ms) { return new Date(ms).toLocaleTimeString('zh-CN',{hour12:false}); }
   function setStatus(text, kind) {
@@ -109,7 +129,10 @@
 
   /* 草稿：文件由本地服务管理，页面只读取状态、触发导出和打开 Xournal++。 */
   async function api(path, options) {
-    const response = await fetch(path, {cache:'no-store', ...options});
+    const headers = options?.method === 'POST'
+      ? {'X-Xingce-Session': state.server?.session_token || ''}
+      : {};
+    const response = await fetch(path, {cache:'no-store', ...options, headers});
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `请求失败（${response.status}）`);
     return data;

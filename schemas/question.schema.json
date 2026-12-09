@@ -8,7 +8,12 @@
     },
     "module": {
       "enum": [
-        "quantitative"
+        "political_theory",
+        "general_knowledge",
+        "verbal_reasoning",
+        "quantitative",
+        "logical_reasoning",
+        "data_analysis"
       ]
     },
     "source": {
@@ -87,18 +92,56 @@
         "properties": {
           "key": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "\\S"
           },
           "text": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "latex": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "asset_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "alt": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
           }
         },
         "required": [
-          "key",
-          "text"
+          "key"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "text"
+            ]
+          },
+          {
+            "required": [
+              "latex"
+            ]
+          },
+          {
+            "required": [
+              "asset_ids"
+            ]
+          }
+        ]
       },
       "minItems": 1
     },
@@ -114,7 +157,8 @@
     "question_type": {
       "enum": [
         "single_choice",
-        "calculation"
+        "calculation",
+        "multiple_choice"
       ]
     },
     "primary_node_id": {
@@ -189,6 +233,88 @@
         "published",
         "deprecated"
       ]
+    },
+    "schema_version": {
+      "const": 2
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "group_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "material_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "uniqueItems": true
+    },
+    "paper_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "uniqueItems": true
+    },
+    "explanation_status": {
+      "enum": [
+        "draft",
+        "verified",
+        "published",
+        "deprecated"
+      ]
+    },
+    "source_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "content_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "grading": {
+      "type": "object",
+      "properties": {
+        "answers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "units": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "tolerance": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "answers",
+        "units",
+        "tolerance"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
@@ -209,5 +335,47 @@
     "assets",
     "status"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "schema_version"
+        ]
+      },
+      "then": {
+        "required": [
+          "revision",
+          "group_id",
+          "material_ids",
+          "paper_refs",
+          "explanation_status",
+          "source_ref"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "question_type": {
+                  "const": "calculation"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "grading"
+              ]
+            }
+          }
+        ]
+      },
+      "else": {
+        "properties": {
+          "module": {
+            "const": "quantitative"
+          }
+        }
+      }
+    }
+  ]
 }

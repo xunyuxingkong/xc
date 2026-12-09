@@ -1,12 +1,40 @@
-# 行测数量关系知识库
+# 行测研习室
 
-本项目按 [项目设计](xingce_project_design_v1.1.md) 建设文件优先的数量关系知识库。`frontend/index.html` 是基于真实知识源的离线阅读界面；`frontend/practice.html` 是专项训练页，草稿交给 Xournal++，需要本地草稿服务；`xingce_ui_prototype.html` 是独立设计参考，不读取真实知识库。
+项目按 [v2.0 架构](docs/decisions/xc_architecture_v2.0.md) 迁移为全行测独立桌面客户端。目前六模块共有 11 个知识草稿、11 道题目草稿及一份原创模拟样卷。在桌面端开启「查看待审核内容」可体验这些内容。迁移期可继续用旧网页和草稿服务。[v1.1](xingce_project_design_v1.1.md) 和 HTML 原型是历史设计参考。
+
+## 启动桌面客户端
+
+```powershell
+python -m pip install -r requirements-desktop.txt
+python -m xc
+```
+
+程序从资料根目录读取 `knowledge/`、`questions/` 和 `schemas/`，后台更新 `data/index.sqlite3`。作答、考试和复习记录另存于 `data/user.sqlite3`。在 Obsidian 中将 `knowledge/` 作为 Vault 打开即可共用源文件。桌面草稿保留原来的 .xopp 文件，支持翻页预览、调用 Xournal++ 原生编辑和恢复备份。旧版网页作答可在原训练页导出，再通过桌面端「应用」菜单导入。
+
+导入新题目时先运行 `python scripts/import_questions.py <文件>` 预检，确认后加 `--apply`。当前接收 v2 草稿及其已存在的知识草稿引用。AI 功能可通过 `XC_AI_ENDPOINT`、`XC_AI_MODEL`、`XC_AI_API_KEY` 配置，在提案审核页主动发送选定题文。文件提案需预览差异并经人工确认后写入。
+
+验证入口为 `python scripts/check_all.py --unit --desktop`。打包时在 Windows 安装 PyInstaller 后运行 `scripts/build_desktop.ps1`，产物位于 `data/release/dist/xc/`，请保持整个目录一起使用。备份可用 `python scripts/backup_v2_baseline.py --extract <归档> --destination <新目录>` 解包恢复。
+
+阶段 0 的独立 Qt 预研入口为 `python scripts/desktop_poc.py`；运行环境和结果见[阶段 0 记录](docs/decisions/0003-v2-phase-zero.md)。执行 `python scripts/backup_v2_baseline.py` 会在被 Git 忽略的 `data/backups/v2-baseline/` 中生成带 SHA256 清单的迁移前快照。
+
+## Obsidian 与 Xournal++ 联动
+
+知识笔记通过 `obsidian://open?path=<绝对路径>` 唤起 Obsidian 打开；文件不属于任何已注册 Vault 时 Obsidian 会静默失败，因此客户端先读 Vault 注册表判断，拒绝时提示改用「打开 Vault 文件夹」或「在本地编辑器中打开」。草稿由 Xournal++ 原生编辑，客户端只负责 .xopp 文件与预览图，并可把 Xournal++ 窗口与客户端并排；把原生窗口停靠进客户端尚未实现，客户端没有该入口。实测结果、未验证项和回退方法见[联动记录](docs/decisions/0005-obsidian-xournal-linkage.md)。
+
+实机校验脚本（需要 PySide6，且 Obsidian 已在运行）：
+
+```powershell
+python scripts/obsidian_link_check.py --root <资料根目录> --data-dir <数据目录> --expect open
+python scripts/xournal_link_check.py --root <资料根目录> --data-dir <数据目录>
+```
+
+`xournal_link_check.py` 会向草稿写入模拟笔迹，请指向集成数据目录；草稿已有内容时脚本会拒绝执行，除非加 `--force`。
 
 ## 当前内容
 
 - `knowledge/taxonomy.yaml` 是分类权威来源；`candidate` 仅表示目录候选，`draft` 表示已有草稿，不代表审核通过。
 - `knowledge/quantitative/` 保存 6 个知识草稿；`knowledge/methods/` 保存 14 个通用方法草稿。
-- `questions/` 包含 1 道来源未核实的整理题和 5 道原创练习；整理题依据设计文档，工作区没有原截图，题意中的直接返回及双向同耗时是整理假设。
+- `questions/` 包含 1 道来源未核实的整理题和 10 道原创练习。整理题依据设计文档，题意中的直接返回及双向同耗时是整理假设。
 - `schemas/` 定义分类、知识 front matter 和题目格式；`templates/` 提供新增模板。
 - `scripts/validate.py` 检查格式、ID、状态、主要引用和题目基本约束；`scripts/report.py` 从源文件输出分类统计和公式索引，不另存权威副本。
 - `tests/math/` 独立枚举验证同和值特殊公式；自动测试通过不等于人工审核或证明所有适用条件。
@@ -55,4 +83,4 @@ Xournal++ 路径按 `--xournalpp` 参数、`XOURNALPP_EXE` 环境变量、`tools
 4. 方法可参考 `templates/method.md` 编写。数学特殊公式需增加独立枚举或推导测试，并覆盖不适用情形。
 5. 运行上面的校验、数学测试和报告；检查输出后再人工审核。校验通过不自动发布。
 
-校验只核对结构和引用，不能证明题干充分、答案正确或来源真实。部分未被当前知识节点引用的方法仍仅有简短草稿，需在使用前补充例子和边界。持久化训练历史、SQLite 和 AI 功能留待后续阶段。
+校验核对结构和引用，题目来源与知识发布仍由人工审核。已实现范围与待验收项见[桌面迁移记录](docs/decisions/0004-v2-desktop.md)。
