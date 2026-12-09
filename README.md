@@ -9,6 +9,8 @@ python -m pip install -r requirements-desktop.txt
 python -m xc
 ```
 
+Windows 下也可以直接双击项目根目录的 `启动客户端.bat`：它自行定位项目根目录、设置 `PYTHONPATH` 与 UTF-8，并用 `pythonw` 启动，不弹控制台窗口。缺少 PySide6 或 Python 时会在窗口里给出提示。
+
 程序从资料根目录读取 `knowledge/`、`questions/` 和 `schemas/`，后台更新 `data/index.sqlite3`。作答、考试和复习记录另存于 `data/user.sqlite3`。在 Obsidian 中将 `knowledge/` 作为 Vault 打开即可共用源文件。桌面草稿保留原来的 .xopp 文件，支持翻页预览、调用 Xournal++ 原生编辑和恢复备份。之前从旧网页导出的作答记录仍可用「应用 → 导入旧网页答题记录」导入；网页端本身已移除，未导出过的浏览器记录需要从 Git 历史取回旧页面自行导出。
 
 导入新题目时先运行 `python scripts/import_questions.py <文件>` 预检，确认后加 `--apply`。当前接收 v2 草稿及其已存在的知识草稿引用。AI 功能可通过 `XC_AI_ENDPOINT`、`XC_AI_MODEL`、`XC_AI_API_KEY` 配置，在提案审核页主动发送选定题文。文件提案需预览差异并经人工确认后写入。
