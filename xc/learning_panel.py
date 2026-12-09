@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (
 )
 
 from scripts.catalog import MODULES
-from .desktop import ROLE
+from .desktop import ROLE, placeholder
 
 
 class LearningPanel(QWidget):
@@ -16,6 +16,7 @@ class LearningPanel(QWidget):
         self.history = QListWidget()
         self.reviews = QListWidget()
         self.stats = QLabel()
+        self.stats.setObjectName("Caption")
         self.stats.setWordWrap(True)
         panel = QWidget()
         controls = QHBoxLayout()
@@ -29,16 +30,22 @@ class LearningPanel(QWidget):
         left.addWidget(self.reviews)
         left.addLayout(controls)
         tabs = QTabWidget()
+        tabs.setObjectName("InnerTabs")
         tabs.addTab(self.history, "作答历史")
         tabs.addTab(panel, "错题与复习")
         summary = QWidget()
         QVBoxLayout(summary).addWidget(self.stats)
         tabs.addTab(summary, "学习统计")
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
         layout.addWidget(tabs)
         reload = QPushButton("刷新")
         reload.clicked.connect(self.reload)
-        layout.addWidget(reload)
+        footer = QHBoxLayout()
+        footer.addStretch()
+        footer.addWidget(reload)
+        layout.addLayout(footer)
 
     def reload(self):
         module, drafts = self.module(), self.drafts()
@@ -57,6 +64,10 @@ class LearningPanel(QWidget):
             if row["module"] == module:
                 item = QListWidgetItem(f"{row['due']} · {row['question_id']} · {row['reason'] or '未记录错因'}", self.reviews)
                 item.setData(ROLE, row)
+        if not self.history.count():
+            self.history.addItem(placeholder("完成一次专项训练后，作答记录会显示在这里。"))
+        if not self.reviews.count():
+            self.reviews.addItem(placeholder("暂无待复习题目。答错的题会自动进入复习计划。"))
         items = self.training.statistics(module=module, drafts=drafts).get(module)
         label = MODULES[module][0]
         if not items:

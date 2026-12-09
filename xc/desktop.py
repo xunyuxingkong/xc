@@ -1,13 +1,16 @@
 """Qt Widgets application shell for the shared Vault and training services."""
 import json
 import logging
+import re
 import sys
 from html import escape
 
 from PySide6.QtCore import QByteArray, QLockFile, QRunnable, Qt, QSettings, QThreadPool, QTimer, QUrl, QObject, Signal
-from PySide6.QtGui import QDesktopServices, QPalette, QColor, QTextDocument
+from PySide6.QtGui import (
+    QColor, QDesktopServices, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextDocument,
+)
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+    QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSplitter, QTabWidget,
     QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
@@ -15,11 +18,19 @@ from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
 from scripts.catalog import MODULES
+from . import theme
 from .obsidian import Link, ObsidianLink, note_is_open
 from .render import mathml
 from .repository import IndexStatus, Repository
 
 ROLE = Qt.ItemDataRole.UserRole
+
+
+def placeholder(text):
+    """A non-selectable hint row for empty lists."""
+    item = QListWidgetItem(text)
+    item.setFlags(Qt.ItemFlag.NoItemFlags)
+    return item
 
 
 class LocalBrowser(QTextBrowser):
@@ -32,8 +43,53 @@ class LocalBrowser(QTextBrowser):
         return QByteArray()
 
     def markdown(self, value):
+        # The body keeps its formulas as LaTeX; show them as inline code instead of
+        # bare $$ delimiters. The rendered block above the text carries the maths.
+        value = re.sub(r"\$\$(.+?)\$\$", lambda match: "`" + match.group(1).strip() + "`",
+                       value, flags=re.DOTALL)
         self.document().setMarkdown(value, QTextDocument.MarkdownFeature.MarkdownDialectGitHub |
                                     QTextDocument.MarkdownFeature.MarkdownNoHTML)
+        self.relax()
+
+    def setPlainText(self, value):
+        super().setPlainText(value)
+        self.relax()
+
+    def relax(self):
+        """Give body text room to breathe: 1.6 line height and block spacing."""
+        document = self.document()
+        document.setDocumentMargin(4)
+        cursor = QTextCursor(document)
+        cursor.select(QTextCursor.SelectionType.Document)
+        block = QTextBlockFormat()
+        block.setLineHeight(160, QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
+        block.setBottomMargin(7)
+        cursor.mergeBlockFormat(block)
+        self.tint_formulas()
+
+    def tint_formulas(self):
+        """Inline formulas arrive as code spans; colour them like knowledge links."""
+        document = self.document()
+        ranges = []
+        current = document.begin()
+        while current.isValid():
+            iterator = current.begin()
+            while not iterator.atEnd():
+                fragment = iterator.fragment()
+                if fragment.isValid() and fragment.charFormat().fontFixedPitch():
+                    ranges.append((fragment.position(), fragment.length()))
+                iterator += 1
+            current = current.next()
+        if not ranges:
+            return
+        tint = QTextCharFormat()
+        tint.setForeground(QColor(theme.tokens(theme.current_dark())["accent"]))
+        tint.setFontWeight(600)
+        cursor = QTextCursor(document)
+        for start, length in ranges:
+            cursor.setPosition(start)
+            cursor.setPosition(start + length, QTextCursor.MoveMode.KeepAnchor)
+            cursor.mergeCharFormat(tint)
 
 
 class LocalPage(QWebEnginePage):
@@ -41,10 +97,23 @@ class LocalPage(QWebEnginePage):
         return url.scheme() == "data"
 
 
+def formula_html(latex_items, dark=False):
+    """Centred formula block that inherits the theme colours."""
+    values = theme.tokens(dark)
+    style = (
+        "<meta charset='utf-8'><style>"
+        "html,body{margin:0;padding:0;background:__BG__;overflow:hidden;}"
+        "body{display:flex;flex-direction:column;justify-content:center;height:100%;"
+        "font-family:'Cambria Math','Latin Modern Math',serif;color:__FG__;"
+        "font-size:19px;line-height:1.6;text-align:center;}"
+        "math{display:block;margin:2px auto;}"
+        "</style>"
+    ).replace("__BG__", values["surface"]).replace("__FG__", values["text"])
+    return style + "".join(mathml(item) for item in latex_items)
+
+
 class IndexSignals(QObject):
     result = Signal(object)
-
-
 class IndexJob(QRunnable):
     def __init__(self, repository):
         super().__init__()
@@ -78,12 +147,23 @@ class KnowledgePanel(QWidget):
         self.tree.currentItemChanged.connect(self.show_item)
         left = QWidget()
         columns = QVBoxLayout(left)
+        columns.setContentsMargins(0, 0, 0, 0)
+        columns.setSpacing(8)
         columns.addWidget(self.search)
         columns.addWidget(self.tree)
 
         self.heading = QLabel("知识中心")
-        self.heading.setStyleSheet("font-size: 18pt; font-weight: 600")
+        self.heading.setObjectName("PageTitle")
         self.heading.setTextFormat(Qt.TextFormat.PlainText)
+        self.badge = QLabel()
+        self.badge.setObjectName("BadgePending")
+        self.badge.hide()
+        title_row = QHBoxLayout()
+        title_row.setContentsMargins(0, 0, 0, 0)
+        title_row.setSpacing(9)
+        title_row.addWidget(self.heading)
+        title_row.addWidget(self.badge, 0, Qt.AlignmentFlag.AlignVCenter)
+        title_row.addStretch()
         self.body = LocalBrowser()
         self.formula = QWebEngineView()
         page = LocalPage(self.formula)
@@ -94,35 +174,55 @@ class KnowledgePanel(QWidget):
                      QWebEngineSettings.WebAttribute.JavascriptEnabled):
             preferences.setAttribute(flag, False)
         self.formula.setMaximumHeight(150)
-        self.formula.hide()
+        self.formula.setMinimumHeight(46)
+        self.formula_card = QFrame()
+        self.formula_card.setObjectName("FormulaCard")
+        card_layout = QVBoxLayout(self.formula_card)
+        card_layout.setContentsMargins(1, 1, 1, 1)
+        card_layout.addWidget(self.formula)
+        self.formula_card.hide()
         self.copy = QPushButton("复制 LaTeX")
+        self.copy.setProperty("variant", "ghost")
         self.copy.clicked.connect(lambda: QApplication.clipboard().setText(self.current_formula))
         self.obsidian = QPushButton("在 Obsidian 中打开")
+        self.obsidian.setProperty("variant", "primary")
         self.obsidian.clicked.connect(self.open_obsidian)
         self.vault_folder = QPushButton("打开 Vault 文件夹")
+        self.vault_folder.setProperty("variant", "ghost")
         self.vault_folder.clicked.connect(self.open_vault_folder)
         self.local = QPushButton("在本地编辑器中打开")
+        self.local.setProperty("variant", "ghost")
         self.local.clicked.connect(self.open_local)
         buttons = QHBoxLayout()
+        buttons.setContentsMargins(0, 0, 0, 0)
+        buttons.setSpacing(8)
         for button in (self.copy, self.obsidian, self.vault_folder, self.local):
             buttons.addWidget(button)
         buttons.addStretch()
         reader = QWidget()
         content = QVBoxLayout(reader)
-        content.addWidget(self.heading)
-        content.addWidget(self.formula)
+        content.setContentsMargins(0, 0, 0, 0)
+        content.setSpacing(10)
+        content.addLayout(title_row)
+        content.addWidget(self.formula_card)
         content.addLayout(buttons)
         content.addWidget(self.body)
         self.links = QListWidget()
+        self.links.setWordWrap(True)
+        self.links.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.links.itemActivated.connect(self.follow_link)
         related = QWidget()
         sidebar = QVBoxLayout(related)
-        sidebar.addWidget(QLabel("关联与反向链接"))
+        sidebar.setContentsMargins(0, 0, 0, 0)
+        sidebar.setSpacing(8)
+        caption = QLabel("关联与反向链接")
+        caption.setObjectName("SectionTitle")
+        sidebar.addWidget(caption)
         sidebar.addWidget(self.links)
         split = QSplitter()
         for panel in (left, reader, related):
             split.addWidget(panel)
-        split.setSizes([250, 680, 200])
+        split.setSizes([252, 650, 240])
         old_state = settings.value("knowledge/splitter")
         if old_state:
             split.restoreState(old_state)
@@ -180,18 +280,29 @@ class KnowledgePanel(QWidget):
         if not node:
             self.heading.setText("暂无可读知识")
             self.body.setPlainText("可在顶部打开草稿预览，或切换模块、调整搜索条件。")
-            self.formula.hide()
+            self.badge.hide()
+            self.formula_card.hide()
             self.copy.hide()
             return
         meta = node["meta"]
-        self.heading.setText(meta["title"] + (" · 待审核" if meta["status"] != "published" else ""))
-        self.body.markdown(node["body"])
+        self.heading.setText(meta["title"])
+        published = meta["status"] == "published"
+        self.badge.setText("已发布" if published else "待审核")
+        self.badge.setObjectName("BadgePublished" if published else "BadgePending")
+        self.badge.style().unpolish(self.badge)
+        self.badge.style().polish(self.badge)
+        self.badge.show()
+        body = re.sub(r"^\s*#\s+" + re.escape(meta["title"]) + r"\s*\n", "", node["body"], count=1)
+        self.body.markdown(body)
         formulas = meta["formulas"]
         self.current_formula = "\n".join(formula["latex"] for formula in formulas)
         if formulas:
-            html = "<meta charset='utf-8'>" + "".join(mathml(formula["latex"]) for formula in formulas)
-            self.formula.setHtml(html)
-        self.formula.setVisible(bool(formulas))
+            self.formula.page().setBackgroundColor(
+                QColor(theme.tokens(theme.current_dark())["surface"]))
+            self.formula.setHtml(formula_html([formula["latex"] for formula in formulas],
+                                              theme.current_dark()))
+            self.formula.setFixedHeight(min(148, 44 + 34 * len(formulas)))
+        self.formula_card.setVisible(bool(formulas))
         self.copy.setVisible(bool(formulas))
         forward, backward = self.repo.links(self.current, drafts=self.drafts())
         for prefix, links in (("关联", forward), ("反向", backward)):
@@ -202,6 +313,10 @@ class KnowledgePanel(QWidget):
         for qid in meta["question_ids"]:
             if self.repo.get("question", qid, drafts=self.drafts()):
                 self.links.addItem(f"关联题目 · {qid}")
+
+    def apply_theme(self):
+        """Re-render the formula block so its colours follow the theme."""
+        self.show_item(self.tree.currentItem())
 
     def follow_link(self, item):
         identifier = item.data(ROLE)
@@ -278,14 +393,22 @@ class MainWindow(QMainWindow):
         self.module.setCurrentIndex(max(0, self.module.findData(self.settings.value("module", "quantitative"))))
         self.drafts = QCheckBox("查看待审核内容")
         self.reload_button = QPushButton("刷新资料索引")
+        self.reload_button.setProperty("variant", "ghost")
         self.reload_button.clicked.connect(self.refresh)
         controls = QHBoxLayout()
+        controls.setContentsMargins(12, 8, 12, 8)
+        controls.setSpacing(10)
         controls.addWidget(QLabel("模块"))
         controls.addWidget(self.module)
         controls.addWidget(self.drafts)
         controls.addStretch()
         controls.addWidget(self.reload_button)
+        toolbar = QWidget()
+        toolbar.setObjectName("Toolbar")
+        toolbar.setLayout(controls)
         self.tabs = QTabWidget()
+        self.tabs.setObjectName("MainTabs")
+        self.tabs.setDocumentMode(True)
         self.knowledge = KnowledgePanel(self.repo, self.module.currentData, self.drafts.isChecked, self.settings)
         self.practice = PracticePanel(root, data, self.repo, self.module.currentData, self.drafts.isChecked)
         self.exam = ExamPanel(self.practice, self.repo, self.drafts.isChecked)
@@ -298,8 +421,11 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.review, "提案审核")
         self.tabs.currentChanged.connect(lambda _: self.learning.reload())
         host = QWidget()
+        host.setObjectName("Root")
         layout = QVBoxLayout(host)
-        layout.addLayout(controls)
+        layout.setContentsMargins(14, 12, 14, 10)
+        layout.setSpacing(10)
+        layout.addWidget(toolbar)
         layout.addWidget(self.tabs)
         self.setCentralWidget(host)
         self.module.currentIndexChanged.connect(self.switch_view)
@@ -319,16 +445,9 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def set_dark(self, dark):
-        if dark:
-            palette = QPalette()
-            for role, value in (("Window", "#222831"), ("Base", "#171d25"), ("Button", "#293342"),
-                                ("Text", "#e7edf5"), ("WindowText", "#e7edf5"), ("ButtonText", "#e7edf5"),
-                                ("Highlight", "#365fd5"), ("HighlightedText", "#ffffff")):
-                palette.setColor(getattr(QPalette.ColorRole, role), QColor(value))
-            QApplication.setPalette(palette)
-        else:
-            QApplication.setPalette(QApplication.style().standardPalette())
+        theme.set_dark(QApplication.instance(), dark)
         self.settings.setValue("dark", dark)
+        self.knowledge.apply_theme()
 
     def check_obsidian(self):
         status = self.knowledge.obsidian_link.status(self.repo.root / "knowledge")
@@ -391,14 +510,8 @@ class MainWindow(QMainWindow):
 
 def run(root, data, smoke, screenshot=None):
     app = QApplication.instance() or QApplication(sys.argv[:1])
-    app.setStyle("Fusion")
-    app.setStyleSheet("""
-        QMainWindow, QDialog { font-size: 10pt; }
-        QLineEdit, QComboBox, QPushButton, QSpinBox { min-height: 23px; padding: 3px 7px; }
-        QTabBar::tab { min-height: 27px; padding: 4px 13px; }
-        QListWidget::item, QTreeWidget::item { padding: 3px 5px; }
-        QSplitter::handle { width: 7px; }
-    """)
+    settings = QSettings(str(data / "desktop.ini"), QSettings.Format.IniFormat)
+    theme.set_dark(app, settings.value("dark", False, type=bool))
     lock = QLockFile(str(data / "desktop.lock"))
     if not lock.tryLock(0):
         print("该数据目录已在另一个行测研习室窗口中打开。", file=sys.stderr)

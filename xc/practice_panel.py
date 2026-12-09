@@ -8,8 +8,8 @@ from time import monotonic
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QImage, QPixmap, QTextDocument
 from PySide6.QtWidgets import (
-    QButtonGroup, QCheckBox, QComboBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-    QPushButton, QRadioButton, QScrollArea, QSpinBox, QSplitter, QVBoxLayout, QWidget,
+    QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+    QPushButton, QRadioButton, QScrollArea, QSizePolicy, QSpinBox, QSplitter, QVBoxLayout, QWidget,
 )
 
 from scripts.draft_store import DraftStore, find_xournalpp
@@ -72,9 +72,12 @@ class PracticePanel(QWidget):
         self.questions.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.questions.itemActivated.connect(self.open_question)
         open_button = QPushButton("开始或继续作答")
+        open_button.setProperty("variant", "primary")
         open_button.clicked.connect(lambda: self.open_question(self.questions.currentItem()))
         directory = QWidget()
         listing = QVBoxLayout(directory)
+        listing.setContentsMargins(0, 0, 0, 0)
+        listing.setSpacing(8)
         listing.addWidget(self.search)
         listing.addWidget(self.difficulty)
         listing.addWidget(self.source_filter)
@@ -83,33 +86,53 @@ class PracticePanel(QWidget):
 
         self.stem = LocalBrowser()
         self.stem.setPlainText("选择一道题，开始专项训练。")
+        self.stem.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.stem.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.answers = QVBoxLayout()
+        self.answers.setContentsMargins(0, 0, 0, 0)
+        self.answers.setSpacing(8)
         self.clock = QLabel("00:00")
+        self.clock.setObjectName("Clock")
         self.status = QLabel("")
+        self.status.setObjectName("Caption")
         self.status.setWordWrap(True)
         submit = QPushButton("提交答案")
+        submit.setProperty("variant", "primary")
         submit.clicked.connect(self.submit)
         retry = QPushButton("重新作答")
+        retry.setProperty("variant", "ghost")
         retry.clicked.connect(lambda: self.open_question(self.questions.currentItem(), retry=True))
         controls = QHBoxLayout()
+        controls.setContentsMargins(0, 0, 0, 0)
+        controls.setSpacing(8)
         controls.addWidget(submit)
         controls.addWidget(retry)
         controls.addStretch()
         controls.addWidget(self.clock)
         answer = QWidget()
         answer_layout = QVBoxLayout(answer)
+        answer_layout.setContentsMargins(0, 0, 0, 0)
+        answer_layout.setSpacing(10)
         answer_layout.addWidget(self.stem)
         answer_layout.addLayout(self.answers)
         answer_layout.addLayout(controls)
         answer_layout.addWidget(self.status)
+        answer_layout.addStretch()
 
         self.preview = QLabel("请选择一道题")
+        self.preview.setObjectName("Empty")
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setWordWrap(True)
+        well = QFrame()
+        well.setObjectName("PreviewWell")
+        well_layout = QVBoxLayout(well)
+        well_layout.setContentsMargins(16, 16, 16, 16)
+        well_layout.addWidget(self.preview)
         scroller = QScrollArea()
-        scroller.setWidget(self.preview)
+        scroller.setWidget(well)
         scroller.setWidgetResizable(True)
         edit = QPushButton("用 Xournal++ 编辑")
+        edit.setProperty("variant", "primary")
         edit.clicked.connect(lambda: self.open_editor(False))
         alongside = QPushButton("并排打开")
         alongside.clicked.connect(lambda: self.open_editor(True))
@@ -117,8 +140,10 @@ class PracticePanel(QWidget):
         render = QPushButton("刷新草稿预览")
         render.clicked.connect(self.render_page)
         reset = QPushButton("备份并重置")
+        reset.setProperty("variant", "ghost")
         reset.clicked.connect(self.reset_draft)
         restore = QPushButton("恢复备份")
+        restore.setProperty("variant", "ghost")
         restore.clicked.connect(self.restore_draft)
         self.page_select = QSpinBox()
         self.page_select.setPrefix("第 ")
@@ -126,21 +151,41 @@ class PracticePanel(QWidget):
         self.page_select.setRange(1, 1)
         self.page_select.valueChanged.connect(self.change_page)
         draft_controls = QHBoxLayout()
-        for button in (edit, alongside, render, reset, restore, self.page_select):
+        draft_controls.setContentsMargins(0, 0, 0, 0)
+        draft_controls.setSpacing(8)
+        for button in (edit, alongside, render):
             draft_controls.addWidget(button)
+        draft_controls.addStretch()
+        draft_extra = QHBoxLayout()
+        draft_extra.setContentsMargins(0, 0, 0, 0)
+        draft_extra.setSpacing(8)
+        for button in (reset, restore, self.page_select):
+            draft_extra.addWidget(button)
+        draft_extra.addStretch()
         draft = QWidget()
         draft_layout = QVBoxLayout(draft)
-        draft_layout.addWidget(QLabel("草稿预览"))
+        draft_layout.setContentsMargins(0, 0, 0, 0)
+        draft_layout.setSpacing(8)
+        caption = QLabel("草稿预览")
+        caption.setObjectName("SectionTitle")
+        draft_layout.addWidget(caption)
         draft_layout.addLayout(draft_controls)
+        draft_layout.addLayout(draft_extra)
         draft_layout.addWidget(scroller)
         self.draft_status = QLabel("在 Xournal++ 中编辑并保存后，可刷新预览。")
+        self.draft_status.setObjectName("Caption")
         self.draft_status.setWordWrap(True)
         draft_layout.addWidget(self.draft_status)
+        directory.setMinimumWidth(210)
+        answer.setMinimumWidth(340)
+        draft.setMinimumWidth(370)
         split = QSplitter()
         for panel in (directory, answer, draft):
             split.addWidget(panel)
-        split.setSizes([230, 460, 500])
-        QVBoxLayout(self).addWidget(split)
+        split.setSizes([225, 430, 470])
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(split)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update_clock)
         self.timer.start(500)
@@ -148,6 +193,29 @@ class PracticePanel(QWidget):
         self.preview_timer.timeout.connect(self.refresh_preview_if_changed)
         self.preview_timer.start(3000)
         self.preview_revision = None
+        self.fit_timer = QTimer(self)
+        self.fit_timer.setSingleShot(True)
+        self.fit_timer.timeout.connect(self.fit_stem)
+
+    def fit_stem(self):
+        """Size the stem card to its content so answers stay close to the question."""
+        document = self.stem.document()
+        document.setTextWidth(max(280, self.stem.viewport().width()))
+        height = max(96, min(int(document.size().height()) + 44, 460))
+        self.stem.setFixedHeight(height)
+        overflow = self.stem.verticalScrollBar().maximum()
+        if overflow > 0 and height < 460:
+            self.stem.setFixedHeight(min(460, height + overflow + 2))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.question:
+            self.fit_timer.start(120)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.question:
+            self.fit_timer.start(0)
 
     def reload(self, *_):
         if self.question and self.question["status"] != "published" and not self.drafts() and self.save():
@@ -209,6 +277,7 @@ class PracticePanel(QWidget):
         self.add_images(self.stem, self.question["assets"] + [
             aid for material in self.question.get("materials", []) for aid in material["assets"]
         ])
+        self.fit_stem()
         while self.answers.count():
             item = self.answers.takeAt(0)
             item.widget().deleteLater()

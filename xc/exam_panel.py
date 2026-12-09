@@ -1,11 +1,12 @@
 """Native timed mock exam page."""
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QTextBlockFormat, QTextCursor
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox,
     QPushButton, QVBoxLayout, QWidget,
 )
 
-from .desktop import LocalBrowser
+from .desktop import LocalBrowser, placeholder
 from .exams import ExamService
 
 
@@ -20,28 +21,44 @@ class ExamPanel(QWidget):
         self.widgets = []
         self.papers = QComboBox()
         self.clock = QLabel("")
+        self.clock.setObjectName("Clock")
         self.summary = QLabel("选择试卷后开始；交卷后显示答案与解析。")
+        self.summary.setObjectName("Caption")
+        self.summary.setWordWrap(True)
         self.nav = QListWidget()
         self.nav.currentRowChanged.connect(self.select)
+        self.nav.addItem(placeholder("尚未开始模考"))
         self.content = LocalBrowser()
+        self.content.setPlainText("选择一份试卷后点击「开始模考」\n题目会显示在这里。")
+        self.center_content()
         self.answer = QVBoxLayout()
 
         header = QHBoxLayout()
+        header.setContentsMargins(0, 0, 0, 0)
+        header.setSpacing(8)
         header.addWidget(self.papers)
         for label, callback in (
             ("开始模考", self.start), ("续做最近试卷", self.resume), ("交卷", self.submit),
         ):
             button = QPushButton(label)
+            if label == "开始模考":
+                button.setProperty("variant", "primary")
+            elif label == "续做最近试卷":
+                button.setProperty("variant", "ghost")
             button.clicked.connect(callback)
             header.addWidget(button)
         header.addStretch()
         header.addWidget(self.clock)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
         layout.addLayout(header)
         layout.addWidget(self.summary)
         columns = QHBoxLayout()
+        columns.setSpacing(10)
         columns.addWidget(self.nav, 1)
         right = QVBoxLayout()
+        right.setSpacing(10)
         right.addWidget(self.content)
         right.addLayout(self.answer)
         columns.addLayout(right, 4)
@@ -49,6 +66,13 @@ class ExamPanel(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(1000)
+
+    def center_content(self):
+        cursor = self.content.textCursor()
+        cursor.select(QTextCursor.SelectionType.Document)
+        block = QTextBlockFormat()
+        block.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        cursor.mergeBlockFormat(block)
 
     def reload(self):
         if (

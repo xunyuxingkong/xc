@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from .ai_provider import suggest
-from .desktop import ROLE
+from .desktop import ROLE, placeholder
 from .proposals import ProposalService
 
 
@@ -39,15 +39,25 @@ class ReviewPanel(QWidget):
         self.content = QPlainTextEdit()
         self.content.setReadOnly(True)
         self.status = QLabel("导入提案后可预览差异，确认审核后写入资料文件。")
+        self.status.setObjectName("Caption")
         self.status.setWordWrap(True)
         self.job = None
         actions = QHBoxLayout()
+        actions.setContentsMargins(0, 0, 0, 0)
+        actions.setSpacing(8)
         for label, action in (("导入提案", self.stage), ("审核写入", self.approve),
                               ("退回", self.reject), ("请求 AI 建议", self.ai)):
             button = QPushButton(label)
+            if label == "审核写入":
+                button.setProperty("variant", "primary")
+            elif label == "请求 AI 建议":
+                button.setProperty("variant", "ghost")
             actions.addWidget(button)
             button.clicked.connect(action)
+        actions.addStretch()
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
         layout.addLayout(actions)
         layout.addWidget(self.requests, 1)
         layout.addWidget(self.content, 4)
@@ -63,6 +73,8 @@ class ReviewPanel(QWidget):
                 item.setData(ROLE, proposal["id"])
         except (OSError, ValueError, KeyError) as error:
             self.status.setText(f"提案列表读取失败：{error}")
+        if not self.requests.count():
+            self.requests.addItem(placeholder("暂无提案。点击「导入提案」载入 JSON 后在此审核。"))
 
     def stage(self):
         path, _ = QFileDialog.getOpenFileName(self, "导入提案 JSON", "", "JSON (*.json)")
@@ -76,7 +88,7 @@ class ReviewPanel(QWidget):
                 self.status.setText(f"无法导入提案：{error}")
 
     def inspect(self, item, *_):
-        if not item:
+        if not item or not item.data(ROLE):
             self.content.clear()
             return
         try:
