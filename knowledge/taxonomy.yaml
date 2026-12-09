@@ -179,10 +179,10 @@ modules:
       nodes:
       - id: QR-ECO-01-001
         name: 利润率
-        status: candidate
+        status: draft
       - id: QR-ECO-01-002
         name: 折扣
-        status: candidate
+        status: draft
       - id: QR-ECO-01-003
         name: 定价
         status: candidate
@@ -554,19 +554,19 @@ modules:
       nodes:
       - id: QR-RAT-01-001
         name: 正比例
-        status: candidate
+        status: draft
       - id: QR-RAT-01-002
         name: 反比例
-        status: candidate
+        status: draft
       - id: QR-RAT-01-003
         name: 连比
-        status: candidate
+        status: draft
       - id: QR-RAT-01-004
         name: 按比例分配
-        status: candidate
+        status: draft
       - id: QR-RAT-01-005
         name: 比例变化
-        status: candidate
+        status: draft
       - id: QR-RAT-01-006
         name: 交叉比例
         status: candidate
@@ -677,19 +677,19 @@ modules:
         status: candidate
       - id: QR-NUM-01-002
         name: 整除判定
-        status: candidate
+        status: draft
       - id: QR-NUM-01-003
         name: 最大公约数
         status: candidate
       - id: QR-NUM-01-004
         name: 最小公倍数
-        status: candidate
+        status: draft
       - id: QR-NUM-01-005
         name: 余数
-        status: candidate
+        status: draft
       - id: QR-NUM-01-006
         name: 同余
-        status: candidate
+        status: draft
     - id: NUM-02
       name: 数位与整数
       nodes:
@@ -716,16 +716,16 @@ modules:
       nodes:
       - id: QR-EQN-01-001
         name: 一元方程
-        status: candidate
+        status: draft
       - id: QR-EQN-01-002
         name: 二元方程
         status: candidate
       - id: QR-EQN-01-003
         name: 多元方程
-        status: candidate
+        status: draft
       - id: QR-EQN-01-004
         name: 鸡兔同笼
-        status: candidate
+        status: draft
       - id: QR-EQN-01-005
         name: 盈亏问题
         status: candidate
@@ -734,13 +734,13 @@ modules:
       nodes:
       - id: QR-EQN-02-001
         name: 整数解
-        status: candidate
+        status: draft
       - id: QR-EQN-02-002
         name: 非负解
         status: candidate
       - id: QR-EQN-02-003
         name: 整除约束
-        status: candidate
+        status: draft
       - id: QR-EQN-02-004
         name: 范围枚举
         status: candidate

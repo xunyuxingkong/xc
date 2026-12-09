@@ -1,6 +1,6 @@
 # 行测研习室
 
-项目按 [v2.0 架构](docs/decisions/xc_architecture_v2.0.md) 迁移为全行测独立桌面客户端。目前六模块共有 11 个知识草稿、11 道题目草稿及一份原创模拟样卷。在桌面端开启「查看待审核内容」可体验这些内容。迁移期的离线网页与草稿服务已按设计废弃并移除，正式形态只有 Qt 客户端。[v1.1](xingce_project_design_v1.1.md) 和 HTML 原型是历史设计参考。
+项目按 [v2.0 架构](docs/decisions/xc_architecture_v2.0.md) 迁移为全行测独立桌面客户端。目前六模块共有 27 个知识草稿、11 道题目草稿及一份原创模拟样卷，其中 16 个数量关系草稿由两份 PDF 讲义整理而来。在桌面端开启「查看待审核内容」可体验这些内容。迁移期的离线网页与草稿服务已按设计废弃并移除，正式形态只有 Qt 客户端。[v1.1](xingce_project_design_v1.1.md) 和 HTML 原型是历史设计参考。
 
 ## 启动桌面客户端
 
@@ -35,7 +35,7 @@ python scripts/xournal_link_check.py --root <资料根目录> --data-dir <数据
 ## 当前内容
 
 - `knowledge/taxonomy.yaml` 是分类权威来源；`candidate` 仅表示目录候选，`draft` 表示已有草稿，不代表审核通过。
-- `knowledge/quantitative/` 保存 6 个知识草稿；`knowledge/methods/` 保存 14 个通用方法草稿。
+- `knowledge/quantitative/` 保存 22 个知识草稿（6 个原有 + 16 个由 PDF 讲义整理）；`knowledge/methods/` 保存 14 个通用方法草稿。
 - `questions/` 包含 1 道来源未核实的整理题和 10 道原创练习。整理题依据设计文档，题意中的直接返回及双向同耗时是整理假设。
 - `schemas/` 定义分类、知识 front matter 和题目格式；`templates/` 提供新增模板。
 - `scripts/validate.py` 检查格式、ID、状态、主要引用和题目基本约束；`scripts/report.py` 从源文件输出分类统计和公式索引，不另存权威副本。
