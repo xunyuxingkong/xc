@@ -1,6 +1,6 @@
 # 行测研习室
 
-项目按 [v2.0 架构](docs/decisions/xc_architecture_v2.0.md) 迁移为全行测独立桌面客户端。目前六模块共有 11 个知识草稿、11 道题目草稿及一份原创模拟样卷。在桌面端开启「查看待审核内容」可体验这些内容。迁移期可继续用旧网页和草稿服务。[v1.1](xingce_project_design_v1.1.md) 和 HTML 原型是历史设计参考。
+项目按 [v2.0 架构](docs/decisions/xc_architecture_v2.0.md) 迁移为全行测独立桌面客户端。目前六模块共有 11 个知识草稿、11 道题目草稿及一份原创模拟样卷。在桌面端开启「查看待审核内容」可体验这些内容。迁移期的离线网页与草稿服务已按设计废弃并移除，正式形态只有 Qt 客户端。[v1.1](xingce_project_design_v1.1.md) 和 HTML 原型是历史设计参考。
 
 ## 启动桌面客户端
 
@@ -9,7 +9,7 @@ python -m pip install -r requirements-desktop.txt
 python -m xc
 ```
 
-程序从资料根目录读取 `knowledge/`、`questions/` 和 `schemas/`，后台更新 `data/index.sqlite3`。作答、考试和复习记录另存于 `data/user.sqlite3`。在 Obsidian 中将 `knowledge/` 作为 Vault 打开即可共用源文件。桌面草稿保留原来的 .xopp 文件，支持翻页预览、调用 Xournal++ 原生编辑和恢复备份。旧版网页作答可在原训练页导出，再通过桌面端「应用」菜单导入。
+程序从资料根目录读取 `knowledge/`、`questions/` 和 `schemas/`，后台更新 `data/index.sqlite3`。作答、考试和复习记录另存于 `data/user.sqlite3`。在 Obsidian 中将 `knowledge/` 作为 Vault 打开即可共用源文件。桌面草稿保留原来的 .xopp 文件，支持翻页预览、调用 Xournal++ 原生编辑和恢复备份。之前从旧网页导出的作答记录仍可用「应用 → 导入旧网页答题记录」导入；网页端本身已移除，未导出过的浏览器记录需要从 Git 历史取回旧页面自行导出。
 
 导入新题目时先运行 `python scripts/import_questions.py <文件>` 预检，确认后加 `--apply`。当前接收 v2 草稿及其已存在的知识草稿引用。AI 功能可通过 `XC_AI_ENDPOINT`、`XC_AI_MODEL`、`XC_AI_API_KEY` 配置，在提案审核页主动发送选定题文。文件提案需预览差异并经人工确认后写入。
 
@@ -41,37 +41,28 @@ python scripts/xournal_link_check.py --root <资料根目录> --data-dir <数据
 
 ## 环境与命令
 
-Python 3.9 或更新版本，安装 `requirements.txt` 中依赖。在项目根目录运行：
+Python 3.9 或更新版本。客户端界面需要 `requirements-desktop.txt`，只做数据校验时用 `requirements.txt`。在项目根目录运行：
 
 ```powershell
 python -m pip install -r requirements.txt
+python -m pip install -r requirements-desktop.txt
 python scripts/validate.py
 python -m unittest discover -s tests/data -v
 python -m unittest discover -s tests/math -v
-python -m unittest discover -s tests/server -v
 python scripts/report.py
-python scripts/build_frontend_data.py
-node tests/frontend/smoke.js
-node tests/frontend/practice.browser.js
 ```
 
-运行 `python scripts/build_frontend_data.py` 后，直接用浏览器打开 `frontend/index.html`。知识或题目源文件修改后须重新执行该命令；构建前会校验数据，失败时保留上次导出。`frontend/data.js` 是派生数据，不要直接编辑。当前没有已发布节点，需在页面选择“查看草稿”才能预览未经审核的内容；候选分类不代表已有知识。
+一键检查用 `python scripts/check_all.py --unit --desktop`，它依次运行结构校验、数据测试、数学测试和桌面冒烟测试。
 
-知识中心支持目录、搜索、关联题目、公式显示和复制、主题切换，以及示例模型的动态频数图。进入「专项训练」可选择题目，在分屏中答题并查看 Xournal++ 草稿预览。专项训练需要本地草稿服务，不能直接用 `file://` 打开：
+知识中心支持目录、搜索、关联题目、公式显示和复制、主题切换，以及示例模型的动态频数图。进入「专项训练」可选择题目，在分屏中答题并查看 Xournal++ 草稿预览。客户端是唯一入口：不启动 HTTP 服务，不依赖浏览器，也不需要单独启动任何后台进程。
 
-```powershell
-python scripts/practice_server.py
-# 浏览器打开 http://127.0.0.1:8765/frontend/practice.html
-```
+草稿纸由 Xournal++ 负责书写，客户端只负责文件与预览：每题对应 `drafts/<题目ID>.xopp`，点击「用 Xournal++ 编辑」会在原生窗口中打开该文件，保存后客户端把当前页导出到 `data/desktop-previews/<题目ID>.png` 并自动刷新。草稿按题目隔离，可单独备份与恢复；「重置草稿」会先把原文件移到 `drafts/.backup/` 再重建空白页。`drafts/` 与 `previews/` 属于个人数据，已在 `.gitignore` 中排除，不要提交。
 
-草稿纸由 Xournal++ 负责书写，本服务只负责文件与预览：每题对应 `drafts/<题目ID>.xopp`，点击「用 Xournal++ 编辑」会在原生窗口中打开该文件，保存后服务把第 1 页导出到 `previews/<题目ID>.png` 供页面显示。草稿文件按题目隔离，可单独下载备份；「清空草稿」会先把原文件移到 `drafts/.backup/` 再重建空白页。`drafts/` 与 `previews/` 属于个人数据，已在 `.gitignore` 中排除，不要提交。
+Xournal++ 路径按 `XOURNALPP_EXE` 环境变量、`tools/xournalpp/bin/`、常见安装位置和 `PATH` 依次查找；本机为 `D:\Xournal++\xournalpp-1.3.8-windows-portable-AMD64\bin\xournalpp.exe`。找不到时客户端提示草稿预览与打开不可用，答题仍可继续。
 
-Xournal++ 路径按 `--xournalpp` 参数、`XOURNALPP_EXE` 环境变量、`tools/xournalpp/bin/`、常见安装位置和 `PATH` 依次查找；本机为 `D:\Xournal++\xournalpp-1.3.8-windows-portable-AMD64\bin\xournalpp.exe`。找不到时页面会提示草稿预览与打开不可用，答题仍可继续。
+作答、考试和复习记录保存在 `data/user.sqlite3`。答案保存失败时客户端提示重试，且阻止切题。当前题目均为草稿，需勾选「查看待审核内容」才可见。
 
-答案与用时按题目保存在浏览器本地存储中，切题或刷新后可恢复；清理站点数据会删除这些记录。答案保存失败时工作台提示重试，且阻止切题。当前题目均为草稿，需在训练入口主动选择预览。
-
-
-公式采用浏览器原生 MathML，覆盖当前知识库使用的基本公式写法；不支持的表达式会显示 LaTeX 源码。正文当前按知识文件中的标题和段落展示，并非完整 Markdown 渲染器。
+公式把 LaTeX 转成受限的 MathML 子集，交由 Qt 富文本渲染；不支持的表达式显示源码。正文当前按知识文件中的标题和段落展示，并非完整 Markdown 渲染器。
 
 可用 `python scripts/report.py > report.txt` 临时保存索引；报告是派生结果，不应作为公式的另一份权威来源。Windows 终端如遇中文显示异常，可在当前会话设置 `$env:PYTHONUTF8='1'`。
 
