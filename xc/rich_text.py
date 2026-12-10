@@ -1,0 +1,274 @@
+"""Render local study Markdown in Qt with offline KaTeX for mathematical content."""
+import base64
+import logging
+import re
+from html import escape
+from urllib.parse import unquote
+
+from markdown_it import MarkdownIt
+from mdit_py_plugins.dollarmath import dollarmath_plugin
+from PySide6.QtCore import QByteArray, QBuffer, QIODevice, Qt, QUrl, Signal
+from PySide6.QtGui import QAction, QColor, QImageReader
+from PySide6.QtWebEngineCore import QWebEngineLoadingInfo, QWebEnginePage, QWebEngineSettings
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import QApplication, QStackedWidget, QTextBrowser
+
+from . import theme
+from .katex_renderer import formula_markup, page
+
+NODE_LINK = re.compile(r'xc-node:([A-Z]{2}-[A-Z0-9]+-[A-Z0-9]+-\d{3,})\Z')
+WIKI_LINK = re.compile(r'\[\[([^\[\]\r\n]+)\]\]')
+
+
+class LocalPage(QWebEnginePage):
+    node_clicked = Signal(str)
+
+    def acceptNavigationRequest(self, url, kind, main_frame):
+        if kind == QWebEnginePage.NavigationType.NavigationTypeLinkClicked:
+            link = NODE_LINK.fullmatch(url.toString())
+            if main_frame and link:
+                self.node_clicked.emit(link[1])
+            return False
+        return main_frame and url.scheme() == 'data' and kind in {
+            QWebEnginePage.NavigationType.NavigationTypeOther,
+            QWebEnginePage.NavigationType.NavigationTypeTyped,
+        }
+
+
+def offline_view(parent):
+    view = QWebEngineView(parent)
+    view.setPage(LocalPage(view))
+    settings = view.settings()
+    for flag in (QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls,
+                 QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls,
+                 QWebEngineSettings.WebAttribute.JavascriptCanOpenWindows):
+        settings.setAttribute(flag, False)
+    settings.setAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled, True)
+    return view
+
+
+def read_raster(path):
+    reader = QImageReader(str(path))
+    width, height = reader.size().width(), reader.size().height()
+    if bytes(reader.format()) in {b'png', b'jpeg', b'webp', b'gif', b'bmp'} and 0 < width * height <= 16_000_000:
+        return reader.read()
+    return None
+
+
+def render_markdown_image(self, tokens, index, options, env):
+    token = tokens[index]
+    source = unquote(token.attrGet('src') or '')
+    url = env['image_url'](source)
+    label = escape(self.renderInlineAsText(token.children, options, env))
+    return f'<img src="{escape(url)}" alt="{label}">' if url else label
+
+
+def render_markdown_link(self, tokens, index, options, env):
+    href = unquote(tokens[index].attrGet('href') or '')
+    return node_anchor(href, env)
+
+
+def node_anchor(href, env):
+    identifier = env['resolve_node'](href) if env['resolve_node'] else None
+    target = f'xc-node:{identifier}'
+    return f'<a href="{target}">' if NODE_LINK.fullmatch(target) else '<a>'
+
+
+def wiki_link(state, silent):
+    match = WIKI_LINK.match(state.src, state.pos, state.posMax)
+    if match is None:
+        return False
+    if not silent:
+        token = state.push('wiki_link', '', 0)
+        token.content = match[1]
+    state.pos = match.end()
+    return True
+
+
+def render_wiki_link(self, tokens, index, options, env):
+    target, _, label = tokens[index].content.partition('|')
+    return node_anchor(target, env) + escape(label or target) + '</a>'
+
+
+def render_markdown_math(self, tokens, index, options, env):
+    source = tokens[index].content.strip()
+    if not env['web']:
+        return f'<code>{escape(source)}</code>'
+    size = len(source.encode('utf-8'))
+    if size > 10_000 or env['math_bytes'] + size > 100_000 or env['math_count'] >= 50:
+        return '<code>公式超出渲染上限，可复制原始 Markdown 查看。</code>'
+    env['math_bytes'] += size
+    env['math_count'] += 1
+    return formula_markup(source, display=tokens[index].type != 'math_inline',
+                          block=tokens[index].type == 'math_block')
+
+
+MARKDOWN = (MarkdownIt('commonmark', {'html': False})
+            .enable(['table', 'strikethrough'])
+            .use(dollarmath_plugin, allow_labels=False, double_inline=True))
+MARKDOWN.add_render_rule('image', render_markdown_image)
+MARKDOWN.add_render_rule('link_open', render_markdown_link)
+MARKDOWN.inline.ruler.before('link', 'wiki_link', wiki_link)
+MARKDOWN.add_render_rule('wiki_link', render_wiki_link)
+for rule in ('math_inline', 'math_inline_double', 'math_block'):
+    MARKDOWN.add_render_rule(rule, render_markdown_math)
+
+
+class NativeText(QTextBrowser):
+    def __init__(self):
+        super().__init__()
+        self.images = {}
+        self.setOpenLinks(False)
+        self.setOpenExternalLinks(False)
+        self.document().setDefaultStyleSheet('p { margin-bottom: 7px; line-height: 160%; }')
+
+    def loadResource(self, resource_type, url):
+        return self.images.get(url.toString(), QByteArray())
+
+
+class RichText(QStackedWidget):
+    """Keep an immediately available native text view and display maths when ready."""
+    node_clicked = Signal(str)
+    height_changed = Signal()
+
+    def __init__(self, *, resolve_node=None):
+        super().__init__()
+        self.native = NativeText()
+        self.native.anchorClicked.connect(self.follow)
+        self.native.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.addWidget(self.native)
+        self.web = None
+        self.web_url = QUrl()
+        self.source = ''
+        self._rendered = None
+        self.resolve_node = resolve_node
+        self.add_copy_actions(self.native, self.native.copy)
+
+    def add_copy_actions(self, widget, copy_selected):
+        widget.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
+        selected = QAction('复制所选内容', widget)
+        selected.triggered.connect(copy_selected)
+        original = QAction('复制原始 Markdown', widget)
+        original.triggered.connect(lambda: QApplication.clipboard().setText(self.source))
+        widget.addActions([selected, original])
+
+    def follow(self, url):
+        link = NODE_LINK.fullmatch(url.toString())
+        if link:
+            self.node_clicked.emit(link[1])
+
+    def setPlainText(self, source):
+        self.source = source
+        self._rendered = None
+        self.web_url = QUrl()
+        self.native.images.clear()
+        self.native.setPlainText(source)
+        self.setCurrentWidget(self.native)
+        if self.web:
+            self.web.stop()
+        self.height_changed.emit()
+
+    def markdown(self, source, *, images=None, attachment=None):
+        self.source = source
+        self._rendered = (source, images, attachment)
+        self.web_url = QUrl()
+        self.setCurrentWidget(self.native)
+        self.native.images.clear()
+        declared = images or {}
+        resolved = dict(declared)
+        used_urls = set()
+        web_images = {}
+
+        def render(web):
+            used_urls.clear()
+
+            def image_url(url):
+                if url not in resolved:
+                    resolved[url] = attachment(url) if attachment else None
+                image = resolved[url]
+                if image is None or image.isNull():
+                    return ''
+                used_urls.add(url)
+                if web:
+                    if url not in web_images:
+                        raw = QByteArray()
+                        buffer = QBuffer(raw)
+                        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+                        scaled = image.scaledToWidth(min(560, image.width()), Qt.TransformationMode.SmoothTransformation)
+                        web_images[url] = ('data:image/png;base64,' + bytes(raw.toBase64()).decode('ascii')
+                                           if scaled.save(buffer, 'PNG') else '')
+                    return web_images[url]
+                key = f'xc-image:{len(self.native.images)}'
+                self.native.images[key] = image.scaledToWidth(min(560, image.width()),
+                                                             Qt.TransformationMode.SmoothTransformation)
+                return key
+
+            env = dict(web=web, math_count=0, math_bytes=0, image_url=image_url, resolve_node=self.resolve_node)
+            html = MARKDOWN.render(source, env)
+            for url in declared:
+                if url in used_urls:
+                    continue
+                img = image_url(url)
+                if img:
+                    html += f'<p><img src="{img}" alt="题目附图"></p>'
+            return html, bool(env['math_count'])
+
+        native, _ = render(False)
+        self.native.setHtml(native.rstrip())
+        self.height_changed.emit()
+        if '$' not in source:
+            if self.web:
+                self.web.stop()
+            return
+        body, has_math = render(True)
+        if not has_math:
+            if self.web:
+                self.web.stop()
+            return
+        colors = theme.tokens(theme.current_dark())
+        try:
+            html = page(body, colors['surface'], colors['text'])
+        except (OSError, ValueError):
+            logging.exception('Offline KaTeX unavailable; keeping readable Markdown')
+            self.unavailable()
+            return
+        encoded = b'data:text/html;charset=utf-8;base64,' + base64.b64encode(html.encode('utf-8'))
+        # Keep generated pages below Qt WebEngine's data URL limit.
+        if len(encoded) >= 2_000_000:
+            self.unavailable()
+            return
+        if self.web is None:
+            self.web = offline_view(self)
+            self.web.page().node_clicked.connect(self.node_clicked)
+            self.web.page().contentsSizeChanged.connect(lambda _: self.height_changed.emit())
+            self.web.page().loadingChanged.connect(self.loaded)
+            self.web.page().renderProcessTerminated.connect(self.renderer_stopped)
+            self.add_copy_actions(self.web, lambda: self.web.triggerPageAction(QWebEnginePage.WebAction.Copy))
+            self.addWidget(self.web)
+        self.web.page().setBackgroundColor(QColor(colors['surface']))
+        self.web_url = QUrl.fromEncoded(encoded)
+        self.web.setUrl(self.web_url)
+
+    def loaded(self, info):
+        if self.web_url.isEmpty() or info.url() != self.web_url:
+            return
+        if info.status() == QWebEngineLoadingInfo.LoadStatus.LoadSucceededStatus:
+            self.setCurrentWidget(self.web)
+            self.height_changed.emit()
+        elif info.status() == QWebEngineLoadingInfo.LoadStatus.LoadFailedStatus:
+            self.renderer_stopped()
+
+    def renderer_stopped(self, *_):
+        if not self.web_url.isEmpty():
+            self.web_url = QUrl()
+            self.setCurrentWidget(self.native)
+            self.unavailable()
+
+    def unavailable(self):
+        self.native.append('离线公式暂不可渲染，正文保留 LaTeX 源码。')
+        self.height_changed.emit()
+
+    def apply_theme(self):
+        if self._rendered:
+            source, images, attachment = self._rendered
+            self.markdown(source, images=images, attachment=attachment)

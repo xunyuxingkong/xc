@@ -1,17 +1,50 @@
 """Freeze a configured paper, accept timed answers, and grade on submission."""
 import json
+import hashlib
+import random
 import time
+from collections import Counter
 from uuid import uuid4
 
 from .repository import canonical
 from .training import grade, public_question
+from .schema_migration import backup_before_schema_change
+from scripts.catalog import MODULES
+
+
+def timed_sections(profile, items, started):
+    sections = profile.get('sections', [])
+    if not any(section['duration_seconds'] is not None for section in sections):
+        return []
+    modules = [section['module'] for section in sections]
+    counts = Counter(item['module'] for item in items)
+    durations = [section['duration_seconds'] for section in sections]
+    if (len(set(modules)) != len(modules)
+            or counts != {section['module']: section['count'] for section in sections}
+            or any(type(duration) is not int or duration < 1 for duration in durations)
+            or sum(durations) != profile['duration_seconds']):
+        raise ValueError('分模块计时要求模块不重复、各模块题量与试卷一致，且各模块时长之和等于整卷时长。')
+    deadline = started
+    result = []
+    for module, duration in zip(modules, durations):
+        deadline += duration
+        result.append({'module': module, 'deadline': deadline})
+    return result
+
+
+def active_section(snapshot, now):
+    return next((section for section in snapshot.get('timed_sections', []) if now < section['deadline']), None)
 
 
 class ExamService:
     def __init__(self, training, repository):
         self.training, self.repo = training, repository
         with self.training._connection() as conn:
-            conn.executescript("""
+            backup = backup_before_schema_change(conn, self.training.database, {'exams', 'exam_answers', 'exam_marks', 'exam_assets',
+                                                                                'xc_schema_migrations'})
+            quoted_backup = conn.execute('SELECT quote(?)', (str(backup) if backup else None,)).fetchone()[0]
+            script = """
+                BEGIN IMMEDIATE;
                 CREATE TABLE IF NOT EXISTS exams(
                     id TEXT PRIMARY KEY, paper_id TEXT NOT NULL, snapshot TEXT NOT NULL,
                     started INTEGER NOT NULL, deadline INTEGER NOT NULL, submitted INTEGER
@@ -20,7 +53,19 @@ class ExamService:
                     exam_id TEXT NOT NULL REFERENCES exams(id), question_id TEXT NOT NULL,
                     answer TEXT NOT NULL, PRIMARY KEY(exam_id,question_id)
                 );
-            """)
+                CREATE TABLE IF NOT EXISTS exam_marks(
+                    exam_id TEXT NOT NULL REFERENCES exams(id), question_id TEXT NOT NULL,
+                    PRIMARY KEY(exam_id,question_id)
+                );
+                CREATE TABLE IF NOT EXISTS exam_assets(
+                    exam_id TEXT NOT NULL REFERENCES exams(id), asset_id TEXT NOT NULL,
+                    sha256 TEXT NOT NULL, content BLOB NOT NULL, PRIMARY KEY(exam_id,asset_id)
+                );
+                -- MIGRATION_LOG
+                COMMIT;
+            """
+            log = f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('exams',1,{quoted_backup});"
+            conn.executescript(script.replace('-- MIGRATION_LOG', log))
 
     def start(self, paper_id, drafts=False):
         paper = self.repo.get("paper", paper_id, drafts=drafts)
@@ -46,13 +91,141 @@ class ExamService:
                 items.append(dict(question, materials=materials))
         if not items:
             raise ValueError("试卷没有题目")
+        return self._create(paper_id, paper, profile, items)
+
+    def _create(self, paper_id, paper, profile, items):
+        sections = timed_sections(profile, items, 0)
+        asset_ids = set()
+        for question in items:
+            asset_ids.update(question.get('assets', []))
+            for option in question.get('options', []):
+                asset_ids.update(option.get('asset_ids', []))
+            for material in question.get('materials', []):
+                asset_ids.update(material.get('assets', []))
+        assets, total_bytes = [], 0
+        for identifier in sorted(asset_ids):
+            asset = self.repo.get('asset', identifier)
+            path = self.repo.asset_path(identifier)
+            if not asset or not path:
+                raise ValueError(f'考试附件不可用：{identifier}')
+            content = path.read_bytes()
+            if len(content) > 25 * 1024 * 1024 or hashlib.sha256(content).hexdigest() != asset['sha256']:
+                raise ValueError(f'考试附件在读取时发生变化：{identifier}')
+            total_bytes += len(content)
+            if total_bytes > 128 * 1024 * 1024:
+                raise ValueError('整卷附件超过 128 MiB，请缩小试卷范围。')
+            assets.append((identifier, asset['sha256'], content))
         now = int(time.time())
+        for section in sections:
+            section['deadline'] += now
         session_id = uuid4().hex
         with self.training._connection() as conn:
             conn.execute("INSERT INTO exams VALUES (?,?,?,?,?,NULL)",
-                         (session_id, paper_id, canonical(dict(paper=paper, profile=profile, items=items)),
+                         (session_id, paper_id, canonical(dict(paper=paper, profile=profile, items=items,
+                                                             timed_sections=sections)),
                           now, now + profile["duration_seconds"]))
+            conn.executemany("INSERT INTO exam_assets VALUES (?,?,?,?)",
+                             [(session_id, identifier, digest, content) for identifier, digest, content in assets])
         return session_id
+
+    def asset(self, session_id, identifier):
+        with self.training._connection() as conn:
+            row = conn.execute("SELECT sha256,content FROM exam_assets WHERE exam_id=? AND asset_id=?",
+                               (session_id, identifier)).fetchone()
+            if not row:
+                return None
+            content = bytes(row['content'])
+            if hashlib.sha256(content).hexdigest() != row['sha256']:
+                raise ValueError(f'考试附件快照已损坏：{identifier}')
+            return content
+
+    def start_custom(self, module, count, duration_seconds, *, difficulty=None, source_type=None,
+                     node_id=None, exclude_attempted=False, seed=0, drafts=False):
+        """Build an exact-size practice paper without splitting material groups."""
+        section = {'module': module, 'count': count, 'duration_seconds': duration_seconds}
+        return self.start_custom_multi([section], difficulty=difficulty, source_type=source_type,
+                                       node_id=node_id, exclude_attempted=exclude_attempted,
+                                       seed=seed, drafts=drafts, allow_single=True)
+
+    def start_custom_multi(self, sections, *, difficulty=None, source_type=None, node_id=None,
+                           exclude_attempted=False, seed=0, drafts=False, allow_single=False):
+        """Build an ordered multi-module paper with one timer for each module."""
+        if not isinstance(sections, list) or not sections or (len(sections) < 2 and not allow_single):
+            raise ValueError('请选择至少两个模考模块。')
+        modules = [section.get('module') for section in sections if isinstance(section, dict)]
+        counts = [section.get('count') for section in sections if isinstance(section, dict)]
+        durations = [section.get('duration_seconds') for section in sections if isinstance(section, dict)]
+        if (len(modules) != len(sections) or len(set(modules)) != len(modules)
+                or any(module not in MODULES for module in modules)
+                or any(type(count) is not int or not 1 <= count <= 300 for count in counts)
+                or sum(counts) > 300):
+            raise ValueError('模块不能重复；每模块题量需在 1 至 300 之间，整卷不超过 300 题。')
+        if (any(type(duration) is not int or not 60 <= duration <= 86400 for duration in durations)
+                or sum(durations) > 86400):
+            raise ValueError('每模块时长至少 1 分钟，整卷时长不超过 1440 分钟。')
+        if difficulty is not None and (type(difficulty) is not int or not 1 <= difficulty <= 5):
+            raise ValueError('难度需在 1 至 5 之间。')
+        if type(seed) is not int:
+            raise ValueError('随机种子必须是整数。')
+        if source_type is not None and source_type not in {'original', 'user_provided', 'exam'}:
+            raise ValueError('题目来源无效。')
+        if node_id is not None and (not isinstance(node_id, str) or not node_id.strip()):
+            raise ValueError('知识点 ID 无效。')
+        attempted = self.training.attempted_question_ids() if exclude_attempted else set()
+        items = []
+        normalized_sections = []
+        for index, section in enumerate(sections):
+            module, count = section['module'], section['count']
+            pool = {item['id']: item for item in self.repo.search('question', module=module, drafts=drafts, limit=-1)
+                    if (difficulty is None or item['difficulty'] == difficulty)
+                    and (source_type is None or item['source']['type'] == source_type)
+                    and (node_id is None or node_id in [item['primary_node_id'], *item['related_node_ids']])
+                    and item['id'] not in attempted}
+            groups, batches = set(), []
+            for qid in sorted(pool):
+                question = pool[qid]
+                group_id = question.get('group_id')
+                if not group_id:
+                    batches.append([question])
+                    continue
+                if group_id in groups:
+                    continue
+                groups.add(group_id)
+                group = self.repo.get('group', group_id, drafts=drafts)
+                if not group or not group['question_ids'] or any(
+                    member not in pool or pool[member].get('group_id') != group_id
+                    for member in group['question_ids']
+                ):
+                    continue
+                batches.append([pool[member] for member in group['question_ids']])
+            random.Random(seed + index).shuffle(batches)
+            combinations = {0: []}
+            for batch in batches:
+                for size in sorted(combinations, reverse=True):
+                    new_size = size + len(batch)
+                    if new_size <= count and new_size not in combinations:
+                        combinations[new_size] = combinations[size] + [batch]
+                if count in combinations:
+                    break
+            if count not in combinations:
+                raise ValueError(f'{MODULES[module][0]} 符合条件的完整题目或题组不足 {count} 道，请调整条件。')
+            for batch in combinations[count]:
+                for question in batch:
+                    materials = [self.repo.get('material', key, drafts=drafts)
+                                 for key in question.get('material_ids', [])]
+                    if any(item is None for item in materials):
+                        raise ValueError(f"题目材料不可用：{question['id']}")
+                    items.append(dict(question, materials=materials))
+            normalized_sections.append({'module': module, 'count': count,
+                                        'duration_seconds': section['duration_seconds']})
+        total_count = sum(counts)
+        total_duration = sum(durations)
+        title = '自定义模拟 · ' + ' + '.join(MODULES[module][0] for module in modules) + f' · {total_count} 题'
+        paper = {'id': 'CUSTOM', 'kind': 'custom', 'seed': seed, 'difficulty': difficulty,
+                 'source_type': source_type, 'node_id': node_id, 'exclude_attempted': bool(exclude_attempted),
+                 'sections': normalized_sections, 'sequence': [item['id'] for item in items]}
+        profile = {'title': title, 'duration_seconds': total_duration, 'sections': normalized_sections}
+        return self._create('CUSTOM', paper, profile, items)
 
     def latest(self):
         with self.training._connection() as conn:
@@ -70,10 +243,8 @@ class ExamService:
         with self.training._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
             row, snapshot = self._load(conn, session_id)
-            if row["submitted"] or time.time() >= row["deadline"]:
+            if not self._can_edit(row, snapshot, qid):
                 return False
-            if not any(item["id"] == qid for item in snapshot["items"]):
-                raise ValueError("题目不属于此试卷")
             conn.execute("INSERT OR REPLACE INTO exam_answers VALUES (?,?,?)", (session_id, qid, canonical(answer)))
             return True
 
@@ -81,12 +252,16 @@ class ExamService:
         with self.training._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
             row, snapshot = self._load(conn, session_id)
-            remaining = max(0, row["deadline"] - int(time.time()))
+            now = int(time.time())
+            remaining = max(0, row["deadline"] - now)
             submitted = row["submitted"] or submit or not remaining
             if submitted and not row["submitted"]:
-                conn.execute("UPDATE exams SET submitted=? WHERE id=?", (int(time.time()), session_id))
+                conn.execute("UPDATE exams SET submitted=? WHERE id=?", (now, session_id))
+            section = active_section(snapshot, now) if not submitted else None
             answers = {a["question_id"]: json.loads(a["answer"]) for a in conn.execute(
                 "SELECT question_id,answer FROM exam_answers WHERE exam_id=?", (session_id,))}
+            marks = [item["question_id"] for item in conn.execute(
+                "SELECT question_id FROM exam_marks WHERE exam_id=? ORDER BY question_id", (session_id,))]
             items = snapshot["items"]
             results = {
                 q["id"]: {"correct": grade(q, answers.get(q["id"])), "answers": q["correct_answer"],
@@ -94,5 +269,30 @@ class ExamService:
                 for q in items
             } if submitted else None
             return {"questions": [public_question(q) for q in items], "remaining": remaining,
+                    "active_module": section['module'] if section else None,
+                    "section_remaining": section['deadline'] - now if section else None,
                     "answers": answers, "submitted": bool(submitted), "results": results,
-                    "title": snapshot["profile"]["title"]}
+                    "marks": marks, "title": snapshot["profile"]["title"]}
+
+    def set_mark(self, session_id, qid, marked):
+        with self.training._connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row, snapshot = self._load(conn, session_id)
+            if not self._can_edit(row, snapshot, qid):
+                return False
+            if marked:
+                conn.execute("INSERT OR IGNORE INTO exam_marks VALUES (?,?)", (session_id, qid))
+            else:
+                conn.execute("DELETE FROM exam_marks WHERE exam_id=? AND question_id=?", (session_id, qid))
+            return True
+
+    @staticmethod
+    def _can_edit(row, snapshot, qid):
+        now = int(time.time())
+        if row['submitted'] is not None or now >= row['deadline']:
+            return False
+        question = next((item for item in snapshot['items'] if item['id'] == qid), None)
+        if question is None:
+            raise ValueError("题目不属于此试卷")
+        section = active_section(snapshot, now)
+        return section is None or section['module'] == question['module']

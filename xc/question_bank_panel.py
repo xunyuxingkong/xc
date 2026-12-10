@@ -1,0 +1,221 @@
+"""A read-only question library with safe previews and import preflight."""
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QComboBox, QFileDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMessageBox,
+    QLineEdit, QPushButton, QSplitter, QVBoxLayout, QWidget,
+)
+
+from scripts.import_questions import prepare
+from scripts.catalog import MODULES
+from .desktop import ROLE, placeholder
+from .rich_text import RichText
+from .training import public_question
+
+
+class QuestionBankPanel(QWidget):
+    PAGE_SIZE = 100
+
+    def __init__(self, repository, training, module, drafts, open_training):
+        super().__init__()
+        self.repo, self.training, self.module, self.drafts = repository, training, module, drafts
+        self.open_training = open_training
+        self.page_index = 0
+        self.current_question = None
+
+        self.search = QLineEdit()
+        self.search.setPlaceholderText('搜索题目 ID、题干或材料')
+        self.difficulty = QComboBox()
+        self.difficulty.addItem('全部难度', None)
+        for value in range(1, 6):
+            self.difficulty.addItem(f'难度 {value}', value)
+        self.source = QComboBox()
+        for label, value in (('全部题目来源', None), ('原创', 'original'),
+                             ('考试类来源', 'exam'), ('用户提供', 'user_provided')):
+            self.source.addItem(label, value)
+        self.question_type = QComboBox()
+        self.question_type.addItem('全部题型', None)
+        for label, value in (('单选', 'single_choice'), ('多选', 'multiple_choice'), ('计算', 'calculation')):
+            self.question_type.addItem(label, value)
+        self.progress = QComboBox()
+        for label, value in (('全部进度', None), ('未做', 'new'), ('已做', 'attempted'),
+                             ('曾经答错', 'wrong'), ('收藏', 'favorite')):
+            self.progress.addItem(label, value)
+        self.questions = QListWidget()
+        self.questions.setWordWrap(True)
+        self.questions.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.questions.currentItemChanged.connect(self.show_question)
+        self.page_label = QLabel('第 1 页')
+        self.previous = QPushButton('上一页')
+        self.next = QPushButton('下一页')
+        self.previous.clicked.connect(lambda: self.change_page(-1))
+        self.next.clicked.connect(lambda: self.change_page(1))
+        self.start_training = QPushButton('在专项训练中作答')
+        self.start_training.setProperty('variant', 'primary')
+        self.start_training.clicked.connect(self.open_selected)
+        self.precheck = QPushButton('预检题目 JSONL')
+        self.precheck.clicked.connect(self.preflight_import)
+        self.detail = RichText()
+        self.detail.setPlainText('选择题目可预览题干、材料、选项和题组信息；答案保持隐藏。')
+
+        left = QWidget()
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        for field in (self.search, self.difficulty, self.source, self.question_type, self.progress):
+            left_layout.addWidget(field)
+        left_layout.addWidget(self.questions)
+        pages = QHBoxLayout()
+        pages.addWidget(self.previous)
+        pages.addWidget(self.page_label)
+        pages.addWidget(self.next)
+        left_layout.addLayout(pages)
+        actions = QHBoxLayout()
+        actions.addWidget(self.start_training)
+        actions.addWidget(self.precheck)
+        left_layout.addLayout(actions)
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.addWidget(self.detail)
+        split = QSplitter()
+        split.addWidget(left)
+        split.addWidget(right)
+        split.setSizes([440, 650])
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(split)
+
+        for field in (self.search,):
+            field.textChanged.connect(self.filters_changed)
+        for field in (self.difficulty, self.source, self.question_type, self.progress):
+            field.currentIndexChanged.connect(self.filters_changed)
+        self.reload()
+
+    def filters_changed(self, *_):
+        self.page_index = 0
+        self.reload()
+
+    def change_page(self, direction):
+        if direction < 0 and self.page_index == 0:
+            return
+        if direction > 0 and not self.next.isEnabled():
+            return
+        self.page_index += direction
+        self.reload()
+
+    def reload(self, *_):
+        query = self.search.text().strip().casefold()
+        difficulty = self.difficulty.currentData()
+        source = self.source.currentData()
+        kind = self.question_type.currentData()
+        progress = self.progress.currentData()
+        attempted = self.training.attempted_question_ids() if progress in {'new', 'attempted'} else set()
+        wrong = self.training.wrong_question_ids() if progress == 'wrong' else set()
+        favorites = self.training.favorite_question_ids() if progress == 'favorite' else set()
+
+        def matches(question):
+            if difficulty is not None and question.get('difficulty') != difficulty:
+                return False
+            if source and question.get('source', {}).get('type') != source:
+                return False
+            if kind and question.get('question_type') != kind:
+                return False
+            if ((progress == 'new' and question['id'] in attempted)
+                    or (progress == 'attempted' and question['id'] not in attempted)
+                    or (progress == 'wrong' and question['id'] not in wrong)
+                    or (progress == 'favorite' and question['id'] not in favorites)):
+                return False
+            return True
+
+        selected = self.repo.search('question', query, self.module(), drafts=self.drafts(),
+                                    limit=self.PAGE_SIZE + 1, offset=self.page_index * self.PAGE_SIZE,
+                                    matches=matches if difficulty is not None or source or kind or progress else None)
+        if not selected and self.page_index:
+            self.page_index = 0
+            self.reload()
+            return
+        has_next = len(selected) > self.PAGE_SIZE
+        current_id = self.current_question
+        self.questions.clear()
+        for question in selected[:self.PAGE_SIZE]:
+            status = '待审核 · ' if question.get('status') != 'published' else ''
+            label = f"{status}{question['id']} · {question['stem']}"
+            item = QListWidgetItem(label, self.questions)
+            item.setData(ROLE, question['id'])
+            item.setToolTip(label)
+            if question['id'] == current_id:
+                self.questions.setCurrentItem(item)
+        if self.questions.count() and not self.questions.currentItem():
+            self.questions.setCurrentRow(0)
+        if not self.questions.count():
+            self.questions.addItem(placeholder('当前筛选没有可用题目。'))
+            self.show_question(None)
+        self.previous.setEnabled(self.page_index > 0)
+        self.next.setEnabled(has_next)
+        self.page_label.setText(f'第 {self.page_index + 1} 页')
+
+    def show_question(self, item, *_):
+        identifier = item.data(ROLE) if item else None
+        question = self.repo.get('question', identifier, drafts=self.drafts()) if identifier else None
+        self.current_question = question['id'] if question else None
+        self.start_training.setEnabled(bool(question))
+        if not question:
+            self.detail.setPlainText('选择题目可预览题干、材料、选项和题组信息；答案保持隐藏。')
+            return
+        question = public_question(question)
+        lines = [f"{question['id']} · {MODULES[question['module']][0]} · "
+                 f"难度 {question.get('difficulty', '未标注')} · 状态 {question['status']}"]
+        source = question.get('source') or {}
+        lines.append(f"来源类型：{source.get('type', '未标注')} · {source.get('reference', '')}")
+        if source.get('verified') is False:
+            lines.append('来源尚未核实。')
+        group_id = question.get('group_id')
+        group_material_ids = []
+        if group_id:
+            group = self.repo.get('group', group_id, drafts=self.drafts())
+            if group:
+                lines.append(f"题组：{group.get('title', group_id)} · 共 {len(group['question_ids'])} 道，训练时整体保留。")
+                group_material_ids = group.get('material_ids', [])
+        material_ids = list(dict.fromkeys([*group_material_ids, *question.get('material_ids', [])]))
+        for material_id in material_ids:
+            material = self.repo.get('material', material_id, drafts=self.drafts())
+            if material:
+                lines.append(f"## {material['title']}\n\n{material['body_markdown']}")
+        lines.append(f"## 题干\n\n{question['stem']}")
+        options = []
+        for option in question['options']:
+            content = option.get('text')
+            if not content and option.get('latex'):
+                content = '$' + option['latex'] + '$'
+            if not content:
+                content = option.get('alt') or '（含受控附件）'
+                if option.get('asset_ids'):
+                    content += ' · ' + '、'.join(option['asset_ids'])
+            options.append(f"- {option['key']}. {content}")
+        lines.append('## 选项\n\n' + '\n'.join(options))
+        if question.get('assets'):
+            lines.append('题目附件：' + '、'.join(question['assets']))
+        lines.append(f"主知识点：{question.get('primary_node_id', '未关联')}")
+        self.detail.markdown('\n\n'.join(lines))
+
+    def open_selected(self):
+        item = self.questions.currentItem()
+        identifier = item.data(ROLE) if item else None
+        if identifier:
+            self.open_training(identifier)
+
+    def preflight_import(self):
+        filename, _ = QFileDialog.getOpenFileName(self, '选择待预检题目 JSONL', '', 'JSONL 文件 (*.jsonl)')
+        if not filename:
+            return
+        try:
+            changes, _, identifiers = prepare(self.repo.root, Path(filename))
+        except (OSError, ValueError, RuntimeError) as error:
+            QMessageBox.warning(self, '题目预检未通过', str(error))
+            return
+        files = '\n'.join(sorted(changes))
+        QMessageBox.information(
+            self, '题目预检通过',
+            f"{len(identifiers)} 道草稿题目通过结构及引用预检，涉及 {len(changes)} 个受管文件：\n{files}\n\n"
+            '本页面只做预检，不写入题库。需要写入时，请使用项目导入 CLI 的显式 --apply。')

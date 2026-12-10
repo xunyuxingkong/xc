@@ -1,0 +1,14 @@
+filters:
+  and:
+    - 'status == "draft" || status == "verified"'
+    - 'schema_version == 2'
+    - 'id != null'
+views:
+  - type: table
+    name: 待审核知识
+    order:
+      - file.name
+      - module
+      - status
+      - kind
+      - difficulty

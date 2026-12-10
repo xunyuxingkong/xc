@@ -27,22 +27,26 @@ class ValidationResult:
 
 
 class ValidationService:
-    def __init__(self, root):
+    def __init__(self, root, *, read_schema=None):
         self.root = root
+        self._validated = {}
         names = ("taxonomy", "knowledge", "question", "source", *RECORD_TYPES)
         self.schemas = {
             name: Draft202012Validator(
-                json.loads((root / "schemas" / f"{name}.schema.json").read_text(encoding="utf-8")),
+                json.loads(read_schema(root / "schemas" / f"{name}.schema.json") if read_schema is not None
+                           else (root / "schemas" / f"{name}.schema.json").read_text(encoding="utf-8")),
                 format_checker=FormatChecker(),
             ) for name in names
         }
 
-    def validate(self, changes=None):
+    def validate(self, changes=None, *, load_parsed=None):
         """Validate a proposed snapshot. Changes map relative paths to UTF-8 bytes."""
         root = self.root
         changes = changes or {}
         result = ValidationResult()
         seen = set()
+        validated = {}
+        reuse_schema_checks = load_parsed is not None and not changes
 
         def error(where, message):
             result.errors.append(f"{where}: {message}")
@@ -61,15 +65,24 @@ class ValidationService:
 
         def parse(path, parser):
             try:
+                if load_parsed is not None and not changes:
+                    return load_parsed(path, parser)
                 return parser(read(path))
             except (OSError, ValueError, yaml.YAMLError) as exc:
                 error(path, str(exc))
                 return None
 
         def schema(name, data, where):
+            key = (name, id(data))
+            # The parsed snapshot owns these objects and treats them as read-only.
+            if reuse_schema_checks and key in self._validated:
+                validated[key] = data
+                return True
             errors = list(self.schemas[name].iter_errors(data))
             for failure in errors:
                 error(where, f"{'/'.join(map(str, failure.absolute_path))}: {failure.message}")
+            if not errors and reuse_schema_checks:
+                validated[key] = data
             return not errors
 
         taxonomy = parse(root / "knowledge/taxonomy.yaml", yaml.safe_load)
@@ -206,6 +219,8 @@ class ValidationService:
                 if source not in result.classes or target not in result.classes:
                     error("redirects", f"未知节点 {source} -> {target}")
         self._cycles({key: [value] for key, value in result.redirects.items()}, "重定向", error)
+        if reuse_schema_checks:
+            self._validated = validated
         return result
 
     @staticmethod

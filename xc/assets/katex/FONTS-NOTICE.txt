@@ -1,0 +1,15 @@
+KaTeX 0.19.1 mathematical fonts
+
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>)
+
+Reserved Font Names: KaTeX_AMS, KaTeX_Caligraphic, KaTeX_Fraktur,
+KaTeX_Main, KaTeX_Math, KaTeX_SansSerif, KaTeX_Script, KaTeX_Size1,
+KaTeX_Size2, KaTeX_Size3, KaTeX_Size4, and KaTeX_Typewriter.
+
+The unmodified fonts are licensed under the SIL Open Font License,
+Version 1.1; see FONT-OFL.txt. The notices above are transcribed from
+the font metadata. KaTeX JavaScript and CSS are covered by LICENSE.
+
+Source: https://www.npmjs.com/package/katex/v/0.19.1
+Package SHA-512 (base64): jG8uKntjSEcm2EpQOh0XturpPuuC9r3Sq5HLHdsFdWZT27E672SF19QEi+of0/YeOy15lDgRhKvr5614uRrEfA==

@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-DIRECTORIES = ("knowledge", "questions", "drafts")
+DIRECTORIES = ("knowledge", "questions", "schemas", "drafts")
 
 
 def digest(stream):
@@ -39,7 +39,12 @@ def verify(path):
     return manifest
 
 
-def snapshot(root, output_dir, legacy_answers=None):
+def snapshot(root, output_dir, legacy_answers=None, data_dir=None):
+    root, output_dir = Path(root).resolve(), Path(output_dir).resolve()
+    data_dir = Path(data_dir).resolve() if data_dir is not None else root / 'data'
+    protected = [root / directory for directory in DIRECTORIES] + [data_dir / 'review-queue', data_dir / 'file-transactions']
+    if any(output_dir.is_relative_to(base.resolve()) for base in protected):
+        raise ValueError('备份目录不能位于被备份的资料、草稿或提案目录内')
     now = datetime.now(timezone.utc)
     manifest = {"version": 1, "created_at": now.isoformat(), "sha256": {}, "omitted": []}
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -67,7 +72,7 @@ def snapshot(root, output_dir, legacy_answers=None):
                         if file_digest(path) != sha:
                             raise ValueError(f"备份时文件被修改，请关闭编辑器后重试：{name}")
                         manifest["sha256"][name] = sha
-            db = root / "data" / "user.sqlite3"
+            db = data_dir / "user.sqlite3"
             if db.exists():
                 local_copy = scratch / "user.sqlite3"
                 with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as source:
@@ -79,6 +84,27 @@ def snapshot(root, output_dir, legacy_answers=None):
                 manifest["sha256"]["data/user.sqlite3"] = file_digest(local_copy)
             else:
                 manifest["omitted"].append("data/user.sqlite3")
+            for relative in ("data/desktop.ini", "data/review-queue", "data/file-transactions"):
+                source = data_dir / relative.removeprefix('data/')
+                if not source.exists():
+                    manifest["omitted"].append(relative)
+                    continue
+                paths = sorted(source.rglob("*")) if source.is_dir() else [source]
+                for path in paths:
+                    if relative == 'data/file-transactions' and path.name == '.lock':
+                        continue
+                    if path.is_symlink() or path.resolve() != path:
+                        raise ValueError(f"无效的配置或提案文件：{path}")
+                    if path.is_dir():
+                        continue
+                    if not path.is_file():
+                        raise ValueError(f"无效的配置或提案文件：{path}")
+                    name = (relative + '/' + path.relative_to(source).as_posix()) if source.is_dir() else relative
+                    checksum = file_digest(path)
+                    archive.write(path, name)
+                    if file_digest(path) != checksum:
+                        raise ValueError(f"备份时文件被修改：{name}")
+                    manifest["sha256"][name] = checksum
             if legacy_answers:
                 content = legacy_answers.read_bytes()
                 json.loads(content)
@@ -93,6 +119,31 @@ def snapshot(root, output_dir, legacy_answers=None):
     return destination
 
 
+def extract_archive(archive_path, destination):
+    destination = Path(destination).resolve()
+    if destination.exists():
+        raise ValueError('恢复目标目录已存在，请选择新目录。')
+    manifest = verify(archive_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as scratch:
+        staged = Path(scratch) / 'restored'
+        staged.mkdir()
+        with ZipFile(archive_path) as archive:
+            for name in manifest['sha256']:
+                relative = PurePosixPath(name)
+                if relative.is_absolute() or '..' in relative.parts or ':' in name or '\\' in name:
+                    raise ValueError(f'归档路径不安全：{name}')
+                target = staged / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(name) as source, target.open('xb') as output:
+                    for block in iter(lambda: source.read(1024 * 1024), b''):
+                        output.write(block)
+                if file_digest(target) != manifest['sha256'][name]:
+                    raise ValueError(f'恢复时 SHA256 不匹配：{name}')
+        os.rename(staged, destination)
+    return manifest
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group()
@@ -104,26 +155,8 @@ def main():
     if args.extract:
         if not args.destination or args.destination.exists():
             parser.error("--extract 需要尚不存在的 --destination 目录")
-        manifest = verify(args.extract)
-        destination = args.destination.resolve()
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=destination.parent) as scratch:
-            staged = Path(scratch) / "restored"
-            staged.mkdir()
-            with ZipFile(args.extract) as archive:
-                for name in manifest["sha256"]:
-                    relative = PurePosixPath(name)
-                    if relative.is_absolute() or ".." in relative.parts or ":" in name or "\\" in name:
-                        raise ValueError(f"归档路径不安全：{name}")
-                    target = staged / relative
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    with archive.open(name) as source, target.open("xb") as output:
-                        for block in iter(lambda: source.read(1024 * 1024), b""):
-                            output.write(block)
-                    if file_digest(target) != manifest["sha256"][name]:
-                        raise ValueError(f"恢复时 SHA256 不匹配：{name}")
-            os.rename(staged, destination)
-        print(f"{len(manifest['sha256'])} 个文件已恢复到新目录 {destination}")
+        manifest = extract_archive(args.extract, args.destination)
+        print(f"{len(manifest['sha256'])} 个文件已恢复到新目录 {args.destination.resolve()}")
         return
     if args.destination:
         parser.error("--destination 仅用于 --extract")

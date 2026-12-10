@@ -15,6 +15,42 @@ modules:
       - id: PT-READ-01-002
         name: 读懂题设表述的综合应用
         status: candidate
+  - id: PT-MAR
+    name: 马克思主义基本原理
+    models:
+    - id: PT-MAR-01
+      name: 实践与认识
+      nodes:
+      - id: PT-MAR-01-001
+        name: 实践与认识的关系
+        status: candidate
+  - id: PT-THE
+    name: 中国化时代化理论
+    models:
+    - id: PT-THE-01
+      name: 理论文献定位
+      nodes:
+      - id: PT-THE-01-001
+        name: 理论观点与材料出处
+        status: candidate
+  - id: PT-HIS
+    name: 党的理论与历史
+    models:
+    - id: PT-HIS-01
+      name: 历史阶段定位
+      nodes:
+      - id: PT-HIS-01-001
+        name: 历史事件与同期文件
+        status: candidate
+  - id: PT-INS
+    name: 国家制度与政策
+    models:
+    - id: PT-INS-01
+      name: 制度与政策阅读
+      nodes:
+      - id: PT-INS-01-001
+        name: 制度规定与政策举措
+        status: candidate
 - id: general_knowledge
   name: 常识判断
   categories:
@@ -30,6 +66,42 @@ modules:
       - id: GK-SCI-01-002
         name: 物理现象的综合应用
         status: candidate
+  - id: GK-LAW
+    name: 法律常识
+    models:
+    - id: GK-LAW-01
+      name: 规范效力
+      nodes:
+      - id: GK-LAW-01-001
+        name: 法律位阶与适用范围
+        status: candidate
+  - id: GK-ECO
+    name: 经济常识
+    models:
+    - id: GK-ECO-01
+      name: 价格水平
+      nodes:
+      - id: GK-ECO-01-001
+        name: 通货膨胀与价格水平
+        status: candidate
+  - id: GK-HUM
+    name: 历史人文
+    models:
+    - id: GK-HUM-01
+      name: 史实和背景
+      nodes:
+      - id: GK-HUM-01-001
+        name: 事件的时间与空间定位
+        status: candidate
+  - id: GK-GEO
+    name: 地理与生活
+    models:
+    - id: GK-GEO-01
+      name: 大气现象
+      nodes:
+      - id: GK-GEO-01-001
+        name: 天气与气候的区分
+        status: candidate
 - id: verbal_reasoning
   name: 言语理解与表达
   categories:
@@ -44,6 +116,33 @@ modules:
         status: draft
       - id: VR-LEX-01-002
         name: 词义辨析的综合应用
+        status: candidate
+  - id: VR-PAS
+    name: 片段阅读
+    models:
+    - id: VR-PAS-01
+      name: 主旨概括
+      nodes:
+      - id: VR-PAS-01-001
+        name: 转折关系中的重点定位
+        status: candidate
+  - id: VR-SEN
+    name: 语句表达
+    models:
+    - id: VR-SEN-01
+      name: 排序与衔接
+      nodes:
+      - id: VR-SEN-01-001
+        name: 按指代和照应排序
+        status: candidate
+  - id: VR-ART
+    name: 篇章阅读
+    models:
+    - id: VR-ART-01
+      name: 段落关系
+      nodes:
+      - id: VR-ART-01-001
+        name: 定位跨段信息
         status: candidate
 - id: quantitative
   name: 数量关系
@@ -942,6 +1041,33 @@ modules:
       - id: LR-LOG-01-002
         name: 命题推理的综合应用
         status: candidate
+  - id: LR-FIG
+    name: 图形推理
+    models:
+    - id: LR-FIG-01
+      name: 图形属性与数量
+      nodes:
+      - id: LR-FIG-01-001
+        name: 封闭区域数
+        status: candidate
+  - id: LR-DEF
+    name: 定义判断
+    models:
+    - id: LR-DEF-01
+      name: 定义要件
+      nodes:
+      - id: LR-DEF-01-001
+        name: 逐项匹配定义要件
+        status: candidate
+  - id: LR-ANA
+    name: 类比推理
+    models:
+    - id: LR-ANA-01
+      name: 词项关系
+      nodes:
+      - id: LR-ANA-01-001
+        name: 种属与组成关系
+        status: candidate
 - id: data_analysis
   name: 资料分析
   categories:
@@ -956,4 +1082,58 @@ modules:
         status: draft
       - id: DA-RATE-01-002
         name: 同口径增长率的综合应用
+        status: candidate
+  - id: DA-BASE
+    name: 基期与现期
+    models:
+    - id: DA-BASE-01
+      name: 基期量反推
+      nodes:
+      - id: DA-BASE-01-001
+        name: 根据现期量与增长率反推基期量
+        status: candidate
+  - id: DA-AMT
+    name: 增长量
+    models:
+    - id: DA-AMT-01
+      name: 增长量比较
+      nodes:
+      - id: DA-AMT-01-001
+        name: 由基期与现期求增长量
+        status: candidate
+  - id: DA-SHR
+    name: 比重
+    models:
+    - id: DA-SHR-01
+      name: 两期比重
+      nodes:
+      - id: DA-SHR-01-001
+        name: 两期比重变化方向与差值
+        status: candidate
+  - id: DA-AVG
+    name: 平均数
+    models:
+    - id: DA-AVG-01
+      name: 平均数比较
+      nodes:
+      - id: DA-AVG-01-001
+        name: 分组汇总的加权平均
+        status: candidate
+  - id: DA-MUL
+    name: 倍数
+    models:
+    - id: DA-MUL-01
+      name: 倍数与增长倍数
+      nodes:
+      - id: DA-MUL-01-001
+        name: 是几倍与增长几倍
+        status: candidate
+  - id: DA-MAT
+    name: 材料读取与综合比较
+    models:
+    - id: DA-MAT-01
+      name: 口径核对
+      nodes:
+      - id: DA-MAT-01-001
+        name: 表头、单位与时期定位
         status: candidate

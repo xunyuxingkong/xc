@@ -1,12 +1,13 @@
 """Test hosting a dedicated, disposable Xournal++ draft window in Qt on Windows."""
 import ctypes
+import argparse
 import subprocess
 import sys
 from ctypes import wintypes
 from pathlib import Path
 from time import monotonic
 
-from draft_store import ROOT, DraftStore, find_xournalpp
+from draft_store import ROOT, DraftStore, find_xournalpp, xournal_recovery_file
 
 
 def main():
@@ -16,7 +17,13 @@ def main():
     from PySide6.QtGui import QWindow
     from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QMainWindow, QSplitter, QWidget
 
-    base = ROOT / "data/integration/xournal-docking"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--data-dir', type=Path, default=ROOT / 'data/integration/xournal-docking')
+    args = parser.parse_args()
+    recovery = xournal_recovery_file()
+    if recovery:
+        raise SystemExit(f"检测到 Xournal++ 紧急恢复文件，请先自行处理：{recovery}")
+    base = args.data_dir.resolve()
     executable = find_xournalpp()
     if not executable:
         raise SystemExit("未找到 Xournal++。")

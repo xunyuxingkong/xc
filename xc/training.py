@@ -2,10 +2,19 @@
 import json
 import sqlite3
 from contextlib import closing, contextmanager
+from datetime import date, datetime, timezone
 from fractions import Fraction
 from uuid import uuid4
 
+from scripts.catalog import MODULES
 from .repository import canonical
+from .schema_migration import backup_before_schema_change
+
+
+def _default_module_weights():
+    module_ids = list(MODULES)
+    base, remainder = divmod(100, len(module_ids))
+    return {module: base + (index < remainder) for index, module in enumerate(module_ids)}
 
 
 def public_question(question):
@@ -37,10 +46,21 @@ def grade(question, answer):
 class TrainingService:
     def __init__(self, database):
         self.database = database
+        existed = database.exists()
         database.parent.mkdir(parents=True, exist_ok=True)
         with self._connection() as conn:
+            backup = backup_before_schema_change(conn, database, {'attempts', 'review', 'review_events', 'review_settings',
+                                                                 'review_states', 'legacy_answers', 'favorite_questions',
+                                                                 'favorite_references', 'learning_plan', 'memory_cards',
+                                                                 'memory_card_events', 'xc_schema_migrations'}, existed=existed)
             conn.execute("PRAGMA journal_mode=WAL")
-            conn.executescript("""
+            quoted_backup = conn.execute('SELECT quote(?)', (str(backup) if backup else None,)).fetchone()[0]
+            script = """
+                BEGIN IMMEDIATE;
+                CREATE TABLE IF NOT EXISTS xc_schema_migrations (
+                    component TEXT PRIMARY KEY, version INTEGER NOT NULL,
+                    applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, backup_file TEXT
+                );
                 CREATE TABLE IF NOT EXISTS attempts (
                     id TEXT PRIMARY KEY, question_id TEXT NOT NULL, revision INTEGER NOT NULL,
                     snapshot TEXT NOT NULL, answer TEXT, elapsed_ms INTEGER NOT NULL DEFAULT 0,
@@ -55,11 +75,49 @@ class TrainingService:
                     id INTEGER PRIMARY KEY, attempt_id TEXT NOT NULL REFERENCES attempts(id),
                     correct INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
+                CREATE TABLE IF NOT EXISTS review_settings (
+                    key TEXT PRIMARY KEY, value TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS review_states (
+                    attempt_id TEXT PRIMARY KEY REFERENCES review(attempt_id),
+                    state TEXT NOT NULL CHECK (state IN ('paused', 'mastered'))
+                );
                 CREATE TABLE IF NOT EXISTS legacy_answers (
                     fingerprint TEXT PRIMARY KEY, question_id TEXT NOT NULL, payload TEXT NOT NULL,
                     imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
-            """)
+                CREATE TABLE IF NOT EXISTS favorite_questions (
+                    question_id TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS favorite_references (
+                    kind TEXT NOT NULL, reference_id TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY(kind, reference_id)
+                );
+                CREATE TABLE IF NOT EXISTS learning_plan (
+                    id INTEGER PRIMARY KEY CHECK (id=1), daily_questions INTEGER NOT NULL,
+                    daily_minutes INTEGER NOT NULL, target_date TEXT, module_weights TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS memory_cards (
+                    kind TEXT NOT NULL CHECK (kind IN ('formula','rule')), reference_id TEXT NOT NULL,
+                    due TEXT NOT NULL, interval_days INTEGER NOT NULL, review_count INTEGER NOT NULL DEFAULT 0,
+                    last_reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY(kind, reference_id)
+                );
+                CREATE TABLE IF NOT EXISTS memory_card_events (
+                    id INTEGER PRIMARY KEY, kind TEXT NOT NULL, reference_id TEXT NOT NULL,
+                    remembered INTEGER NOT NULL CHECK (remembered IN (0,1)),
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                -- MIGRATION_LOG
+                COMMIT;
+            """
+            log = f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('training',2,{quoted_backup});"
+            conn.executescript(script.replace('-- MIGRATION_LOG', log))
+            conn.execute("UPDATE xc_schema_migrations SET version=max(version,2), backup_file=COALESCE(backup_file,?) "
+                         "WHERE component='training'", (str(backup) if backup else None,))
+            conn.execute("INSERT OR IGNORE INTO learning_plan "
+                         "(id,daily_questions,daily_minutes,target_date,module_weights) VALUES (1,20,60,NULL,?)",
+                         (canonical(_default_module_weights()),))
 
     @contextmanager
     def _connection(self):
@@ -113,32 +171,269 @@ class TrainingService:
                 conn.execute("UPDATE attempts SET correct=?, submitted_at=CURRENT_TIMESTAMP WHERE id=?",
                              (correct, attempt_id))
                 if not correct:
-                    conn.execute("INSERT INTO review(attempt_id,due) VALUES (?,date('now','+1 day'))", (attempt_id,))
+                    first_interval = self._review_intervals(conn)[0]
+                    conn.execute("INSERT INTO review(attempt_id,due,interval_days) VALUES (?,date('now','localtime',?),?)",
+                                 (attempt_id, f"+{first_interval} days", first_interval))
             return {"correct": correct, "answers": question["correct_answer"],
                     "grading": question.get("grading"), "solutions": question["solutions"]}
 
     def history(self):
         with self._connection() as conn:
-            rows = conn.execute("SELECT id,question_id,revision,elapsed_ms,correct,submitted_at,snapshot FROM attempts "
+            rows = conn.execute("SELECT rowid AS sequence,id,question_id,revision,elapsed_ms,correct,submitted_at,snapshot FROM attempts "
                                 "WHERE submitted_at IS NOT NULL ORDER BY rowid DESC")
-            return [dict(id=row["id"], question_id=row["question_id"], revision=row["revision"],
-                         elapsed_ms=row["elapsed_ms"], correct=bool(row["correct"]), submitted_at=row["submitted_at"],
-                         module=json.loads(row["snapshot"])["module"],
-                         status=json.loads(row["snapshot"])["status"]) for row in rows]
+            result = []
+            for row in rows:
+                question = json.loads(row['snapshot'])
+                source = question.get('source') or {}
+                result.append(dict(id=row['id'], attempt_id=row['id'], sequence=row['sequence'], source_kind='training',
+                                   question_id=row['question_id'], revision=row['revision'],
+                                   elapsed_ms=row['elapsed_ms'], correct=bool(row['correct']),
+                                   submitted_at=row['submitted_at'], module=question['module'],
+                                   status=question['status'], difficulty=question.get('difficulty'),
+                                   question_source=source.get('type'),
+                                   primary_node_id=question.get('primary_node_id')))
+            return result
 
-    def review_items(self, *, drafts=False, due_only=False):
+    def attempt_detail(self, attempt_id, *, drafts=False):
         with self._connection() as conn:
-            sql = """SELECT r.*, a.question_id, a.snapshot FROM review r
-                JOIN attempts a ON r.attempt_id=a.id WHERE r.active=1"""
+            row = conn.execute('SELECT question_id,revision,snapshot,answer,correct,elapsed_ms,submitted_at '
+                               'FROM attempts WHERE id=? AND submitted_at IS NOT NULL', (attempt_id,)).fetchone()
+        if row is None:
+            return None
+        question = json.loads(row['snapshot'])
+        if question['status'] != 'published' and not drafts:
+            return None
+        return dict(question=question, answer=json.loads(row['answer']) if row['answer'] is not None else None,
+                    correct=bool(row['correct']), revision=row['revision'], elapsed_ms=row['elapsed_ms'],
+                    submitted_at=row['submitted_at'])
+
+    def exam_history(self):
+        with self._connection() as conn:
+            tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not {'exams', 'exam_answers'} <= tables:
+                return []
+            sessions = list(conn.execute('SELECT rowid AS sequence,id,snapshot,submitted FROM exams WHERE submitted IS NOT NULL '
+                                         'ORDER BY submitted DESC,rowid DESC'))
+            result = []
+            for session in sessions:
+                snapshot = json.loads(session['snapshot'])
+                answers = {row['question_id']: json.loads(row['answer']) for row in conn.execute(
+                    'SELECT question_id,answer FROM exam_answers WHERE exam_id=?', (session['id'],))}
+                submitted_at = datetime.fromtimestamp(session['submitted'], timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+                for index, question in enumerate(snapshot['items']):
+                    source = question.get('source') or {}
+                    answer = answers.get(question['id'])
+                    result.append(dict(id=f"exam:{session['id']}:{question['id']}",
+                                       attempt_id=session['id'], source_kind='exam',
+                                       sequence=session['sequence'] * 1000 + index,
+                                       question_id=question['id'], revision=question.get('revision', 1),
+                                       elapsed_ms=0, correct=bool(grade(question, answer)),
+                                       submitted_at=submitted_at, module=question['module'],
+                                       status=question['status'], difficulty=question.get('difficulty'),
+                                       question_source=source.get('type'),
+                                       primary_node_id=question.get('primary_node_id')))
+            return result
+
+    def exam_detail(self, exam_id, question_id, *, drafts=False):
+        with self._connection() as conn:
+            row = conn.execute('SELECT snapshot,submitted FROM exams WHERE id=? AND submitted IS NOT NULL',
+                               (exam_id,)).fetchone()
+            if row is None:
+                return None
+            snapshot = json.loads(row['snapshot'])
+            question = next((item for item in snapshot['items'] if item['id'] == question_id), None)
+            if question is None or (question['status'] != 'published' and not drafts):
+                return None
+            answer_row = conn.execute('SELECT answer FROM exam_answers WHERE exam_id=? AND question_id=?',
+                                      (exam_id, question_id)).fetchone()
+        answer = json.loads(answer_row['answer']) if answer_row else None
+        return dict(question=question, answer=answer, correct=bool(grade(question, answer)),
+                    revision=question.get('revision', 1), elapsed_ms=None,
+                    submitted_at=datetime.fromtimestamp(row['submitted'], timezone.utc).strftime('%Y-%m-%d %H:%M:%S'))
+
+    def unfinished(self, *, module=None, drafts=False):
+        with self._connection() as conn:
+            result = []
+            for row in conn.execute('SELECT id,question_id,snapshot,elapsed_ms FROM attempts a '
+                                    'WHERE submitted_at IS NULL AND rowid=(SELECT max(b.rowid) FROM attempts b '
+                                    'WHERE b.question_id=a.question_id) ORDER BY rowid DESC'):
+                question = json.loads(row['snapshot'])
+                if (module is None or question['module'] == module) and (drafts or question['status'] == 'published'):
+                    result.append(dict(id=row['id'], question_id=row['question_id'], module=question['module'],
+                                       elapsed_ms=row['elapsed_ms']))
+            return result
+
+    def attempted_question_ids(self):
+        with self._connection() as conn:
+            identifiers = {row['question_id'] for row in conn.execute('SELECT DISTINCT question_id FROM attempts')}
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='exam_answers'").fetchone():
+                for row in conn.execute('SELECT question_id,answer FROM exam_answers'):
+                    if json.loads(row['answer']) not in (None, '', []):
+                        identifiers.add(row['question_id'])
+            return identifiers
+
+    def wrong_question_ids(self):
+        with self._connection() as conn:
+            return {row['question_id'] for row in conn.execute(
+                'SELECT DISTINCT question_id FROM attempts WHERE correct=0 AND submitted_at IS NOT NULL')}
+
+    def favorite_question_ids(self):
+        with self._connection() as conn:
+            return {row['question_id'] for row in conn.execute('SELECT question_id FROM favorite_questions')}
+
+    def set_question_favorite(self, question_id, favorite):
+        if not isinstance(question_id, str) or not question_id:
+            raise ValueError('题目 ID 无效。')
+        with self._connection() as conn:
+            if favorite:
+                conn.execute('INSERT OR IGNORE INTO favorite_questions(question_id) VALUES (?)', (question_id,))
+            else:
+                conn.execute('DELETE FROM favorite_questions WHERE question_id=?', (question_id,))
+
+    def favorite_reference_ids(self):
+        with self._connection() as conn:
+            return {(row['kind'], row['reference_id']) for row in conn.execute(
+                'SELECT kind,reference_id FROM favorite_references')}
+
+    def set_reference_favorite(self, kind, identifier, favorite):
+        if kind not in {'公式', '规则'} or not isinstance(identifier, str) or not identifier:
+            raise ValueError('公式或规则 ID 无效。')
+        with self._connection() as conn:
+            if favorite:
+                conn.execute('INSERT OR IGNORE INTO favorite_references(kind,reference_id) VALUES (?,?)', (kind, identifier))
+            else:
+                conn.execute('DELETE FROM favorite_references WHERE kind=? AND reference_id=?', (kind, identifier))
+
+    @staticmethod
+    def _review_intervals(conn):
+        row = conn.execute("SELECT value FROM review_settings WHERE key='intervals'").fetchone()
+        return json.loads(row["value"]) if row else [1, 3, 7, 14, 30]
+
+    def review_intervals(self):
+        with self._connection() as conn:
+            return self._review_intervals(conn)
+
+    def learning_plan(self):
+        with self._connection() as conn:
+            row = conn.execute("SELECT daily_questions,daily_minutes,target_date,module_weights "
+                               "FROM learning_plan WHERE id=1").fetchone()
+        return dict(daily_questions=row['daily_questions'], daily_minutes=row['daily_minutes'],
+                    target_date=row['target_date'], module_weights=json.loads(row['module_weights']))
+
+    def set_learning_plan(self, *, daily_questions, daily_minutes, target_date, module_weights):
+        if type(daily_questions) is not int or not 1 <= daily_questions <= 500:
+            raise ValueError('每日题量须为 1–500 的整数。')
+        if type(daily_minutes) is not int or not 1 <= daily_minutes <= 1440:
+            raise ValueError('每日学习时长须为 1–1440 分钟。')
+        if target_date is not None:
+            if not isinstance(target_date, str):
+                raise ValueError('目标日期无效。')
+            try:
+                date.fromisoformat(target_date)
+            except ValueError as error:
+                raise ValueError('目标日期请使用 YYYY-MM-DD。') from error
+        if not isinstance(module_weights, dict) or set(module_weights) != set(MODULES):
+            raise ValueError('须为六个行测模块分别设置比重。')
+        if (any(type(value) is not int or not 0 <= value <= 100 for value in module_weights.values())
+                or sum(module_weights.values()) != 100):
+            raise ValueError('模块比重须为 0–100 的整数，合计 100。')
+        with self._connection() as conn:
+            conn.execute("UPDATE learning_plan SET daily_questions=?,daily_minutes=?,target_date=?,module_weights=? "
+                         "WHERE id=1", (daily_questions, daily_minutes, target_date, canonical(module_weights)))
+        return self.learning_plan()
+
+    def memory_card_states(self):
+        with self._connection() as conn:
+            return {(row['kind'], row['reference_id']): dict(due=row['due'],
+                                                              interval_days=row['interval_days'],
+                                                              review_count=row['review_count'],
+                                                              last_reviewed_at=row['last_reviewed_at'])
+                    for row in conn.execute('SELECT kind,reference_id,due,interval_days,review_count,last_reviewed_at '
+                                            'FROM memory_cards')}
+
+    def review_memory_card(self, kind, reference_id, remembered):
+        if kind not in {'formula', 'rule'} or not isinstance(reference_id, str) or not reference_id.strip():
+            raise ValueError('公式或规则 ID 无效。')
+        if type(remembered) is not bool:
+            raise ValueError('请指定是否回忆正确。')
+        with self._connection() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            row = conn.execute('SELECT interval_days FROM memory_cards WHERE kind=? AND reference_id=?',
+                               (kind, reference_id)).fetchone()
+            intervals = self._review_intervals(conn)
+            if not remembered or row is None:
+                days = intervals[0]
+            else:
+                days = next((day for day in intervals if day > row['interval_days']),
+                            max(intervals[-1], row['interval_days']))
+            conn.execute('''INSERT INTO memory_cards(kind,reference_id,due,interval_days,review_count,last_reviewed_at)
+                VALUES (?,?,date('now','localtime',?),?,1,datetime('now','localtime'))
+                ON CONFLICT(kind,reference_id) DO UPDATE SET due=excluded.due,
+                    interval_days=excluded.interval_days,review_count=memory_cards.review_count+1,
+                    last_reviewed_at=excluded.last_reviewed_at''',
+                         (kind, reference_id, f'+{days} days', days))
+            conn.execute('INSERT INTO memory_card_events(kind,reference_id,remembered) VALUES (?,?,?)',
+                         (kind, reference_id, int(remembered)))
+        return days
+
+    def set_review_intervals(self, intervals):
+        if (not isinstance(intervals, list) or not 1 <= len(intervals) <= 10
+                or any(type(day) is not int or day < 1 or day > 3650 for day in intervals)
+                or intervals != sorted(set(intervals))):
+            raise ValueError("复习间隔请输入 1–3650 之间递增且不重复的整数，最多 10 项。")
+        with self._connection() as conn:
+            conn.execute("INSERT OR REPLACE INTO review_settings VALUES ('intervals',?)", (canonical(intervals),))
+
+    def review_items(self, *, drafts=False, due_only=False, include_paused=False):
+        with self._connection() as conn:
+            sql = """SELECT r.*, a.question_id, a.snapshot, s.state AS inactive_state FROM review r
+                JOIN attempts a ON r.attempt_id=a.id LEFT JOIN review_states s ON s.attempt_id=r.attempt_id
+                WHERE 1=1"""
+            if not include_paused:
+                sql += " AND r.active=1"
             if due_only:
-                sql += " AND r.due<=date('now','localtime')"
+                sql += " AND r.active=1 AND r.due<=date('now','localtime')"
             items = []
             for row in conn.execute(sql + " ORDER BY r.due,a.rowid"):
                 question = json.loads(row["snapshot"])
                 if drafts or question["status"] == "published":
                     items.append(dict(attempt_id=row["attempt_id"], question_id=row["question_id"],
-                                      module=question["module"], due=row["due"], reason=row["reason"]))
+                                      module=question["module"], due=row["due"], reason=row["reason"],
+                                      node_id=question.get("primary_node_id"), revision=question.get("revision", 1),
+                                      active=bool(row["active"]),
+                                      state='active' if row["active"] else row["inactive_state"] or 'paused'))
             return items
+
+    def review_detail(self, attempt_id, *, drafts=False):
+        with self._connection() as conn:
+            row = conn.execute("""SELECT a.snapshot, a.answer, a.revision FROM attempts a
+                JOIN review r ON r.attempt_id = a.id WHERE a.id=? AND a.submitted_at IS NOT NULL""",
+                               (attempt_id,)).fetchone()
+        if row is None:
+            return None
+        question = json.loads(row['snapshot'])
+        if question['status'] != 'published' and not drafts:
+            return None
+        return question, json.loads(row['answer']), row['revision']
+
+    def set_review_active(self, attempt_id, active):
+        with self._connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            result = conn.execute("UPDATE review SET active=? WHERE attempt_id=?", (int(bool(active)), attempt_id))
+            if not result.rowcount:
+                raise ValueError("复习记录不存在")
+            if active:
+                conn.execute("DELETE FROM review_states WHERE attempt_id=?", (attempt_id,))
+            else:
+                conn.execute("INSERT OR REPLACE INTO review_states VALUES (?,'paused')", (attempt_id,))
+
+    def set_review_mastered(self, attempt_id):
+        with self._connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            result = conn.execute("UPDATE review SET active=0 WHERE attempt_id=?", (attempt_id,))
+            if not result.rowcount:
+                raise ValueError("复习记录不存在")
+            conn.execute("INSERT OR REPLACE INTO review_states VALUES (?,'mastered')", (attempt_id,))
 
     def set_reason(self, attempt_id, reason):
         with self._connection() as conn:
@@ -150,31 +445,78 @@ class TrainingService:
             row = conn.execute("SELECT interval_days FROM review WHERE attempt_id=? AND active=1", (attempt_id,)).fetchone()
             if not row:
                 raise ValueError("复习记录不存在")
-            days = min(30, row["interval_days"] * 2) if correct else 1
+            intervals = self._review_intervals(conn)
+            days = (next((day for day in intervals if day > row["interval_days"]),
+                         max(intervals[-1], row["interval_days"])) if correct else intervals[0])
             conn.execute("UPDATE review SET interval_days=?,due=date('now','localtime',?) WHERE attempt_id=?",
                          (days, f"+{days} days", attempt_id))
             conn.execute("INSERT INTO review_events(attempt_id,correct) VALUES (?,?)", (attempt_id, bool(correct)))
 
-    def statistics(self, *, module=None, drafts=False, from_date=None, to_date=None):
-        entries = [row for row in reversed(self.history()) if (drafts or row["status"] == "published")]
+    def statistics(self, *, module=None, drafts=False, from_date=None, to_date=None,
+                   source='training', difficulty=None, question_source=None, node_ids=None):
+        if source not in {'training', 'exam', 'all'}:
+            raise ValueError('学习记录来源无效。')
+        records = self.history() if source == 'training' else self.exam_history() if source == 'exam' else (
+            self.history() + self.exam_history())
+        entries = sorted((row for row in records if drafts or row['status'] == 'published'),
+                         key=lambda row: (row['submitted_at'], row.get('sequence', 0)))
         seen, totals = set(), {}
         for row in entries:
             key = row["question_id"]
             first = key not in seen
             seen.add(key)
-            date = row["submitted_at"][:10]
-            if (module and module != row["module"]) or (from_date and date < from_date) or (to_date and date > to_date):
+            date = datetime.fromisoformat(row['submitted_at']).replace(tzinfo=timezone.utc).astimezone().date().isoformat()
+            if ((module and module != row['module']) or (from_date and date < from_date)
+                    or (to_date and date > to_date)
+                    or (difficulty is not None and row.get('difficulty') != difficulty)
+                    or (question_source and row.get('question_source') != question_source)
+                    or (node_ids is not None and row.get('primary_node_id') not in node_ids)):
                 continue
             bucket = totals.setdefault(row["module"], dict(first=0, first_correct=0, repeat=0,
-                                                          repeat_correct=0, elapsed_ms=0, questions=set()))
+                                                          repeat_correct=0, elapsed_ms=0, elapsed_count=0, questions=set()))
             category = "first" if first else "repeat"
             bucket[category] += 1
             bucket[category + "_correct"] += int(row["correct"])
-            bucket["elapsed_ms"] += row["elapsed_ms"]
+            if row['elapsed_ms'] > 0:
+                bucket["elapsed_ms"] += row["elapsed_ms"]
+                bucket["elapsed_count"] += 1
             bucket["questions"].add(key)
         for item in totals.values():
             item["questions"] = len(item["questions"])
+            item['average_elapsed_ms'] = (item['elapsed_ms'] / item['elapsed_count']) if item['elapsed_count'] else None
         return totals
+
+    def knowledge_statistics(self, *, module=None, drafts=False, from_date=None, to_date=None, source='training'):
+        if source not in {'training', 'exam', 'all'}:
+            raise ValueError('学习记录来源无效。')
+        records = self.history() if source == 'training' else self.exam_history() if source == 'exam' else (
+            self.history() + self.exam_history())
+        totals = {}
+        for row in records:
+            node_id = row.get('primary_node_id')
+            if not node_id or (module and row['module'] != module):
+                continue
+            if not drafts and row['status'] != 'published':
+                continue
+            submitted = datetime.fromisoformat(row['submitted_at'])
+            local_date = submitted.replace(tzinfo=timezone.utc).astimezone().date().isoformat()
+            if (from_date and local_date < from_date) or (to_date and local_date > to_date):
+                continue
+            item = totals.setdefault(node_id, dict(node_id=node_id, module=row['module'],
+                                                  attempts=0, correct=0, elapsed_ms=0, elapsed_count=0))
+            item['attempts'] += 1
+            item['correct'] += int(row['correct'])
+            if row.get('elapsed_ms', 0) > 0:
+                item['elapsed_ms'] += row['elapsed_ms']
+                item['elapsed_count'] += 1
+        result = []
+        for item in totals.values():
+            item['accuracy'] = item['correct'] / item['attempts']
+            item['average_elapsed_ms'] = (item['elapsed_ms'] / item['elapsed_count']
+                                          if item['elapsed_count'] else None)
+            item['sample_sufficient'] = item['attempts'] >= 5
+            result.append(item)
+        return sorted(result, key=lambda item: (item['accuracy'], -item['attempts'], item['node_id']))
 
     def import_legacy(self, document):
         """Import browser records without assigning an unproven question revision."""

@@ -10,6 +10,7 @@ from scripts.migrate_v1_to_v2 import apply, replace
 from scripts.validation import ValidationService
 
 from .repository import canonical, sha
+from .file_transactions import pending
 
 MANAGED = {"taxonomy.yaml", "sources.yaml", "redirects.yaml"}
 MAX_FILE = 2 * 1024 * 1024
@@ -18,7 +19,6 @@ MAX_FILE = 2 * 1024 * 1024
 class ProposalService:
     def __init__(self, root, directory):
         self.root, self.directory = root.resolve(), directory
-        directory.mkdir(parents=True, exist_ok=True)
 
     def _path(self, relative):
         path = PurePosixPath(relative)
@@ -54,11 +54,15 @@ class ProposalService:
             files[relative] = {"before": sha(former) if former is not None else None, "content": content}
         identifier = uuid4().hex
         proposal = dict(id=identifier, title=title.strip(), status="draft", files=files)
+        self.directory.mkdir(parents=True, exist_ok=True)
         replace(self._record(identifier), canonical(proposal).encode("utf-8"))
         return identifier
 
     def records(self):
         return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(self.directory.glob("*.json"))]
+
+    def get(self, identifier):
+        return json.loads(self._record(identifier).read_text(encoding="utf-8"))
 
     def _snapshot(self, proposal):
         originals, changes = {}, {}
@@ -71,7 +75,7 @@ class ProposalService:
         return originals, changes
 
     def inspect(self, identifier):
-        proposal = json.loads(self._record(identifier).read_text(encoding="utf-8"))
+        proposal = self.get(identifier)
         if proposal["status"] != "draft":
             return proposal, "", ()
         originals, changes = self._snapshot(proposal)
@@ -87,13 +91,51 @@ class ProposalService:
         if proposal["status"] != "draft" or errors:
             raise ValueError("提案状态不可发布或资料校验未通过")
         originals, changes = self._snapshot(proposal)
-        apply(self.root, changes, originals)
+        journal = self.directory.parent / 'file-transactions'
+        proposal["status"] = "applying"
+        replace(self._record(identifier), canonical(proposal).encode("utf-8"))
+        try:
+            apply(self.root, changes, originals, journal)
+        except BaseException:
+            if not pending(journal):
+                proposal["status"] = "draft"
+                replace(self._record(identifier), canonical(proposal).encode("utf-8"))
+            raise
         proposal["status"] = "approved"
         replace(self._record(identifier), canonical(proposal).encode("utf-8"))
 
+    def reconciliation(self, identifier):
+        proposal = self.get(identifier)
+        if proposal['status'] != 'applying':
+            raise ValueError('只有状态未确认的提案需要核对。')
+        if pending(self.directory.parent / 'file-transactions'):
+            raise ValueError('请先检查并恢复未完成的文件事务。')
+        if not isinstance(proposal.get('files'), dict) or not proposal['files']:
+            raise ValueError('提案文件清单无效。')
+        before, after = [], []
+        for relative, entry in proposal['files'].items():
+            path = self._path(relative)
+            current = sha(path.read_bytes()) if path.exists() else None
+            before.append(current == entry['before'])
+            after.append(current == sha(entry['content'].encode('utf-8')))
+        if all(before):
+            return 'draft'
+        if all(after):
+            return 'approved'
+        raise ValueError('文件与提案前后状态均不一致，请保留记录并人工核对。')
+
+    def reconcile(self, identifier):
+        state = self.reconciliation(identifier)
+        proposal = self.get(identifier)
+        if proposal['status'] != 'applying':
+            raise ValueError('提案状态已变化，请重新核对。')
+        proposal['status'] = state
+        replace(self._record(identifier), canonical(proposal).encode('utf-8'))
+        return state
+
     def reject(self, identifier):
         record = self._record(identifier)
-        proposal = json.loads(record.read_text(encoding="utf-8"))
+        proposal = self.get(identifier)
         if proposal["status"] != "draft":
             raise ValueError("只能退回待审核提案")
         proposal["status"] = "rejected"

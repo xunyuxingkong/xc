@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+from pathlib import Path
 from fractions import Fraction
 from tempfile import NamedTemporaryFile
 
@@ -171,23 +172,28 @@ def replace(path, data):
             os.unlink(temp)
 
 
-def apply(root, changes, originals):
-    written = []
-    try:
-        for path, data in changes.items():
-            dest = root / path
-            former = dest.read_bytes() if dest.exists() else None
-            if originals[path] != former:
-                raise ValueError(f"迁移期间文件已变更：{path}")
-            replace(dest, data)
-            written.append(path)
-    except BaseException:
-        for path in reversed(written):
-            if originals[path] is None:
-                (root / path).unlink()
-            else:
-                replace(root / path, originals[path])
-        raise
+def apply(root, changes, originals, journal_dir=None):
+    from xc.file_transactions import create, commit, rollback_unlocked, transaction_lock
+    root = Path(root).resolve()
+    journal_dir = Path(journal_dir).resolve() if journal_dir is not None else root / 'data/file-transactions'
+    with transaction_lock(journal_dir):
+        folder = create(root, journal_dir, changes, originals)
+        try:
+            for path, data in changes.items():
+                dest = root / path
+                former = dest.read_bytes() if dest.exists() else None
+                if originals[path] != former:
+                    raise ValueError(f"迁移期间文件已变更：{path}")
+                replace(dest, data)
+            commit(folder)
+        except BaseException as error:
+            try:
+                conflicts = rollback_unlocked(root, journal_dir, folder.name)
+            except (OSError, ValueError, KeyError, TypeError) as recovery_error:
+                raise RuntimeError(f"文件写入失败，事务 {folder.name} 需人工恢复：{recovery_error}；原错误：{error}") from error
+            if conflicts:
+                raise RuntimeError(f"写入失败，事务 {folder.name} 中的文件发生外部修改，请人工核对：{', '.join(conflicts)}；原错误：{error}") from error
+            raise
 
 
 def main():

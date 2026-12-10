@@ -1,32 +1,14 @@
 """Inspect and explicitly approve staged file changes."""
 import json
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QInputDialog, QLabel, QListWidget, QListWidgetItem,
     QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
 )
 
-from .ai_provider import suggest
 from .desktop import ROLE, placeholder
 from .proposals import ProposalService
-
-
-class SuggestionSignals(QObject):
-    done = Signal(object)
-
-
-class SuggestionJob(QRunnable):
-    def __init__(self, text, candidates):
-        super().__init__()
-        self.text, self.candidates = text, candidates
-        self.signals = SuggestionSignals()
-
-    def run(self):
-        try:
-            self.signals.done.emit(suggest(self.text, self.candidates))
-        except (ValueError, KeyError, IndexError, TypeError, OSError) as error:
-            self.signals.done.emit(str(error))
+from .file_transactions import RelocatedTransaction, inspect as inspect_transaction, pending, rollback
 
 
 class ReviewPanel(QWidget):
@@ -41,17 +23,15 @@ class ReviewPanel(QWidget):
         self.status = QLabel("导入提案后可预览差异，确认审核后写入资料文件。")
         self.status.setObjectName("Caption")
         self.status.setWordWrap(True)
-        self.job = None
         actions = QHBoxLayout()
         actions.setContentsMargins(0, 0, 0, 0)
         actions.setSpacing(8)
         for label, action in (("导入提案", self.stage), ("审核写入", self.approve),
-                              ("退回", self.reject), ("请求 AI 建议", self.ai)):
+                              ("退回", self.reject), ("恢复中断事务", self.recover),
+                              ("核对中断提案", self.reconcile)):
             button = QPushButton(label)
             if label == "审核写入":
                 button.setProperty("variant", "primary")
-            elif label == "请求 AI 建议":
-                button.setProperty("variant", "ghost")
             actions.addWidget(button)
             button.clicked.connect(action)
         actions.addStretch()
@@ -68,7 +48,7 @@ class ReviewPanel(QWidget):
         self.requests.clear()
         try:
             for proposal in self.service.records():
-                label = {"draft": "待审核", "approved": "已写入", "rejected": "已退回"}[proposal["status"]]
+                label = {"draft": "待审核", "applying": "写入待核对", "approved": "已写入", "rejected": "已退回"}[proposal["status"]]
                 item = QListWidgetItem(f"{label} · {proposal['title']}", self.requests)
                 item.setData(ROLE, proposal["id"])
         except (OSError, ValueError, KeyError) as error:
@@ -105,8 +85,10 @@ class ReviewPanel(QWidget):
                 self.service.approve(item.data(ROLE))
                 self.reload()
                 self.window().refresh()
-            except (OSError, ValueError) as error:
+            except (OSError, ValueError, RuntimeError) as error:
+                self.reload()
                 self.status.setText(str(error))
+                self.window().refresh_recovery_notice()
 
     def reject(self):
         item = self.requests.currentItem()
@@ -117,26 +99,56 @@ class ReviewPanel(QWidget):
             except (OSError, ValueError) as error:
                 self.status.setText(str(error))
 
-    def ai(self):
-        if self.job:
+    def recover(self):
+        directory = self.service.directory.parent / 'file-transactions'
+        transactions = pending(directory)
+        if not transactions:
+            self.status.setText('没有未完成的文件事务。')
             return
-        text, ok = QInputDialog.getMultiLineText(self, "AI 分析", "粘贴本次允许发送的题目文字")
-        if not ok or not text.strip():
+        choices = [identifier for identifier, _ in transactions]
+        selected, accepted = QInputDialog.getItem(self, '恢复中断事务', '选择需要检查的事务：', choices, editable=False)
+        if not accepted:
             return
-        rows = self.repo.search("node", module=self.window().module.currentData(), limit=30)
-        candidates = [dict(id=row["meta"]["id"], title=row["meta"]["title"]) for row in rows]
-        if QMessageBox.question(self, "发送给已配置的 AI 服务",
-                                f"发送刚输入的题目文字及本模块 {len(candidates)} 条已发布知识标题和 ID？") != QMessageBox.StandardButton.Yes:
-            return
-        self.job = SuggestionJob(text, candidates)
-        self.job.signals.done.connect(self.ai_done)
-        self.status.setText("等待 AI 建议…")
-        QThreadPool.globalInstance().start(self.job)
+        try:
+            relocated = False
+            try:
+                _, entries = inspect_transaction(self.service.root, directory, selected)
+            except RelocatedTransaction as error:
+                message = f'{error}\n是否在当前资料目录预览恢复？此步骤不会写入文件。'
+                if QMessageBox.question(self, '恢复目录不同', message) != QMessageBox.StandardButton.Yes:
+                    return
+                relocated = True
+                _, entries = inspect_transaction(self.service.root, directory, selected, allow_relocation=True)
+            labels = {'original': '原始状态', 'changed_by_transaction': '可恢复', 'conflict': '外部修改，保留'}
+            lines = [f'{name}：{labels[state]}' for name, state, _, _ in entries]
+            description = '\n'.join(lines[:40])
+            if len(lines) > 40:
+                description += f'\n另有 {len(lines) - 40} 个文件。'
+            if QMessageBox.question(self, '确认恢复', f'{description}\n\n恢复可回滚文件？外部修改将保留，冲突需人工核对。') != QMessageBox.StandardButton.Yes:
+                return
+            conflicts = rollback(self.service.root, directory, selected, allow_relocation=relocated)
+            self.status.setText('仍需人工核对：' + '、'.join(conflicts) if conflicts else '事务已回滚。')
+            self.window().refresh_recovery_notice()
+            self.window().refresh()
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            self.status.setText(f'无法恢复事务：{error}')
 
-    def ai_done(self, result):
-        self.job = None
-        if isinstance(result, str):
-            self.status.setText(f"AI 请求失败：{result}")
-        else:
-            self.content.setPlainText(json.dumps(result, indent=2, ensure_ascii=False))
-            self.status.setText("建议已返回，可人工整理成文件提案。")
+    def reconcile(self):
+        try:
+            choices = [item['id'] for item in self.service.records() if item['status'] == 'applying']
+            if not choices:
+                self.status.setText('没有状态待核对的提案。')
+                return
+            selected, accepted = QInputDialog.getItem(self, '核对中断提案', '选择需要核对的提案：', choices, editable=False)
+            if not accepted:
+                return
+            state = self.service.reconciliation(selected)
+            label = '待审核' if state == 'draft' else '已写入'
+            if QMessageBox.question(self, '确认提案状态', f'文件状态对应「{label}」。确认更新提案状态？') != QMessageBox.StandardButton.Yes:
+                return
+            self.service.reconcile(selected)
+            self.reload()
+            self.status.setText(f'提案状态已更新为「{label}」。')
+            self.window().refresh_recovery_notice()
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            self.status.setText(f'无法核对提案：{error}')

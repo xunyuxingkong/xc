@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
 import os
 import re
 import shutil
 import subprocess
+import struct
 import threading
 import time
+import zlib
 from http import HTTPStatus
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -27,6 +30,75 @@ TEMPLATE = f'''<?xml version="1.0" standalone="no"?>
 </page>
 </xournal>
 '''
+
+
+def valid_png(path):
+    """Reject truncated or corrupt exports before replacing a usable preview."""
+    data = path.read_bytes()
+    if len(data) > 25 * 1024 * 1024 or not data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return False
+    offset, first, ended, image_data = 8, True, False, bytearray()
+    while offset + 12 <= len(data):
+        length = struct.unpack_from('>I', data, offset)[0]
+        end = offset + 12 + length
+        if end > len(data):
+            return False
+        kind = data[offset + 4:offset + 8]
+        body = data[offset + 8:offset + 8 + length]
+        crc = struct.unpack_from('>I', data, offset + 8 + length)[0]
+        if zlib.crc32(kind + body) & 0xffffffff != crc:
+            return False
+        if first:
+            if kind != b'IHDR' or length != 13:
+                return False
+            width, height = struct.unpack_from('>II', body)
+            if not 0 < width <= 16384 or not 0 < height <= 16384:
+                return False
+            depth, color, compression, filtering, interlace = body[8:13]
+            colors = {0: (1, {1, 2, 4, 8, 16}), 2: (3, {8, 16}), 3: (1, {1, 2, 4, 8}),
+                      4: (2, {8, 16}), 6: (4, {8, 16})}
+            if color not in colors or depth not in colors[color][1] or compression or filtering or interlace not in (0, 1):
+                return False
+            bits = colors[color][0] * depth
+            passes = ((0, 0, 1, 1),) if not interlace else (
+                (0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
+                (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
+            expected = 0
+            for x, y, dx, dy in passes:
+                columns = max(0, (width - x + dx - 1) // dx)
+                rows = max(0, (height - y + dy - 1) // dy)
+                if columns and rows:
+                    expected += rows * (1 + (columns * bits + 7) // 8)
+            if expected > 128 * 1024 * 1024:
+                return False
+            first = False
+        elif kind == b'IHDR':
+            return False
+        if kind == b'IDAT':
+            image_data.extend(body)
+        if kind == b'IEND':
+            ended = length == 0 and end == len(data)
+            break
+        offset = end
+    if not ended or not image_data:
+        return False
+    try:
+        decoder = zlib.decompressobj()
+        decoded = decoder.decompress(image_data, expected + 1)
+        return len(decoded) == expected and decoder.eof and not decoder.unused_data
+    except zlib.error:
+        return False
+
+
+def file_revision(path):
+    digest = hashlib.sha256()
+    with path.open('rb') as source:
+        for block in iter(lambda: source.read(1024 * 1024), b''):
+            digest.update(block)
+    stat = path.stat()
+    return stat.st_mtime_ns, stat.st_size, digest.digest()
+
+
 class DraftError(Exception):
     status = HTTPStatus.INTERNAL_SERVER_ERROR
 
@@ -58,6 +130,30 @@ def find_xournalpp(explicit: str | None = None) -> Path | None:
     return Path(found).resolve() if found else None
 
 
+def inspect_xournalpp(executable):
+    """Validate an explicitly selected binary without starting an editor."""
+    path = Path(executable).resolve()
+    if not path.is_file():
+        raise ValueError('所选 Xournal++ 程序不存在。')
+    try:
+        done = subprocess.run([str(path), '--version'], cwd=str(path.parent), capture_output=True,
+                              text=True, encoding='utf-8', errors='replace', timeout=8)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ValueError(f'无法检查 Xournal++ 版本：{error}') from error
+    version = (done.stdout + '\n' + done.stderr).strip()
+    if done.returncode or 'xournal' not in version.casefold():
+        raise ValueError('所选程序未返回有效的 Xournal++ 版本信息。')
+    return str(path), version.splitlines()[0][:200]
+
+
+def xournal_recovery_file(local_app_data=None):
+    base = local_app_data if local_app_data is not None else os.environ.get('LOCALAPPDATA')
+    if not base:
+        return None
+    path = Path(base) / 'Xournal++' / 'emergencysave.xopp'
+    return path if path.is_file() else None
+
+
 class DraftStore:
     """草稿文件与预览图的管理，不依赖 HTTP，便于单独测试。"""
 
@@ -83,6 +179,10 @@ class DraftStore:
             raise NotFound('无效的草稿页码')
         suffix = '' if page == 1 else f'-page-{page:04d}'
         return self.previews / f'{self.validate(question_id)}{suffix}.png'
+
+    def preview_revision_path(self, question_id: str, page: int = 1) -> Path:
+        preview = self.preview_path(question_id, page)
+        return preview.with_name(preview.name + '.sha256')
 
     @staticmethod
     def template(question_id: str) -> bytes:
@@ -121,8 +221,18 @@ class DraftStore:
         updated = int(path.stat().st_mtime * 1000) if exists else None
         preview_updated = int(preview.stat().st_mtime * 1000) if preview.exists() else None
         stale = bool(exists and (preview_updated is None or preview_updated < updated))
+        source_hash = None
+        revision_path = self.preview_revision_path(question_id, page)
+        if exists and preview_updated is not None and revision_path.is_file():
+            try:
+                stored = revision_path.read_text(encoding='ascii').strip()
+                source_hash = file_revision(path)[2].hex()
+                stale = not re.fullmatch(r'[a-f0-9]{64}', stored) or source_hash != stored
+            except (OSError, UnicodeError):
+                stale = True
         return {'question_id': question_id, 'exists': exists, 'updated_at': updated,
                 'preview_updated_at': preview_updated, 'stale': stale,
+                'source_hash': source_hash,
                 'preview_url': f'/previews/{preview.name}' if preview_updated else None,
                 'size': path.stat().st_size if exists else 0,
                 'xournalpp': str(self.exe) if self.exe else None}
@@ -152,13 +262,17 @@ class DraftStore:
             try:
                 for _ in range(3):
                     temp.unlink(missing_ok=True)
-                    revision = path.stat().st_mtime_ns
+                    revision = file_revision(path)
                     code, message = self.run_export(command)
                     if code == 0 and temp.exists() and temp.stat().st_size > 0:
-                        if path.stat().st_mtime_ns == revision:
+                        if not valid_png(temp):
+                            message = '导出图片损坏或不完整'
+                        elif file_revision(path) == revision:
                             os.replace(temp, target)
+                            self.write_bytes(self.preview_revision_path(question_id, page), revision[2].hex().encode('ascii'))
                             return self.state(question_id, page)
-                        message = '导出时草稿已变化，请重试'
+                        else:
+                            message = '导出时草稿已变化，请重试'
                     if code == 124:
                         break
                     time.sleep(0.4)
@@ -199,8 +313,11 @@ class DraftStore:
 
     def clear_previews(self, question_id):
         self.preview_path(question_id).unlink(missing_ok=True)
+        self.preview_revision_path(question_id).unlink(missing_ok=True)
         for preview in self.previews.glob(f'{self.validate(question_id)}-page-[0-9][0-9][0-9][0-9].png'):
             preview.unlink(missing_ok=True)
+        for revision in self.previews.glob(f'{self.validate(question_id)}-page-[0-9][0-9][0-9][0-9].png.sha256'):
+            revision.unlink(missing_ok=True)
 
     def backups(self, question_id):
         return sorted((self.drafts / '.backup').glob(f'{self.validate(question_id)}-*.xopp'), reverse=True)

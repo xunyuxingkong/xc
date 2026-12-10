@@ -13,15 +13,19 @@ Windows 下也可以直接双击项目根目录的 `启动客户端.bat`：它�
 
 程序从资料根目录读取 `knowledge/`、`questions/` 和 `schemas/`，后台更新 `data/index.sqlite3`。作答、考试和复习记录另存于 `data/user.sqlite3`。在 Obsidian 中将 `knowledge/` 作为 Vault 打开即可共用源文件。桌面草稿保留原来的 .xopp 文件，支持翻页预览、调用 Xournal++ 原生编辑和恢复备份。之前从旧网页导出的作答记录仍可用「应用 → 导入旧网页答题记录」导入；网页端本身已移除，未导出过的浏览器记录需要从 Git 历史取回旧页面自行导出。
 
-导入新题目时先运行 `python scripts/import_questions.py <文件>` 预检，确认后加 `--apply`。当前接收 v2 草稿及其已存在的知识草稿引用。AI 功能可通过 `XC_AI_ENDPOINT`、`XC_AI_MODEL`、`XC_AI_API_KEY` 配置，在提案审核页主动发送选定题文。文件提案需预览差异并经人工确认后写入。
+在 Obsidian 或其他编辑器中保存资料后，客户端会自动检测变更并刷新索引；也可点击「刷新资料索引」。资料校验失败时会提示错误，并继续显示上一次有效索引。文件监听不可用时，客户端每 30 秒检查一次作为兜底。
 
-验证入口为 `python scripts/check_all.py --unit --desktop`。打包时在 Windows 安装 PyInstaller 后运行 `scripts/build_desktop.ps1`，产物位于 `data/release/dist/xc/`，请保持整个目录一起使用。备份可用 `python scripts/backup_v2_baseline.py --extract <归档> --destination <新目录>` 解包恢复。
+导入新题目时先运行 `python scripts/import_questions.py <文件>` 预检，确认后加 `--apply`。当前接收 v2 草稿及其已存在的知识草稿引用。外部维护工具可编辑草稿，内容通过 `python scripts/review_content.py` 或桌面端「内容审核」预览差异和校验结果，再由人工确认写入。
+
+验证入口为 `python scripts/check_all.py --unit --desktop`。在 Windows 环境安装 PyInstaller 6.12.0 后可运行 `scripts/build_desktop.ps1`，默认构建无控制台的 onedir 目录，诊断构建可加 `-Console`。产物位于 `data/release/dist/xc/`，请保持整个目录一起使用。客户端「应用 → 备份资料与学习记录」可选择本地目录，后台备份并校验当前资料及实际数据目录。备份可用 `python scripts/backup_v2_baseline.py --extract <归档> --destination <新目录>` 解包恢复。
 
 阶段 0 的独立 Qt 预研入口为 `python scripts/desktop_poc.py`；运行环境和结果见[阶段 0 记录](docs/decisions/0003-v2-phase-zero.md)。执行 `python scripts/backup_v2_baseline.py` 会在被 Git 忽略的 `data/backups/v2-baseline/` 中生成带 SHA256 清单的迁移前快照。
 
 ## Obsidian 与 Xournal++ 联动
 
-知识笔记通过 `obsidian://open?path=<绝对路径>` 唤起 Obsidian 打开；文件不属于任何已注册 Vault 时 Obsidian 会静默失败，因此客户端先读 Vault 注册表判断，拒绝时提示改用「打开 Vault 文件夹」或「在本地编辑器中打开」。草稿由 Xournal++ 原生编辑，客户端只负责 .xopp 文件与预览图，并可把 Xournal++ 窗口与客户端并排；把原生窗口停靠进客户端尚未实现，客户端没有该入口。实测结果、未验证项和回退方法见[联动记录](docs/decisions/0005-obsidian-xournal-linkage.md)。
+知识笔记通过 `obsidian://open?path=<绝对路径>` 唤起 Obsidian 打开；文件不属于任何已注册 Vault 时 Obsidian 会静默失败，因此客户端先读 Vault 注册表判断，拒绝时提示改用「打开 Vault 文件夹」或「在本地编辑器中打开」。
+
+在 Windows 版的「专项训练」打开一道题后，点击「停靠编辑」。右侧显示 Xournal++ 的原生工具栏和画布，可以边答题边写草稿。用 Xournal++ 的保存按钮或 Ctrl+S 写入本题的 .xopp 文件，再用「显示已保存预览」确认。拖动分隔线可调整草稿区宽度。切题或关闭客户端会把当前编辑器恢复为独立窗口，保留其中尚未保存的内容供继续处理。也可点击「并排打开」或「用 Xournal++ 编辑」。初版实测环境和范围见[验收记录](docs/decisions/0015-v21-acceptance.md)。
 
 实机校验脚本（需要 PySide6，且 Obsidian 已在运行）：
 
@@ -54,19 +58,27 @@ python -m unittest discover -s tests/math -v
 python scripts/report.py
 ```
 
-一键检查用 `python scripts/check_all.py --unit --desktop`，它依次运行结构校验、数据测试、数学测试和桌面冒烟测试。
+一键检查用 `python scripts/check_all.py --unit --desktop`，它依次运行结构校验、数据测试、数学测试、桌面文件监听测试和桌面冒烟测试。加 `--strict` 可使请求的检查因依赖缺失而跳过时返回非零。
 
-知识中心支持目录、搜索、关联题目、公式显示和复制、主题切换，以及示例模型的动态频数图。进入「专项训练」可选择题目，在分屏中答题并查看 Xournal++ 草稿预览。客户端是唯一入口：不启动 HTTP 服务，不依赖浏览器，也不需要单独启动任何后台进程。配色、字号、间距与对比度规范见 [UI 系统](docs/design/ui-system.md)。
+知识中心支持目录、搜索、关联题目、公式显示和复制，以及真实关系图。独立「题库」页按题型、来源、难度和作答进度筛选，预览材料题组并安全隐藏答案；导入预检只校验、不写入。进入「专项训练」可答题、计时、保存草稿并查看 Xournal++ 预览。客户端是唯一入口：不启动 HTTP 服务，不依赖浏览器，也不需要单独启动任何后台进程。设置页提供主题、Obsidian、Xournal++、索引和备份入口，并记录窗体尺寸。配色、字号、间距与对比度规范见 [UI 系统](docs/design/ui-system.md)。
 
-草稿纸由 Xournal++ 负责书写，客户端只负责文件与预览：每题对应 `drafts/<题目ID>.xopp`，点击「用 Xournal++ 编辑」会在原生窗口中打开该文件，保存后客户端把当前页导出到 `data/desktop-previews/<题目ID>.png` 并自动刷新。草稿按题目隔离，可单独备份与恢复；「重置草稿」会先把原文件移到 `drafts/.backup/` 再重建空白页。`drafts/` 与 `previews/` 属于个人数据，已在 `.gitignore` 中排除，不要提交。
+草稿纸由 Xournal++ 负责书写。每题对应 `drafts/<题目ID>.xopp`，保存后客户端把当前页导出到 `data/desktop-previews/<题目ID>.png` 并自动刷新。草稿按题目隔离，可单独备份与恢复；「重置草稿」会先把原文件移到 `drafts/.backup/` 再重建空白页。`drafts/` 与 `previews/` 属于个人数据，已在 `.gitignore` 中排除，不要提交。
 
 Xournal++ 路径按 `XOURNALPP_EXE` 环境变量、`tools/xournalpp/bin/`、常见安装位置和 `PATH` 依次查找；本机为 `D:\Xournal++\xournalpp-1.3.8-windows-portable-AMD64\bin\xournalpp.exe`。找不到时客户端提示草稿预览与打开不可用，答题仍可继续。
 
+也可以通过「应用 → 设置 Xournal++ 路径」选择程序，客户端检查版本成功后优先使用所选路径。发现 Xournal++ 紧急恢复文件时，客户端会提示在 Xournal++ 中自行处理，不会删除该文件。训练分栏宽度会保存；计算题键入后会自动保存答案。错题页可以筛选到期任务、暂停和恢复复习，并调整复习间隔；默认间隔为 1、3、7、14、30 天。
+
+学习首页可设置每日题量、学习时长、目标日期和六模块比重；建议根据本地到期复习与实际作答统计生成。复习与分析页的「公式与规则记忆卡」直接读取当前可见知识节点，可先主动回忆、再揭示原文，并按复习间隔保存下次日期；卡片进度不复制知识内容。
+
+作答历史可按记录类型、分类/模型、难度、题目来源、知识点和日期筛选，双击打开保存的作答快照与解析。统计显示本地正确率、实测用时、知识覆盖和每日趋势，可将筛选结果导出为 CSV 或 JSON；不同记录来源分别统计，没有有效用时或可用知识节点时不补造数字。
+
 作答、考试和复习记录保存在 `data/user.sqlite3`。答案保存失败时客户端提示重试，且阻止切题。当前题目均为草稿，需勾选「查看待审核内容」才可见。
 
-公式把 LaTeX 转成受限的 MathML 子集，交由 Qt 富文本渲染；不支持的表达式显示源码。正文当前按知识文件中的标题和段落展示，并非完整 Markdown 渲染器。
+知识正文、练习、模考和公式速查中的 Markdown 支持 `$…$` 行内公式和 `$$…$$` 独立公式，随程序提供离线 KaTeX。渲染不可用时保留 LaTeX，可用右键菜单复制原始 Markdown。知识图片使用 `knowledge/assets/` 内的受控图片，试题图片按附件 ID 登记。KaTeX 和字体许可证位于 `xc/assets/katex/`。
 
-可用 `python scripts/report.py > report.txt` 临时保存索引；报告是派生结果，不应作为公式的另一份权威来源。Windows 终端如遇中文显示异常，可在当前会话设置 `$env:PYTHONUTF8='1'`。
+模考默认使用整卷计时。若试卷配置为各模块指定时长，模块倒计时依配置顺序运行，当前模块结束后切换到下一个模块。离开客户端期间倒计时继续。模考界面能打开整卷或本题的 Xournal++ 草稿，文件按模考场次保存。错题列表可按知识点筛选并打开原作答与解析。
+
+可用 `python scripts/report.py > report.txt` 临时保存报告，或运行 `python scripts/report.py --vault-navigation` 从分类重新生成 Obsidian 导航。Windows 终端如遇中文显示异常，可在当前会话设置 `$env:PYTHONUTF8='1'`。
 
 ## 维护流程
 

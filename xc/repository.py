@@ -1,13 +1,14 @@
 """Validated Vault snapshots and a disposable SQLite index."""
 import hashlib
 import json
-import re
 import sqlite3
+import threading
 from contextlib import closing
 from dataclasses import dataclass
 
 from scripts.catalog import RECORD_TYPES, knowledge_paths, module_tree, record_paths
 from scripts.validation import ValidationService
+from .knowledge_links import index_links
 
 
 def canonical(value):
@@ -29,6 +30,12 @@ class Repository:
     def __init__(self, root, database):
         self.root = root.resolve()
         self.database = database
+        self._refresh_lock = threading.Lock()
+        self._parsed = {}
+        self._schema_digests = None
+        self._validator = None
+        self._links_cache = {}
+        self._links_lock = threading.Lock()
 
     def _connect(self):
         self.database.parent.mkdir(parents=True, exist_ok=True)
@@ -53,7 +60,7 @@ class Repository:
             conn.close()
             raise
 
-    def source_fingerprint(self):
+    def source_digests(self):
         files = {self.root / "knowledge" / name for name in ("taxonomy.yaml", "redirects.yaml", "sources.yaml")}
         files.update((self.root / "knowledge/methods").glob("*.md"))
         files.update(path for _, path in knowledge_paths(self.root))
@@ -64,25 +71,64 @@ class Repository:
             files.update(record_paths(self.root, kind))
         if any(not path.resolve().is_relative_to(self.root) for path in files):
             raise ValueError("资料目录中存在指向外部位置的文件")
-        return sha(canonical([
-            (path.relative_to(self.root).as_posix(), sha(path.read_bytes()) if path.exists() else None)
-            for path in sorted(files)
-        ]).encode())
+        return {path: sha(path.read_bytes()) if path.exists() else None for path in sorted(files)}
+
+    def source_fingerprint(self, digests=None):
+        if digests is None:
+            digests = self.source_digests()
+        return sha(canonical([(path.relative_to(self.root).as_posix(), digest)
+                              for path, digest in digests.items()]).encode())
+
+    def _validate_sources(self, digests, full):
+        schemas = self.root / "schemas"
+        schema_digests = {path: digest for path, digest in digests.items() if path.parent == schemas}
+
+        def read(path):
+            if not path.resolve().is_relative_to(self.root):
+                raise ValueError("源文件不在资料目录内")
+            content = path.read_bytes()
+            if sha(content) != digests.get(path):
+                raise ValueError("源文件正在修改，请稍后重试。")
+            return content.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+        if full or self._schema_digests != schema_digests:
+            self._parsed.clear()
+            self._validator = ValidationService(self.root, read_schema=read)
+            self._schema_digests = schema_digests
+        parsed = {}
+
+        def load(path, parser):
+            digest = digests.get(path)
+            previous = self._parsed.get(path)
+            if previous is not None and previous[0] == digest:
+                parsed[path] = previous
+            else:
+                parsed[path] = (digest, parser(read(path)))
+            return parsed[path][1]
+
+        result = self._validator.validate(load_parsed=load)
+        self._parsed = parsed
+        return result
 
     @staticmethod
     def _meta(conn, key, default=None):
         row = conn.execute("SELECT value FROM metadata WHERE key=?", (key,)).fetchone()
         return json.loads(row["value"]) if row else default
 
-    def refresh(self):
+    def refresh(self, *, full=False):
         """Reject invalid or changing input before committing a replacement view."""
+        with self._refresh_lock:
+            return self._refresh(full)
+
+    def _refresh(self, full):
         with closing(self._connect()) as conn:
             revision = self._meta(conn, "revision", 0)
             try:
-                fingerprint = self.source_fingerprint()
-                if fingerprint == self._meta(conn, "fingerprint"):
+                digests = self.source_digests()
+                fingerprint = self.source_fingerprint(digests)
+                if not full and fingerprint == self._meta(conn, "fingerprint"):
                     return IndexStatus(revision, False)
-                result = ValidationService(self.root).validate()
+                result = self._validate_sources(digests, full)
                 if result.errors:
                     return IndexStatus(revision, False, tuple(result.errors))
                 if self.source_fingerprint() != fingerprint:
@@ -103,10 +149,13 @@ class Repository:
                     entries[kind, rid] = (item.get("module"), item.get("status"), title, content, canonical(item))
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
-                if self.source_fingerprint() != fingerprint:
-                    return IndexStatus(self._meta(conn, "revision", 0), False, ("源文件正在修改，请稍后重试。",))
+                try:
+                    if self.source_fingerprint() != fingerprint:
+                        return IndexStatus(self._meta(conn, "revision", 0), False, ("源文件正在修改，请稍后重试。",))
+                except (OSError, ValueError) as exc:
+                    return IndexStatus(self._meta(conn, "revision", 0), False, (str(exc),))
                 revision = self._meta(conn, "revision", 0)
-                if self._meta(conn, "fingerprint") == fingerprint:
+                if not full and self._meta(conn, "fingerprint") == fingerprint:
                     return IndexStatus(revision, False)
                 stale = set(entries)
                 for row in conn.execute("SELECT kind,id,payload FROM entries").fetchall():
@@ -142,44 +191,61 @@ class Repository:
                 return None
             return json.loads(row["payload"])
 
-    def search(self, kind, query="", module=None, *, drafts=False, limit=200):
-        """Use trigram FTS5 for longer queries and literal substring for short Chinese queries."""
+    def search(self, kind, query="", module=None, *, drafts=False, limit=200, offset=0, matches=None):
+        """Search visible entries, applying any payload filter before paginating."""
         query = query.strip()
         filters, params = ["kind=?"], [kind]
         if module:
             filters.append("module=?"); params.append(module)
         filters.append("status IN ('published','draft','verified')" if drafts else "status='published'")
         with closing(self._connect()) as conn:
+            if matches is not None:
+                conn.create_function("matches_payload", 1, lambda payload: matches(json.loads(payload)))
+                filters.append("matches_payload(payload)")
             if query:
                 filters.append("instr(lower(content), lower(?)) > 0")
                 params.append(query)
                 if len(query) >= 3 and conn.execute("SELECT 1 FROM sqlite_master WHERE name='search_fts'").fetchone():
                     filters.append("""id IN (SELECT id FROM search_fts WHERE kind=? AND search_fts MATCH ?)""")
                     params.extend([kind, '"' + query.replace('"', '""') + '"'])
+            order = " ORDER BY (id=? OR title=?) DESC, id" if query else " ORDER BY id"
+            if query:
+                params.extend((query, query))
             rows = conn.execute(
                 "SELECT payload FROM entries WHERE " + " AND ".join(filters)
-                + " ORDER BY (id=? OR title=?) DESC, id LIMIT ?",
-                (*params, query, query, limit))
+                + order + " LIMIT ? OFFSET ?",
+                (*params, limit, max(0, offset)))
             return [json.loads(row["payload"]) for row in rows]
 
     def links(self, identifier, *, drafts=False):
-        node = self.get("node", identifier, drafts=drafts)
-        if not node:
-            return [], []
-        rows = self.search("node", drafts=drafts, limit=-1)
-        ids = {item["meta"]["id"] for item in rows}
-        aliases = {item["meta"]["title"]: item["meta"]["id"] for item in rows}
+        (forward, backward, _), redirects = self._knowledge_index(drafts)
+        seen = set()
+        while identifier in redirects and identifier not in seen:
+            seen.add(identifier)
+            identifier = redirects[identifier]
+        return sorted(forward.get(identifier, ())), sorted(backward.get(identifier, ()))
 
-        def targets(item):
-            meta = item["meta"]
-            result = set(meta["related_nodes"] + meta["prerequisites"])
-            for link in re.findall(r"\[\[([^\]|#]+)(?:[#|][^\]]*)?\]\]", item["body"]):
-                key = link.rsplit("/", 1)[-1].removesuffix(".md")
-                result.add(aliases.get(key, key))
-            return sorted(result & ids)
+    def resolve_knowledge_link(self, identifier, target, *, drafts=False):
+        (_, _, resolve), _ = self._knowledge_index(drafts)
+        return resolve(identifier, target)
 
-        identifier = node["meta"]["id"]
-        return targets(node), [item["meta"]["id"] for item in rows if identifier in targets(item)]
+    def _knowledge_index(self, drafts):
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN")
+            fingerprint = self._meta(conn, "fingerprint")
+            revision = self._meta(conn, "revision", 0)
+            redirects = self._meta(conn, "redirects", {})
+            key = (revision, fingerprint, bool(drafts))
+            with self._links_lock:
+                cached = self._links_cache.get(key)
+            if cached is None:
+                statuses = "('published','draft','verified')" if drafts else "('published')"
+                rows = conn.execute("SELECT payload FROM entries WHERE kind='node' AND status IN " + statuses + " ORDER BY id")
+                cached = index_links([json.loads(row['payload']) for row in rows], redirects)
+                with self._links_lock:
+                    self._links_cache = {k: v for k, v in self._links_cache.items() if k[:2] == key[:2]}
+                    self._links_cache[key] = cached
+        return cached, redirects
 
     def obsidian_path(self, identifier, *, drafts=False):
         node = self.get("node", identifier, drafts=drafts)

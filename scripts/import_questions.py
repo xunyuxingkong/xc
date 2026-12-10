@@ -76,7 +76,7 @@ def main():
         if args.apply:
             apply(ROOT, changes, originals)
             print("草稿已导入")
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RuntimeError) as error:
         raise SystemExit(str(error)) from error
 
 

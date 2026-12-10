@@ -21,7 +21,6 @@ import ctypes
 import gzip
 import os
 import re
-import subprocess
 import sys
 import time
 from ctypes import wintypes
@@ -33,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from xc.desktop import ROLE, MainWindow  # noqa: E402
+from scripts.draft_store import xournal_recovery_file  # noqa: E402
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 CALLBACK = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -120,27 +120,14 @@ def simulate_save(path, payload):
     os.replace(temporary, path)
 
 
-def clear_recovery():
-    """清掉上次异常退出留下的紧急保存，避免 Xournal++ 弹出阻塞画布的恢复对话框。"""
-    base = os.environ.get("LOCALAPPDATA")
-    if not base:
-        return False
-    path = Path(base) / "Xournal++" / "emergencysave.xopp"
-    if path.is_file():
-        path.unlink()
-        return True
-    return False
-
-
 def close_gracefully(process, hwnd):
-    """先发 WM_CLOSE 让 Xournal++ 正常退出，避免强杀再次产生紧急保存文件。"""
+    """只请求正常关闭，不强制终止可能包含未保存内容的程序。"""
     if hwnd:
         user32.PostMessageW(hwnd, 0x0010, 0, 0)
     for _ in range(40):
         if process.poll() is not None:
             return True
         time.sleep(0.25)
-    subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True)
     return False
 
 
@@ -168,6 +155,11 @@ def main():
     parser.add_argument("--screenshot", type=Path)
     parser.add_argument("--force", action="store_true", help="允许改写已有笔迹的草稿")
     args = parser.parse_args()
+
+    recovery = xournal_recovery_file()
+    if recovery:
+        print(f"检测到 Xournal++ 紧急恢复文件：{recovery}。请先在 Xournal++ 中自行处理，脚本不会删除它。")
+        return 2
 
     root = args.root.resolve()
     data = args.data_dir.resolve()
@@ -217,7 +209,6 @@ def main():
         return 2
 
     # ---- L1：原生编辑窗口 ----
-    print(f"已清理上次异常退出的恢复文件：{clear_recovery()}")
     practice.open_editor(False)
     process = wait_for(app, lambda: practice.editors.get(question_id), attempts=80)
     if not process or process.poll() is not None:
@@ -236,6 +227,9 @@ def main():
             str(args.screenshot.with_name("editor-native.png")))
     closed = close_gracefully(process, editor)
     print(f"   原生窗口正常关闭：{closed}（关闭后才会模拟保存，避免被 Xournal++ 覆盖）")
+    if not closed:
+        print("失败：编辑器未关闭，停止测试，未改写草稿。请手动保存并关闭 Xournal++。")
+        return 1
 
     # ---- L1：模拟保存 -> 预览自动刷新 ----
     before_mtime = preview.stat().st_mtime_ns
@@ -288,7 +282,7 @@ def main():
     print(f"Xournal++ 正常退出：{closed}")
     window.close()
     pump(app, 0.3)
-    return 0 if (preview_shown and ink_grew and side_by_side) else 1
+    return 0 if (preview_shown and ink_grew and side_by_side and closed) else 1
 
 
 if __name__ == "__main__":
