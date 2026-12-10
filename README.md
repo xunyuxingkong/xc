@@ -76,4 +76,4 @@ Xournal++ 路径按 `XOURNALPP_EXE` 环境变量、`tools/xournalpp/bin/`、常�
 4. 方法可参考 `templates/method.md` 编写。数学特殊公式需增加独立枚举或推导测试，并覆盖不适用情形。
 5. 运行上面的校验、数学测试和报告；检查输出后再人工审核。校验通过不自动发布。
 
-校验核对结构和引用，题目来源与知识发布仍由人工审核。已实现范围与待验收项见[桌面迁移记录](docs/decisions/0004-v2-desktop.md)。
+校验核对结构和引用，题目来源与知识发布仍由人工审核。已实现范围与待验收项见[桌面迁移记录](docs/decisions/0004-v2-desktop.md)，后续阶段任务与验收标准见 [v2.1 实施计划](docs/roadmap/v2.1-implementation.md)。
