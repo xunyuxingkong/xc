@@ -1,0 +1,21 @@
+schema_version: 1
+id: DEMO-QR-WORK-001
+module: quantitative
+node_id: QR-ENG-01-002
+reference_id: F-ENG-01-002-01
+model_key: cooperative_work
+status: draft
+version: 1
+title: 两人合作完成同一项工作
+caption: 在相同总工作量、恒定且可相加的效率下，比较甲乙与合作的每日效率。
+parameters:
+  a:
+    default: 6
+    min: 1
+    max: 120
+    step: 1
+  b:
+    default: 3
+    min: 1
+    max: 120
+    step: 1

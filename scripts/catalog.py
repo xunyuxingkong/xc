@@ -49,6 +49,30 @@ def record_paths(root, record_type):
     return sorted((questions / record_type).rglob("*.jsonl"))
 
 
+LEARNING_TYPES = dict(curricula="curriculum", comparisons="comparison", demos="demo")
+LEARNING_NAMES = dict(curriculum="BOOK", comparison="CMP", demo="DEMO")
+KNOWLEDGE_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
+MAX_KNOWLEDGE_ASSET = 10 * 1024 * 1024
+
+
+def learning_kind(relative):
+    parts = relative.parts
+    if len(parts) != 4 or parts[:2] != ("knowledge", "learning"):
+        return None
+    return LEARNING_TYPES.get(parts[2]) if relative.suffix == ".yaml" else None
+
+
+def learning_paths(root):
+    for folder in LEARNING_TYPES:
+        yield from sorted((root / "knowledge/learning" / folder).glob("*.yaml"))
+
+
+def knowledge_assets(root):
+    base = root / "knowledge/assets"
+    return sorted(path for path in base.rglob("*")
+                  if path.suffix.lower() in KNOWLEDGE_IMAGE_SUFFIXES and (path.is_file() or path.is_symlink()))
+
+
 def read_jsonl(text):
     for line_no, line in enumerate(text.splitlines(), 1):
         if line.strip():

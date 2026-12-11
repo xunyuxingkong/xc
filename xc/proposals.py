@@ -5,7 +5,7 @@ import re
 from pathlib import PurePosixPath
 from uuid import uuid4
 
-from scripts.catalog import MODULES, NODE_NAME
+from scripts.catalog import LEARNING_NAMES, MODULES, NODE_NAME, learning_kind
 from scripts.migrate_v1_to_v2 import apply, replace
 from scripts.validation import ValidationService
 
@@ -28,6 +28,9 @@ class ProposalService:
         if parts[0] == "knowledge":
             allowed = (len(parts) == 2 and path.name in MANAGED) or (
                 len(parts) >= 3 and parts[1] in MODULES and NODE_NAME.fullmatch(path.name))
+            kind = learning_kind(path)
+            if kind:
+                allowed = re.fullmatch(LEARNING_NAMES[kind] + r"-[A-Z0-9]+(?:-[A-Z0-9]+)*", path.stem) is not None
         else:
             allowed = parts[0] == "questions" and path.suffix == ".jsonl" and not any(p.startswith(".") for p in parts)
         destination = self.root / relative

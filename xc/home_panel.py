@@ -25,6 +25,14 @@ class HomePanel(QWidget):
         self.summary.setWordWrap(True)
         self.latest_text = QLabel()
         self.latest_text.setWordWrap(True)
+        self.reading_text = QLabel('尚无教材阅读记录。')
+        self.reading_text.setWordWrap(True)
+        self.reading_resume = QPushButton('继续教材学习')
+        self.reading_resume.setEnabled(False)
+        self.reading_resume.clicked.connect(self.resume_reading)
+        self.reading_progress = None
+        self.learning_snapshot = None
+        self.open_reading = None
         self.plan_text = QLabel()
         self.plan_text.setWordWrap(True)
         self.recommendation = QLabel()
@@ -51,6 +59,7 @@ class HomePanel(QWidget):
         edit_plan.clicked.connect(self.configure_plan)
         controls = QHBoxLayout()
         controls.addWidget(self.resume)
+        controls.addWidget(self.reading_resume)
         controls.addWidget(review)
         controls.addWidget(memory)
         controls.addWidget(edit_plan)
@@ -64,11 +73,13 @@ class HomePanel(QWidget):
         layout.addWidget(self.weak_point_text)
         layout.addWidget(self.recommendations_toggle)
         layout.addWidget(self.latest_text)
+        layout.addWidget(self.reading_text)
         layout.addLayout(controls)
         layout.addStretch()
         self.reload()
 
     def reload(self):
+        self.reload_reading()
         module, drafts = self.module(), self.drafts()
         unfinished = self.training.unfinished(module=module, drafts=drafts)
         due = [item for item in self.training.review_items(drafts=drafts, due_only=True) if item['module'] == module]
@@ -118,6 +129,28 @@ class HomePanel(QWidget):
         self.resume.setEnabled(bool(self.latest))
         self.latest_text.setText(f"最近未完成：{self.latest['question_id']}"
                                  if self.latest else '当前模块没有未完成的专项训练。')
+
+    def reload_reading(self):
+        try:
+            self.reading_latest = self.reading_progress.resume() if self.reading_progress else None
+            item = self.reading_latest
+            self.reading_resume.setEnabled(bool(item and self.open_reading))
+            text = f"继续阅读：{item['node_id']}" if item else '尚无教材阅读记录。'
+            if self.reading_progress and self.learning_snapshot:
+                counts = self.reading_progress.course_counts(self.learning_snapshot(), self.module())
+                total = counts['published_total']
+                published = f"{counts['published_read']}/{total}" if total else '暂无发布必修内容'
+                text += (f" · 发布课程已读 {published}；草稿必修已读 "
+                         f"{counts['draft_read']}/{counts['draft_total']}。")
+            self.reading_text.setText(text)
+        except (OSError, sqlite3.Error, ValueError):
+            self.reading_latest = None
+            self.reading_resume.setEnabled(False)
+            self.reading_text.setText('无法读取教材进度。')
+
+    def resume_reading(self):
+        if self.reading_latest and self.open_reading:
+            self.open_reading(self.reading_latest)
 
     def set_recommendations_enabled(self, enabled):
         self.recommendations_enabled = bool(enabled)

@@ -1,0 +1,31 @@
+schema_version: 1
+id: DEMO-QR-MOTION-001
+module: quantitative
+node_id: QR-TRV-01-002
+reference_id: F-TRV-01-002-01
+model_key: relative_motion
+status: draft
+version: 1
+title: 相向匀速运动
+caption: 两人同时相向出发。时间进度从出发到相遇，可逐步查看两人的位置。
+parameters:
+  distance:
+    default: 120
+    min: 1
+    max: 1000
+    step: 1
+  speed_a:
+    default: 40
+    min: 1
+    max: 200
+    step: 1
+  speed_b:
+    default: 20
+    min: 1
+    max: 200
+    step: 1
+  progress:
+    default: 0
+    min: 0
+    max: 100
+    step: 1

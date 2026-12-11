@@ -6,7 +6,8 @@ import threading
 from contextlib import closing
 from dataclasses import dataclass
 
-from scripts.catalog import RECORD_TYPES, knowledge_paths, module_tree, record_paths
+from scripts.catalog import (MAX_KNOWLEDGE_ASSET, RECORD_TYPES, knowledge_assets, knowledge_paths,
+                             learning_paths, module_tree, record_paths)
 from scripts.validation import ValidationService
 from .knowledge_links import index_links
 
@@ -17,6 +18,9 @@ def canonical(value):
 
 def sha(value):
     return hashlib.sha256(value).hexdigest()
+
+
+PROJECTION_VERSION = 1
 
 
 @dataclass(frozen=True)
@@ -67,6 +71,11 @@ class Repository:
         files.update((self.root / "schemas").glob("*.json"))
         assets = self.root / "questions/assets"
         files.update(path for path in assets.rglob("*") if path.is_file())
+        files.update(learning_paths(self.root))
+        for path in knowledge_assets(self.root):
+            if path.resolve() != path or path.stat().st_size > MAX_KNOWLEDGE_ASSET:
+                raise ValueError("知识附件不能使用链接或超过 10 MiB")
+            files.add(path)
         for kind in ("question", *RECORD_TYPES):
             files.update(record_paths(self.root, kind))
         if any(not path.resolve().is_relative_to(self.root) for path in files):
@@ -126,7 +135,7 @@ class Repository:
             try:
                 digests = self.source_digests()
                 fingerprint = self.source_fingerprint(digests)
-                if not full and fingerprint == self._meta(conn, "fingerprint"):
+                if not full and fingerprint == self._meta(conn, "fingerprint") and self._meta(conn, "projection_version") == PROJECTION_VERSION:
                     return IndexStatus(revision, False)
                 result = self._validate_sources(digests, full)
                 if result.errors:
@@ -155,7 +164,7 @@ class Repository:
                 except (OSError, ValueError) as exc:
                     return IndexStatus(self._meta(conn, "revision", 0), False, (str(exc),))
                 revision = self._meta(conn, "revision", 0)
-                if not full and self._meta(conn, "fingerprint") == fingerprint:
+                if not full and self._meta(conn, "fingerprint") == fingerprint and self._meta(conn, "projection_version") == PROJECTION_VERSION:
                     return IndexStatus(revision, False)
                 stale = set(entries)
                 for row in conn.execute("SELECT kind,id,payload FROM entries").fetchall():
@@ -169,10 +178,24 @@ class Repository:
                     title=excluded.title,content=excluded.content,payload=excluded.payload""",
                                  [(*key, *entries[key]) for key in stale])
                 metadata = {"revision": revision + 1, "fingerprint": fingerprint, "taxonomy": module_tree(result.taxonomy),
-                            "redirects": result.redirects}
+                            "redirects": result.redirects, "projection_version": PROJECTION_VERSION}
                 conn.executemany("INSERT OR REPLACE INTO metadata VALUES (?,?)",
                                  [(key, canonical(value)) for key, value in metadata.items()])
             return IndexStatus(revision + 1, True)
+
+    def learning_snapshot(self):
+        """Read one index revision for all learning projections."""
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN")
+            revision = self._meta(conn, "revision", 0)
+            tree = self._meta(conn, "taxonomy", [])
+            entries = {}
+            for row in conn.execute(
+                "SELECT kind, payload FROM entries WHERE kind IN "
+                "('node','question','curriculum','comparison','demo') ORDER BY id"
+            ):
+                entries.setdefault(row["kind"], []).append(json.loads(row["payload"]))
+            return revision, tree, entries, self._meta(conn, "redirects", {})
 
     def tree(self):
         with closing(self._connect()) as conn:

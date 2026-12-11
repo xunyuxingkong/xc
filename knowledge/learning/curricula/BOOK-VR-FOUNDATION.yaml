@@ -1,0 +1,13 @@
+schema_version: 1
+id: BOOK-VR-FOUNDATION
+module: verbal_reasoning
+title: 言语理解基础
+status: draft
+version: 1
+chapters:
+  - id: CH-VR-FOUNDATION-01
+    title: 逻辑填空中的词义轻重
+    goals: [能找出语境中的程度提示并用搭配复核答案]
+    node_ids: [VR-LEX-01-001]
+    required_node_ids: [VR-LEX-01-001]
+    prerequisite_chapter_ids: []

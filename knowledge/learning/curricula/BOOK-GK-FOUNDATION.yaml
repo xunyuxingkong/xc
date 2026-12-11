@@ -1,0 +1,13 @@
+schema_version: 1
+id: BOOK-GK-FOUNDATION
+module: general_knowledge
+title: 常识判断基础
+status: draft
+version: 1
+chapters:
+  - id: CH-GK-FOUNDATION-01
+    title: 科技常识中的量和单位
+    goals: [能区分时间、长度、质量并匹配对应的 SI 基本单位]
+    node_ids: [GK-SCI-01-001]
+    required_node_ids: [GK-SCI-01-001]
+    prerequisite_chapter_ids: []

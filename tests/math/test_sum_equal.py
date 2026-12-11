@@ -16,6 +16,7 @@ class SumEqualTests(unittest.TestCase):
             with self.subTest(n=n): self.assertEqual(formula(n),count(product(range(n),repeat=2)))
     def test_example_and_probability_numerator(self):
         self.assertEqual(count(product([5,6,7],repeat=2)),19)
+        self.assertEqual(count(product([2,5,8,11],repeat=2)),44)
         self.assertEqual(count(product(range(1,7),repeat=2)),146)
     def test_non_arithmetic(self):
         self.assertEqual(count(product([5,6,9],repeat=2)),15)

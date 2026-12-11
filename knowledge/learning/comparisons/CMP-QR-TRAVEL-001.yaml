@@ -1,0 +1,20 @@
+schema_version: 1
+id: CMP-QR-TRAVEL-001
+module: quantitative
+title: 相向相遇与等距离平均速度
+status: draft
+version: 1
+items:
+  - node_id: QR-TRV-01-002
+    reference_id: F-TRV-01-002-01
+  - node_id: QR-TRV-03-001
+    reference_id: F-TRV-03-001-01
+dimensions:
+  - {id: expression, title: 核心公式, mode: reference_expression}
+  - {id: conditions, title: 适用条件, mode: reference_conditions}
+  - id: distinguish
+    title: 先看题目要求
+    mode: curated
+    values:
+      - 两人同时运动，求相遇时刻。按相对速度计算单位时间缩短的距离。
+      - 同一对象依次走两段等长路程，求全程速度。先分别算时间，再用总路程除以总时间。

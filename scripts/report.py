@@ -98,6 +98,12 @@ def main():
               f"关联本模块题 {stats['linked_questions']} | 有题节点 {stats['linked_nodes']} | 无题节点 {stats['nodes_without_questions']} | "
               f"无知识链接题 {stats['questions_without_links']} | "
               f"来源待核实题 {stats['unverified_sources']} | 原创题 {stats['original_questions']}")
+    print("\n# 学习声明")
+    for kind, label in (("curriculum", "教材"), ("comparison", "对比"), ("demo", "演示")):
+        records = data.records.get(kind, {})
+        print(f"{label} {len(records)} | {dict(Counter(item['status'] for item in records.values()))}")
+        for item in records.values():
+            print(f"{item['id']} | {item['module']} | {item['status']} | {item['title']}")
     print("\n# 公式与规则索引")
     for item in data.nodes.values():
         meta = item["meta"]

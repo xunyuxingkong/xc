@@ -2,6 +2,7 @@
 import base64
 import logging
 import re
+from hashlib import sha256
 from html import escape
 from urllib.parse import unquote
 
@@ -141,6 +142,11 @@ class RichText(QStackedWidget):
         self.web_url = QUrl()
         self.source = ''
         self._rendered = None
+        self.heading_titles = []
+        self.heading_ids = []
+        self.heading_index = None
+        self.reading_zoom = 100
+        self.native_zoom_steps = 0
         self.resolve_node = resolve_node
         self.add_copy_actions(self.native, self.native.copy)
 
@@ -159,6 +165,9 @@ class RichText(QStackedWidget):
 
     def setPlainText(self, source):
         self.source = source
+        self.heading_titles = []
+        self.heading_ids = []
+        self.heading_index = None
         self._rendered = None
         self.web_url = QUrl()
         self.native.images.clear()
@@ -168,7 +177,27 @@ class RichText(QStackedWidget):
             self.web.stop()
         self.height_changed.emit()
 
+    def set_reading_zoom(self, percent):
+        self.reading_zoom = percent
+        steps = round((percent - 100) / 12.5)
+        self.native.zoomIn(steps - self.native_zoom_steps)
+        self.native_zoom_steps = steps
+        if self.web:
+            self.web.setZoomFactor(percent / 100)
+
+    def jump_to_heading(self, index):
+        if type(index) is not int or not 0 <= index < len(self.heading_titles):
+            return
+        self.heading_index = index
+        anchor = self.heading_ids[index]
+        self.native.scrollToAnchor(anchor)
+        if self.web and self.currentWidget() is self.web:
+            self.web.page().runJavaScript(f"document.getElementById('{anchor}')?.scrollIntoView()")
+
     def markdown(self, source, *, images=None, attachment=None):
+        self.heading_index = None
+        self.heading_titles = []
+        self.heading_ids = []
         self.source = source
         self._rendered = (source, images, attachment)
         self.web_url = QUrl()
@@ -204,7 +233,22 @@ class RichText(QStackedWidget):
                 return key
 
             env = dict(web=web, math_count=0, math_bytes=0, image_url=image_url, resolve_node=self.resolve_node)
-            html = MARKDOWN.render(source, env)
+            tokens = MARKDOWN.parse(source, env)
+            titles, anchors, occurrences = [], [], {}
+            for index, token in enumerate(tokens[:-1]):
+                if token.type == 'heading_open':
+                    title = tokens[index + 1].content
+                    digest = sha256(title.casefold().strip().encode()).hexdigest()[:16]
+                    occurrences[digest] = occurrences.get(digest, 0) + 1
+                    anchor = f'xc-heading-{digest}-{occurrences[digest]}'
+                    token.attrSet('id', anchor)
+                    if not web:
+                        token.attrSet('name', anchor)
+                    titles.append(title)
+                    anchors.append(anchor)
+            self.heading_titles = titles
+            self.heading_ids = anchors
+            html = MARKDOWN.renderer.render(tokens, MARKDOWN.options, env)
             for url in declared:
                 if url in used_urls:
                     continue
@@ -215,6 +259,8 @@ class RichText(QStackedWidget):
 
         native, _ = render(False)
         self.native.setHtml(native.rstrip())
+        self.native_zoom_steps = 0
+        self.set_reading_zoom(self.reading_zoom)
         self.height_changed.emit()
         if '$' not in source:
             if self.web:
@@ -245,6 +291,7 @@ class RichText(QStackedWidget):
             self.web.page().renderProcessTerminated.connect(self.renderer_stopped)
             self.add_copy_actions(self.web, lambda: self.web.triggerPageAction(QWebEnginePage.WebAction.Copy))
             self.addWidget(self.web)
+        self.web.setZoomFactor(self.reading_zoom / 100)
         self.web.page().setBackgroundColor(QColor(colors['surface']))
         self.web_url = QUrl.fromEncoded(encoded)
         self.web.setUrl(self.web_url)
@@ -254,6 +301,8 @@ class RichText(QStackedWidget):
             return
         if info.status() == QWebEngineLoadingInfo.LoadStatus.LoadSucceededStatus:
             self.setCurrentWidget(self.web)
+            if self.heading_index is not None:
+                self.jump_to_heading(self.heading_index)
             self.height_changed.emit()
         elif info.status() == QWebEngineLoadingInfo.LoadStatus.LoadFailedStatus:
             self.renderer_stopped()

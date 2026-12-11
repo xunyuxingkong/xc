@@ -9,20 +9,25 @@ from PySide6.QtWidgets import (
 
 from scripts.import_questions import prepare
 from scripts.catalog import MODULES
-from .desktop import ROLE, placeholder
-from .rich_text import RichText
+from .ui_common import ROLE, placeholder
+from .rich_text import RichText, read_raster
+from .learning.exercises import question_materials
 from .training import public_question
 
 
 class QuestionBankPanel(QWidget):
     PAGE_SIZE = 100
 
-    def __init__(self, repository, training, module, drafts, open_training):
+    def __init__(self, repository, training, module, drafts, open_training, *, open_knowledge=None):
         super().__init__()
         self.repo, self.training, self.module, self.drafts = repository, training, module, drafts
         self.open_training = open_training
+        self.open_knowledge = open_knowledge
+        self.knowledge_id = None
         self.page_index = 0
         self.current_question = None
+        self.scope_question_ids = None
+        self.scope_key = None
 
         self.search = QLineEdit()
         self.search.setPlaceholderText('搜索题目 ID、题干或材料')
@@ -58,6 +63,9 @@ class QuestionBankPanel(QWidget):
         self.precheck.clicked.connect(self.preflight_import)
         self.detail = RichText()
         self.detail.setPlainText('选择题目可预览题干、材料、选项和题组信息；答案保持隐藏。')
+        self.knowledge_button = QPushButton('打开主知识点')
+        self.knowledge_button.setEnabled(False)
+        self.knowledge_button.clicked.connect(self.open_selected_knowledge)
 
         left = QWidget()
         left_layout = QVBoxLayout(left)
@@ -78,6 +86,7 @@ class QuestionBankPanel(QWidget):
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.addWidget(self.detail)
+        right_layout.addWidget(self.knowledge_button, alignment=Qt.AlignmentFlag.AlignLeft)
         split = QSplitter()
         split.addWidget(left)
         split.addWidget(right)
@@ -115,6 +124,8 @@ class QuestionBankPanel(QWidget):
         favorites = self.training.favorite_question_ids() if progress == 'favorite' else set()
 
         def matches(question):
+            if self.scope_question_ids is not None and question['id'] not in self.scope_question_ids:
+                return False
             if difficulty is not None and question.get('difficulty') != difficulty:
                 return False
             if source and question.get('source', {}).get('type') != source:
@@ -130,7 +141,7 @@ class QuestionBankPanel(QWidget):
 
         selected = self.repo.search('question', query, self.module(), drafts=self.drafts(),
                                     limit=self.PAGE_SIZE + 1, offset=self.page_index * self.PAGE_SIZE,
-                                    matches=matches if difficulty is not None or source or kind or progress else None)
+                                    matches=matches if difficulty is not None or source or kind or progress or self.scope_question_ids is not None else None)
         if not selected and self.page_index:
             self.page_index = 0
             self.reload()
@@ -155,11 +166,26 @@ class QuestionBankPanel(QWidget):
         self.next.setEnabled(has_next)
         self.page_label.setText(f'第 {self.page_index + 1} 页')
 
+    def set_context(self, snapshot, scope):
+        key = (snapshot.revision, scope)
+        if key == self.scope_key:
+            return
+        self.scope_key = key
+        self.scope_question_ids = {item['id'] for item in snapshot.exercises(scope)}
+        self.page_index = 0
+        self.search.blockSignals(True)
+        self.search.clear()
+        self.search.blockSignals(False)
+        self.reload()
+
     def show_question(self, item, *_):
         identifier = item.data(ROLE) if item else None
         question = self.repo.get('question', identifier, drafts=self.drafts()) if identifier else None
         self.current_question = question['id'] if question else None
         self.start_training.setEnabled(bool(question))
+        self.knowledge_id = question.get('primary_node_id') if question else None
+        self.knowledge_button.setEnabled(bool(self.open_knowledge and self.knowledge_id
+                                              and self.repo.get('node', self.knowledge_id, drafts=self.drafts())))
         if not question:
             self.detail.setPlainText('选择题目可预览题干、材料、选项和题组信息；答案保持隐藏。')
             return
@@ -170,18 +196,16 @@ class QuestionBankPanel(QWidget):
         lines.append(f"来源类型：{source.get('type', '未标注')} · {source.get('reference', '')}")
         if source.get('verified') is False:
             lines.append('来源尚未核实。')
-        group_id = question.get('group_id')
-        group_material_ids = []
-        if group_id:
-            group = self.repo.get('group', group_id, drafts=self.drafts())
-            if group:
-                lines.append(f"题组：{group.get('title', group_id)} · 共 {len(group['question_ids'])} 道，训练时整体保留。")
-                group_material_ids = group.get('material_ids', [])
-        material_ids = list(dict.fromkeys([*group_material_ids, *question.get('material_ids', [])]))
-        for material_id in material_ids:
-            material = self.repo.get('material', material_id, drafts=self.drafts())
+        group, materials = question_materials(self.repo, question, drafts=self.drafts())
+        if group:
+            lines.append(f"题组：{group.get('title', group['id'])} · 共 {len(group['question_ids'])} 道")
+        assets = dict.fromkeys(question.get('assets', []))
+        for material_id, material in materials.items():
             if material:
                 lines.append(f"## {material['title']}\n\n{material['body_markdown']}")
+                assets.update(dict.fromkeys(material.get('assets', [])))
+            else:
+                lines.append(f"材料不可用（{material_id}）")
         lines.append(f"## 题干\n\n{question['stem']}")
         options = []
         for option in question['options']:
@@ -190,20 +214,33 @@ class QuestionBankPanel(QWidget):
                 content = '$' + option['latex'] + '$'
             if not content:
                 content = option.get('alt') or '（含受控附件）'
-                if option.get('asset_ids'):
-                    content += ' · ' + '、'.join(option['asset_ids'])
             options.append(f"- {option['key']}. {content}")
+            for aid in option.get('asset_ids', []):
+                assets.setdefault(aid)
+                options.append(f"\n  ![选项 {option['key']} 附图](xc-asset:{aid})")
         lines.append('## 选项\n\n' + '\n'.join(options))
-        if question.get('assets'):
-            lines.append('题目附件：' + '、'.join(question['assets']))
         lines.append(f"主知识点：{question.get('primary_node_id', '未关联')}")
-        self.detail.markdown('\n\n'.join(lines))
+        images = {}
+        for aid in assets:
+            try:
+                path = self.repo.asset_path(aid)
+                picture = read_raster(path) if path else None
+            except (OSError, ValueError, RuntimeError):
+                picture = None
+            images[f'xc-asset:{aid}'] = picture
+            if picture is None or picture.isNull():
+                lines.append(f"图片不可用（{aid}）")
+        self.detail.markdown('\n\n'.join(lines), images=images)
 
     def open_selected(self):
         item = self.questions.currentItem()
         identifier = item.data(ROLE) if item else None
         if identifier:
             self.open_training(identifier)
+
+    def open_selected_knowledge(self):
+        if self.open_knowledge and self.knowledge_id:
+            self.open_knowledge(self.knowledge_id)
 
     def preflight_import(self):
         filename, _ = QFileDialog.getOpenFileName(self, '选择待预检题目 JSONL', '', 'JSONL 文件 (*.jsonl)')

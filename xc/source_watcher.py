@@ -37,7 +37,7 @@ class SourceWatcher(QObject):
                     path = folder / filename
                     if path.is_symlink():
                         continue
-                    if name == "questions" and (base / "assets") in path.parents:
+                    if name in {"knowledge", "questions"} and (base / "assets") in path.parents:
                         files.add(str(path))
                     elif path.suffix.lower() in {".md", ".yaml", ".json", ".jsonl"}:
                         files.add(str(path))

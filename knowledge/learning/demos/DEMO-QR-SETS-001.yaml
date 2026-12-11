@@ -1,0 +1,31 @@
+schema_version: 1
+id: DEMO-QR-SETS-001
+module: quantitative
+node_id: QR-SET-01-001
+reference_id: F-QR-SET-01-001-01
+model_key: two_set_inclusion
+status: draft
+version: 1
+title: 两集合容斥的四个分区
+caption: 集合 A 与 B 属于同一总体。四个分区互斥，人数相加等于总体。
+parameters:
+  total:
+    default: 30
+    min: 0
+    max: 200
+    step: 1
+  count_a:
+    default: 18
+    min: 0
+    max: 200
+    step: 1
+  count_b:
+    default: 14
+    min: 0
+    max: 200
+    step: 1
+  common:
+    default: 6
+    min: 0
+    max: 200
+    step: 1

@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from scripts.draft_store import DraftStore, find_xournalpp, inspect_xournalpp, xournal_recovery_file
-from .desktop import ROLE
+from .ui_common import ROLE
 from .rich_text import RichText, read_raster
 from .training import TrainingService
 
@@ -176,6 +176,9 @@ class PracticePanel(QWidget):
         controls.addWidget(retry)
         controls.addWidget(self.pause_button)
         controls.addWidget(self.favorite)
+        self.return_learning = QPushButton('返回教材')
+        self.return_learning.setEnabled(False)
+        controls.addWidget(self.return_learning)
         controls.addStretch()
         controls.addWidget(self.clock)
         answer = QWidget()
@@ -360,6 +363,9 @@ class PracticePanel(QWidget):
                     matching_nodes.add(meta['id'])
 
         def matches(question):
+            context = getattr(self, 'exercise_context', None)
+            if context is not None and question['id'] not in context.question_ids:
+                return False
             if difficulty and question["difficulty"] != difficulty:
                 return False
             if source and question["source"]["type"] != source:
@@ -378,7 +384,8 @@ class PracticePanel(QWidget):
         wanted_skip = self.page_index * self.PAGE_SIZE
         selected = self.repo.search('question', self.search.text(), self.module(), drafts=self.drafts(),
                                     limit=self.PAGE_SIZE + 1, offset=wanted_skip,
-                                    matches=matches if difficulty or source or progress or knowledge else None)
+                                    matches=matches if difficulty or source or progress or knowledge or
+                                    getattr(self, 'exercise_context', None) is not None else None)
         if not selected and self.page_index:
             self.page_index = 0
             self.reload()
@@ -405,10 +412,16 @@ class PracticePanel(QWidget):
         question = self.repo.get("question", item.data(ROLE), drafts=self.drafts())
         if not question:
             return
+        guard = getattr(self, 'can_practice', None)
+        if guard and not guard(question['id']):
+            self.status.setText("这道题属于尚未交卷的模考。")
+            return
         if self.question and self.question["id"] != question["id"] and not self.detach_editor():
             return
-        materials = [self.repo.get("material", mid, drafts=self.drafts()) for mid in question.get("material_ids", [])]
-        if any(material is None for material in materials):
+        from .learning.exercises import question_materials
+        group, materials_by_id = question_materials(self.repo, question, drafts=self.drafts())
+        materials = list(materials_by_id.values())
+        if (question.get("group_id") and not group) or any(material is None for material in materials):
             self.status.setText("材料不可用，请检查资料状态。")
             return
         try:
@@ -492,6 +505,7 @@ class PracticePanel(QWidget):
             self.show_result(self.training.submit(attempt))
         self.update_clock()
         self.show_preview()
+        return True
 
     def move_question(self, step):
         row = self.questions.currentRow()

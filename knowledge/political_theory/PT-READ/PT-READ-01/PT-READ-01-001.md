@@ -1,5 +1,5 @@
 ---
-schema_version: 2
+schema_version: 3
 id: PT-READ-01-001
 module: political_theory
 category_id: PT-READ
@@ -15,7 +15,7 @@ tags:
 difficulty: 1
 target_time_seconds: 35
 status: draft
-version: 1
+version: 2
 methods: []
 prerequisites: []
 related_nodes: []
@@ -31,6 +31,11 @@ rules:
   - 题设条件有效
   exceptions:
   - 真实政策题须查证原文和适用时间；这份原创题的表述不引用政策文件。
+learning:
+  objectives:
+  - 能依据材料区分判断准则与含有行动对象的措施
+  signals:
+  - 原则说明按什么要求，措施说明具体做什么
 ---
 
 # 区分原则与落实措施

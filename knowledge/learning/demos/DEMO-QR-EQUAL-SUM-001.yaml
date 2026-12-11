@@ -1,0 +1,12 @@
+schema_version: 1
+id: DEMO-QR-EQUAL-SUM-001
+module: quantitative
+node_id: QR-CMB-02-001
+reference_id: F-CMB-02-001-01
+model_key: equal_sum_pairs
+status: draft
+version: 1
+title: 等差数列和值频数与同和值计数
+parameters:
+  n: {default: 3, min: 1, max: 20, step: 1}
+caption: 同一非零公差等差数列，两人可区分，各自有序重复选取两次。

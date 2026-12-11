@@ -1,0 +1,14 @@
+schema_version: 1
+id: CMP-QR-ENG-001
+module: quantitative
+title: 单人效率与两人合作
+status: draft
+version: 1
+items:
+  - node_id: QR-ENG-01-001
+    reference_id: F-ENG-01-001-01
+  - node_id: QR-ENG-01-002
+    reference_id: F-ENG-01-002-01
+dimensions:
+  - {id: expression, title: 核心公式, mode: reference_expression}
+  - {id: conditions, title: 适用条件, mode: reference_conditions}

@@ -1,7 +1,7 @@
 filters:
   and:
     - 'status == "published"'
-    - 'schema_version == 2'
+    - 'schema_version == 2 || schema_version == 3'
 views:
   - type: table
     name: 已发布知识

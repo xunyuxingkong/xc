@@ -1,0 +1,13 @@
+schema_version: 1
+id: BOOK-PT-FOUNDATION
+module: political_theory
+title: 政治理论材料阅读基础
+status: draft
+version: 1
+chapters:
+  - id: CH-PT-FOUNDATION-01
+    title: 从材料区分原则与措施
+    goals: [能依据题设区分政策原则与可执行的落实措施]
+    node_ids: [PT-READ-01-001]
+    required_node_ids: [PT-READ-01-001]
+    prerequisite_chapter_ids: []

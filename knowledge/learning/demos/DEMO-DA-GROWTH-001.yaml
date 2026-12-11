@@ -1,0 +1,26 @@
+schema_version: 1
+id: DEMO-DA-GROWTH-001
+module: data_analysis
+node_id: DA-RATE-01-001
+reference_id: F-DA-RATE-01-001-01
+model_key: period_growth
+status: draft
+version: 1
+title: 连续两期增长的基期变化
+caption: 统计口径保持一致，第二期以第一期现期量为基期，所以两期增长率不能直接相加。
+parameters:
+  base:
+    default: 100
+    min: 1
+    max: 1000
+    step: 1
+  first:
+    default: 20
+    min: -99
+    max: 200
+    step: 1
+  second:
+    default: -10
+    min: -99
+    max: 200
+    step: 1

@@ -1,0 +1,13 @@
+schema_version: 1
+id: BOOK-LR-FOUNDATION
+module: logical_reasoning
+title: 判断推理基础
+status: draft
+version: 2
+chapters:
+  - id: CH-LR-FOUNDATION-01
+    title: 条件命题与逆否推理
+    goals: [能把充分条件写成蕴含并排除逆命题和否命题]
+    node_ids: [LR-LOG-01-001, LR-LOG-01-002]
+    required_node_ids: [LR-LOG-01-001]
+    prerequisite_chapter_ids: []

@@ -1,7 +1,7 @@
 filters:
   and:
     - 'status == "draft" || status == "verified"'
-    - 'schema_version == 2'
+    - 'schema_version == 2 || schema_version == 3'
     - 'id != null'
 views:
   - type: table

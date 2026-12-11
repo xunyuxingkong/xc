@@ -1,0 +1,13 @@
+schema_version: 1
+id: BOOK-DA-FOUNDATION
+module: data_analysis
+title: 资料分析基础
+status: draft
+version: 1
+chapters:
+  - id: CH-DA-FOUNDATION-01
+    title: 用基期量比较变化
+    goals: [能识别基期与现期并区分增长量和增长率]
+    node_ids: [DA-RATE-01-001]
+    required_node_ids: [DA-RATE-01-001]
+    prerequisite_chapter_ids: []

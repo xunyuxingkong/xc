@@ -1,1 +1,27 @@
-[]
+- id: SRC-QR-GAOZHAO-2025
+  title: 【高照·数量关系】2025数量关系拿分稳稳班讲义
+  publisher: 公考高照讲数资（文件内署名）
+  reference: '用户提供的本地 PDF，184 页，SHA256 5d9f4682be39b9c064474c556e8e2c8e7f757a5a78a5d0d49e041cc0c8cf801d'
+  locator: PDF 文件页序从 1 起，具体范围见各知识节点
+  license: 用户提供供本地整理，原始文件的再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-QR-PS-NOTES
+  title: P神丨数量关系总结笔记
+  publisher: 文件名标记为 P神，正式出版者未核实
+  reference: '用户提供的本地 PDF，23 页，SHA256 312688150458f71ff58f4ca90471ac59b9ffdb9ac41c37f6137854faebaa0939'
+  locator: PDF 文件页序从 1 起，本批通过页面图像核对第 1 至 2 页
+  license: 用户提供供本地整理，原始文件的再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-BIPM-SI-BASE
+  title: SI Base Units
+  publisher: 国际计量局（BIPM）
+  reference: https://www.bipm.org/en/measurement-units/si-base-units
+  locator: Base quantity / Base unit 表中的 time、length、mass 行
+  license: 仅引用事实及原始链接
+  verified: false
+  verified_at: null
+  published_at: null

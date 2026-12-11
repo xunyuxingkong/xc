@@ -1,0 +1,16 @@
+schema_version: 1
+id: CMP-LR-IMPLICATION-001
+module: logical_reasoning
+title: 逆否命题与逆命题
+status: draft
+version: 1
+items:
+  - {node_id: LR-LOG-01-001, reference_id: R-LR-LOG-01-001-01}
+  - {node_id: LR-LOG-01-002, reference_id: R-LR-LOG-01-002-01}
+dimensions:
+  - {id: rule, title: 核心规则, mode: reference_expression}
+  - {id: condition, title: 判断条件, mode: reference_conditions}
+  - id: operation
+    title: 变换位置
+    mode: curated
+    values: [先交换前后件，再将两件分别取否定。, 只交换前后件。]

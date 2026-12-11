@@ -1,5 +1,5 @@
 ---
-schema_version: 2
+schema_version: 3
 id: DA-RATE-01-001
 module: data_analysis
 category_id: DA-RATE
@@ -15,7 +15,7 @@ tags:
 difficulty: 1
 target_time_seconds: 35
 status: draft
-version: 1
+version: 2
 methods: []
 prerequisites: []
 related_nodes: []
@@ -29,6 +29,11 @@ formulas:
   - 基期量非零
   - 两期统计口径一致
 source_refs: []
+learning:
+  objectives:
+  - 用同口径的基期量和现期量计算增长量与增长率
+  signals:
+  - 第一期、第二期、比上期增长百分之几
 ---
 
 # 用基期量计算增长率

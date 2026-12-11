@@ -1,6 +1,6 @@
 # 行测研习室
 
-项目按 [v2.0 架构](docs/decisions/xc_architecture_v2.0.md) 迁移为全行测独立桌面客户端。目前六模块共有 27 个知识草稿、11 道题目草稿及一份原创模拟样卷，其中 16 个数量关系草稿由两份 PDF 讲义整理而来。在桌面端开启「查看待审核内容」可体验这些内容。迁移期的离线网页与草稿服务已按设计废弃并移除，正式形态只有 Qt 客户端。[v1.1](xingce_project_design_v1.1.md) 和 HTML 原型是历史设计参考。
+项目按 [v2.0 架构](docs/decisions/xc_architecture_v2.0.md) 迁移为全行测独立桌面客户端。目前六模块共有 29 个知识草稿、12 道题目草稿及一份原创模拟样卷，其中 16 个数量关系草稿由两份 PDF 讲义整理而来。在桌面端开启「查看待审核内容」可体验这些内容。迁移期的离线网页与草稿服务已按设计废弃并移除，正式形态只有 Qt 客户端。[v1.1](xingce_project_design_v1.1.md) 和 HTML 原型是历史设计参考。
 
 ## 启动桌面客户端
 
@@ -36,11 +36,19 @@ python scripts/xournal_link_check.py --root <资料根目录> --data-dir <数据
 
 `xournal_link_check.py` 会向草稿写入模拟笔迹，请指向集成数据目录；草稿已有内容时脚本会拒绝执行，除非加 `--force`。
 
+## v3.0 知识学习工作台
+
+从「知识学习」进入教材手册、公式与规则、知识关系、对比、动态演示和主动回忆。先选择模块，再从左侧教材或分类目录选择章节、模型或知识点。速查支持按类型、收藏和关键词筛选，回忆卡可在当前范围和整个模块之间切换。快捷键 `Ctrl+1` 至 `Ctrl+6`切换六个视图，`Ctrl+K`聚焦知识搜索。
+
+数量关系模块可体验和值频数、两人合作、相向运动和容斥演示；资料分析模块可体验连续两期增长演示。移动滑块或使用方向键调整参数，选择「复位参数」恢复题设。操作与验收见 [B4 记录](docs/decisions/0021-v3-learning-views.md)。
+
+现有样例仍待审核，打开「查看待审核内容」后可浏览数量关系教材样例与其余模块笔记。教材声明由 `knowledge/learning/curricula/` 提供。学习阶段、验收和运行截图见 [v3.0 路线图](docs/roadmap/v3.0-learning-workbench.md) 和 [B2 验收记录](docs/decisions/0019-v3-learning-workbench.md)。
+
 ## 当前内容
 
 - `knowledge/taxonomy.yaml` 是分类权威来源；`candidate` 仅表示目录候选，`draft` 表示已有草稿，不代表审核通过。
-- `knowledge/quantitative/` 保存 22 个知识草稿（6 个原有 + 16 个由 PDF 讲义整理）；`knowledge/methods/` 保存 14 个通用方法草稿。
-- `questions/` 包含 1 道来源未核实的整理题和 10 道原创练习。整理题依据设计文档，题意中的直接返回及双向同耗时是整理假设。
+- `knowledge/quantitative/` 保存 23 个知识草稿（7 个原创或项目整理、16 个由 PDF 讲义整理）；`knowledge/methods/` 保存 14 个通用方法草稿。
+- `questions/` 包含 1 道来源未核实的整理题和 11 道原创练习。整理题依据设计文档，题意中的直接返回及双向同耗时是整理假设。
 - `schemas/` 定义分类、知识 front matter 和题目格式；`templates/` 提供新增模板。
 - `scripts/validate.py` 检查格式、ID、状态、主要引用和题目基本约束；`scripts/report.py` 从源文件输出分类统计和公式索引，不另存权威副本。
 - `tests/math/` 独立枚举验证同和值特殊公式；自动测试通过不等于人工审核或证明所有适用条件。

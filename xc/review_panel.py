@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
 )
 
-from .desktop import ROLE, placeholder
+from .ui_common import ROLE, placeholder
 from .proposals import ProposalService
 from .file_transactions import RelocatedTransaction, inspect as inspect_transaction, pending, rollback
 

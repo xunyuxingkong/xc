@@ -470,7 +470,7 @@ modules:
       nodes:
       - id: QR-SET-01-001
         name: 标准容斥
-        status: candidate
+        status: draft
       - id: QR-SET-01-002
         name: 交集人数
         status: candidate
@@ -1040,7 +1040,7 @@ modules:
         status: draft
       - id: LR-LOG-01-002
         name: 命题推理的综合应用
-        status: candidate
+        status: draft
   - id: LR-FIG
     name: 图形推理
     models:

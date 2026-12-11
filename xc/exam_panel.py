@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
     QListWidget, QMessageBox, QPushButton, QSpinBox, QVBoxLayout, QWidget,
 )
 
-from .desktop import placeholder
+from .ui_common import placeholder
 from .practice_panel import DraftJob
 from .rich_text import RichText
 from .exams import ExamService

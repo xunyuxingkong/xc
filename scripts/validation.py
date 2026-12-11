@@ -8,6 +8,12 @@ import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 
 if __package__:
+    from .catalog import LEARNING_TYPES, MAX_KNOWLEDGE_ASSET, knowledge_assets, learning_kind, learning_paths
+    from .learning_validation import validate_learning
+else:
+    from catalog import LEARNING_TYPES, MAX_KNOWLEDGE_ASSET, knowledge_assets, learning_kind, learning_paths
+    from learning_validation import validate_learning
+if __package__:
     from .catalog import MODULES, NODE_NAME, RECORD_TYPES, knowledge_paths, markdown, module_tree, read_jsonl, record_paths
 else:
     from catalog import MODULES, NODE_NAME, RECORD_TYPES, knowledge_paths, markdown, module_tree, read_jsonl, record_paths
@@ -30,7 +36,9 @@ class ValidationService:
     def __init__(self, root, *, read_schema=None):
         self.root = root
         self._validated = {}
-        names = ("taxonomy", "knowledge", "question", "source", *RECORD_TYPES)
+        # A v2 data root can have no learning schemas or declarations.
+        names = ("taxonomy", "knowledge", "question", "source", *RECORD_TYPES,
+                 *(name for name in LEARNING_TYPES.values() if (root / "schemas" / f"{name}.schema.json").is_file()))
         self.schemas = {
             name: Draft202012Validator(
                 json.loads(read_schema(root / "schemas" / f"{name}.schema.json") if read_schema is not None
@@ -203,6 +211,29 @@ class ValidationService:
                         records[item["id"]] = item
             result.records[record_type] = records
         result.questions = result.records["question"]
+        files = set(learning_paths(root))
+        files.update(root / name for name in changes if learning_kind(PurePosixPath(name)))
+        for path in sorted(files):
+            kind = learning_kind(path.relative_to(root))
+            if kind not in self.schemas:
+                error(path, f"缺少声明 Schema：{kind}.schema.json")
+                continue
+            if path.resolve() != path.absolute():
+                error(path, "学习声明不允许使用链接")
+                continue
+            item = parse(path, yaml.safe_load)
+            if schema(kind, item, path):
+                if item["id"] != path.stem:
+                    error(path, "声明 ID 与文件名不一致")
+                unique(item["id"], path)
+                result.records.setdefault(kind, {})[item["id"]] = item
+        for asset in knowledge_assets(root):
+            try:
+                if asset.resolve() != asset.absolute() or asset.stat().st_size > MAX_KNOWLEDGE_ASSET:
+                    error(asset, "知识附件不能使用链接或超过 10 MiB")
+            except OSError as exc:
+                error(asset, str(exc))
+        validate_learning(result, error, unique, self._cycles)
         self._references(result, error)
         raw = parse(root / "knowledge/redirects.yaml", yaml.safe_load)
         if not isinstance(raw, dict) or not isinstance(raw.get("redirects"), list):

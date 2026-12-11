@@ -67,6 +67,13 @@ class ExamService:
             log = f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('exams',1,{quoted_backup});"
             conn.executescript(script.replace('-- MIGRATION_LOG', log))
 
+    def _freeze_question(self, question, drafts):
+        from .learning.exercises import question_materials
+        group, by_id = question_materials(self.repo, question, drafts=drafts)
+        if (question.get('group_id') and not group) or any(item is None for item in by_id.values()):
+            raise ValueError(f"题目材料不可用：{question['id']}")
+        return dict(question, materials=list(by_id.values()))
+
     def start(self, paper_id, drafts=False):
         paper = self.repo.get("paper", paper_id, drafts=drafts)
         profile = self.repo.get("profile", paper["profile_id"], drafts=drafts) if paper else None
@@ -85,10 +92,7 @@ class ExamService:
                 question = self.repo.get("question", qid, drafts=drafts)
                 if not question:
                     raise ValueError(f"题目不可用：{qid}")
-                materials = [self.repo.get("material", key, drafts=drafts) for key in question.get("material_ids", [])]
-                if any(item is None for item in materials):
-                    raise ValueError(f"题目材料不可用：{qid}")
-                items.append(dict(question, materials=materials))
+                items.append(self._freeze_question(question, drafts))
         if not items:
             raise ValueError("试卷没有题目")
         return self._create(paper_id, paper, profile, items)
@@ -211,11 +215,7 @@ class ExamService:
                 raise ValueError(f'{MODULES[module][0]} 符合条件的完整题目或题组不足 {count} 道，请调整条件。')
             for batch in combinations[count]:
                 for question in batch:
-                    materials = [self.repo.get('material', key, drafts=drafts)
-                                 for key in question.get('material_ids', [])]
-                    if any(item is None for item in materials):
-                        raise ValueError(f"题目材料不可用：{question['id']}")
-                    items.append(dict(question, materials=materials))
+                    items.append(self._freeze_question(question, drafts))
             normalized_sections.append({'module': module, 'count': count,
                                         'duration_seconds': section['duration_seconds']})
         total_count = sum(counts)
@@ -247,6 +247,13 @@ class ExamService:
                 return False
             conn.execute("INSERT OR REPLACE INTO exam_answers VALUES (?,?,?)", (session_id, qid, canonical(answer)))
             return True
+
+    def active_question(self, identifier):
+        with self.training._connection() as conn:
+            return any(item['id'] == identifier
+                       for row in conn.execute("SELECT snapshot FROM exams WHERE submitted IS NULL AND deadline>?",
+                                               (int(time.time()),))
+                       for item in json.loads(row['snapshot'])['items'])
 
     def state(self, session_id, *, submit=False):
         with self.training._connection() as conn:

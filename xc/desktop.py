@@ -1,35 +1,30 @@
 """Qt Widgets application shell for the shared Vault and training services."""
 import json
 import logging
-import re
+import sqlite3
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QLockFile, QRunnable, Qt, QSettings, QThreadPool, QTimer, QUrl, QObject, Signal
-from PySide6.QtGui import QColor, QDesktopServices
+from PySide6.QtCore import QLockFile, QRunnable, Qt, QSettings, QThreadPool, QTimer, QObject, Signal
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-    QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSplitter, QStackedWidget, QTabWidget,
-    QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel,
+    QMainWindow, QMessageBox, QPushButton, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from scripts.catalog import MODULES
 from . import theme
-from .obsidian import Link, ObsidianLink, note_is_open
 from .render import mathml
 from .katex_renderer import document as katex_document
 from .repository import IndexStatus, Repository
-from .rich_text import RichText, offline_view, read_raster
 from .source_watcher import SourceWatcher
 
-ROLE = Qt.ItemDataRole.UserRole
-
-
-def placeholder(text):
-    """A non-selectable hint row for empty lists."""
-    item = QListWidgetItem(text)
-    item.setFlags(Qt.ItemFlag.NoItemFlags)
-    return item
+from .ui_common import ROLE, placeholder
+from .learning.catalog import LearningCatalog
+from .learning.handbook import KnowledgePanel
+from .learning.workbench import VIEWS, Workbench
+from .learning.comparison import ComparisonPanel
+from .learning.demos.panel import DemoPanel
+from .learning.recall import MemoryCardPanel
 
 
 def formula_html(latex_items, dark=False):
@@ -110,282 +105,6 @@ class RestoreJob(QRunnable):
         self.signals.result.emit(result)
 
 
-class KnowledgePanel(QWidget):
-    def __init__(self, repo, module, drafts, settings):
-        super().__init__()
-        self.repo, self.module, self.drafts = repo, module, drafts
-        self.current = None
-        self.current_formula = ""
-        self.obsidian_link = ObsidianLink()
-        self.pending_note = None
-        self.pending_vault = ""
-        self.pending_tries = 0
-        self.search = QLineEdit()
-        self.search.setPlaceholderText("搜索标题、正文或稳定 ID")
-        self.search.textChanged.connect(self.reload)
-        self.tree = QTreeWidget()
-        self.tree.setHeaderLabel("知识目录")
-        self.tree.currentItemChanged.connect(self.show_item)
-        left = QWidget()
-        columns = QVBoxLayout(left)
-        columns.setContentsMargins(0, 0, 0, 0)
-        columns.setSpacing(8)
-        columns.addWidget(self.search)
-        columns.addWidget(self.tree)
-
-        self.heading = QLabel("知识中心")
-        self.heading.setObjectName("PageTitle")
-        self.heading.setTextFormat(Qt.TextFormat.PlainText)
-        self.badge = QLabel()
-        self.badge.setObjectName("BadgePending")
-        self.badge.hide()
-        title_row = QHBoxLayout()
-        title_row.setContentsMargins(0, 0, 0, 0)
-        title_row.setSpacing(9)
-        title_row.addWidget(self.heading)
-        title_row.addWidget(self.badge, 0, Qt.AlignmentFlag.AlignVCenter)
-        title_row.addStretch()
-        self.body = RichText(resolve_node=self.resolve_markdown_link)
-        self.body.node_clicked.connect(lambda identifier: self.window().open_knowledge(identifier))
-        self.formula = offline_view(self)
-        self.formula.setMaximumHeight(320)
-        self.formula.setMinimumHeight(46)
-        self.formula_source = QLabel()
-        self.formula_source.setTextFormat(Qt.TextFormat.PlainText)
-        self.formula_source.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.formula_source.setWordWrap(True)
-        self.formula_view = QStackedWidget()
-        self.formula_view.addWidget(self.formula)
-        self.formula_view.addWidget(self.formula_source)
-        self.formula.loadFinished.connect(self.formula_loaded)
-        self.formula.page().renderProcessTerminated.connect(lambda *_: self.formula_loaded(False))
-        self.formula_card = QFrame()
-        self.formula_card.setObjectName("FormulaCard")
-        card_layout = QVBoxLayout(self.formula_card)
-        card_layout.setContentsMargins(1, 1, 1, 1)
-        card_layout.addWidget(self.formula_view)
-        self.formula_card.hide()
-        self.copy = QPushButton("复制 LaTeX")
-        self.copy.setProperty("variant", "ghost")
-        self.copy.clicked.connect(lambda: QApplication.clipboard().setText(self.current_formula))
-        self.obsidian = QPushButton("在 Obsidian 中打开")
-        self.obsidian.setProperty("variant", "primary")
-        self.obsidian.clicked.connect(self.open_obsidian)
-        self.vault_folder = QPushButton("打开 Vault 文件夹")
-        self.vault_folder.setProperty("variant", "ghost")
-        self.vault_folder.clicked.connect(self.open_vault_folder)
-        self.local = QPushButton("在本地编辑器中打开")
-        self.local.setProperty("variant", "ghost")
-        self.local.clicked.connect(self.open_local)
-        buttons = QHBoxLayout()
-        buttons.setContentsMargins(0, 0, 0, 0)
-        buttons.setSpacing(8)
-        for button in (self.copy, self.obsidian, self.vault_folder, self.local):
-            buttons.addWidget(button)
-        buttons.addStretch()
-        reader = QWidget()
-        content = QVBoxLayout(reader)
-        content.setContentsMargins(0, 0, 0, 0)
-        content.setSpacing(10)
-        content.addLayout(title_row)
-        content.addWidget(self.formula_card)
-        content.addLayout(buttons)
-        content.addWidget(self.body)
-        self.links = QListWidget()
-        self.links.setWordWrap(True)
-        self.links.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.links.itemActivated.connect(self.follow_link)
-        related = QWidget()
-        sidebar = QVBoxLayout(related)
-        sidebar.setContentsMargins(0, 0, 0, 0)
-        sidebar.setSpacing(8)
-        caption = QLabel("关联与反向链接")
-        caption.setObjectName("SectionTitle")
-        sidebar.addWidget(caption)
-        sidebar.addWidget(self.links)
-        split = QSplitter()
-        for panel in (left, reader, related):
-            split.addWidget(panel)
-        split.setSizes([252, 650, 240])
-        old_state = settings.value("knowledge/splitter")
-        if old_state:
-            split.restoreState(old_state)
-        split.splitterMoved.connect(lambda *_: settings.setValue("knowledge/splitter", split.saveState()))
-        QVBoxLayout(self).addWidget(split)
-
-    def reload(self, *_):
-        selected = self.current
-        module = self.module()
-        matches = self.repo.search("node", self.search.text(), module, drafts=self.drafts(), limit=-1)
-        available = {node["meta"]["id"]: node for node in matches}
-        self.tree.clear()
-        current_item = first = None
-        for entry in self.repo.tree():
-            if entry["id"] != module:
-                continue
-            for category in entry["categories"]:
-                category_item = QTreeWidgetItem([category["name"]])
-                for model in category["models"]:
-                    model_item = QTreeWidgetItem([model["name"]])
-                    for leaf in model["nodes"]:
-                        nid = leaf["id"]
-                        node = available.get(nid)
-                        if not node and (leaf["status"] != "candidate" or not self.drafts() or self.search.text()):
-                            continue
-                        label = leaf["name"]
-                        if leaf["status"] != "published":
-                            label += " · " + ("候选" if not node else "待审核")
-                        item = QTreeWidgetItem([label])
-                        model_item.addChild(item)
-                        if node:
-                            item.setData(0, ROLE, nid)
-                            first = first or item
-                            if nid == selected:
-                                current_item = item
-                        else:
-                            item.setDisabled(True)
-                    if model_item.childCount():
-                        category_item.addChild(model_item)
-                if category_item.childCount():
-                    self.tree.addTopLevelItem(category_item)
-        self.tree.expandAll()
-        chosen = current_item or first
-        if chosen:
-            self.tree.setCurrentItem(chosen)
-        else:
-            self.show_item(None)
-
-    def show_item(self, item, *_):
-        self.current = item.data(0, ROLE) if item else None
-        node = self.repo.get("node", self.current, drafts=self.drafts()) if self.current else None
-        self.links.clear()
-        for button in (self.obsidian, self.local):
-            button.setEnabled(bool(node))
-        if not node:
-            self.heading.setText("暂无可读知识")
-            self.body.setPlainText("可在顶部打开草稿预览，或切换模块、调整搜索条件。")
-            self.badge.hide()
-            self.formula_card.hide()
-            self.copy.hide()
-            return
-        meta = node["meta"]
-        self.heading.setText(meta["title"])
-        published = meta["status"] == "published"
-        self.badge.setText("已发布" if published else "待审核")
-        self.badge.setObjectName("BadgePublished" if published else "BadgePending")
-        self.badge.style().unpolish(self.badge)
-        self.badge.style().polish(self.badge)
-        self.badge.show()
-        body = re.sub(r"^\s*#\s+" + re.escape(meta["title"]) + r"\s*\n", "", node["body"], count=1)
-        self.body.markdown(body, attachment=self.knowledge_image)
-        formulas = meta["formulas"]
-        self.current_formula = "\n".join(formula["latex"] for formula in formulas)
-        if formulas:
-            preview = self.current_formula[:500]
-            if len(self.current_formula) > len(preview):
-                preview += "\n… 使用「复制 LaTeX」查看完整公式。"
-            self.formula_source.setText("正在加载离线公式。\n" + preview)
-            self.formula_view.setCurrentWidget(self.formula_source)
-            self.formula.page().setBackgroundColor(
-                QColor(theme.tokens(theme.current_dark())["surface"]))
-            self.formula.setHtml(formula_html([formula["latex"] for formula in formulas],
-                                              theme.current_dark()))
-            rows = sum(max(1, formula['latex'].count('\\\\') + 1) for formula in formulas)
-            self.formula.setFixedHeight(min(320, max(60, 35 + 34 * rows)))
-        self.formula_card.setVisible(bool(formulas))
-        self.copy.setVisible(bool(formulas))
-        forward, backward = self.repo.links(self.current, drafts=self.drafts())
-        for prefix, links in (("关联", forward), ("反向", backward)):
-            for nid in links:
-                related = self.repo.get("node", nid, drafts=self.drafts())
-                item = QListWidgetItem(f"{prefix} · {related['meta']['title']}", self.links)
-                item.setData(ROLE, nid)
-        for qid in meta["question_ids"]:
-            if self.repo.get("question", qid, drafts=self.drafts()):
-                item = QListWidgetItem(f"关联题目 · {qid}", self.links)
-                item.setData(ROLE, qid)
-                item.setData(ROLE + 1, 'question')
-
-    def formula_loaded(self, ok):
-        if ok:
-            self.formula_view.setCurrentWidget(self.formula)
-        else:
-            self.formula_source.setText(self.formula_source.text().replace(
-                "正在加载离线公式。", "离线公式暂不可渲染，以下为 LaTeX 源码。", 1))
-            self.formula_view.setCurrentWidget(self.formula_source)
-
-    def apply_theme(self):
-        """Re-render the formula block so its colours follow the theme."""
-        self.show_item(self.tree.currentItem())
-
-    def resolve_markdown_link(self, reference):
-        return self.repo.resolve_knowledge_link(self.current, reference, drafts=self.drafts())
-
-    def knowledge_image(self, reference):
-        if not reference.startswith('assets/') or '\\' in reference or ':' in reference:
-            return None
-        base = self.repo.root / 'knowledge' / 'assets'
-        try:
-            path = (base.parent / reference).resolve()
-            if path.is_relative_to(base) and path.is_file() and path.stat().st_size <= 10 * 1024 * 1024:
-                return read_raster(path)
-        except (OSError, ValueError, RuntimeError):
-            pass
-        return None
-
-    def follow_link(self, item):
-        identifier = item.data(ROLE)
-        if not identifier:
-            return
-        if item.data(ROLE + 1) == 'question':
-            self.window().open_training(identifier)
-        else:
-            self.window().open_knowledge(identifier)
-
-    def open_obsidian(self):
-        if not self.current:
-            return
-        path = self.repo.obsidian_path(self.current, drafts=self.drafts())
-        if not path:
-            self.window().statusBar().showMessage("找不到这条知识的文件，无法在 Obsidian 中打开。", 8000)
-            return
-        result = self.obsidian_link.uri(path)
-        if not isinstance(result, Link):
-            self.window().statusBar().showMessage(
-                f"未在 Obsidian 中打开：{result.reason}。可改用「打开 Vault 文件夹」或「在本地编辑器中打开」。", 12000)
-            return
-        if not QDesktopServices.openUrl(QUrl(result.uri)):
-            self.window().statusBar().showMessage("无法唤起 Obsidian，请确认已安装并注册 obsidian:// 协议。", 12000)
-            return
-        self.pending_note, self.pending_vault, self.pending_tries = path.stem, result.vault.name, 0
-        self.window().statusBar().showMessage(f"已请求 Obsidian 打开 {path.stem}，正在确认窗口…", 4000)
-        QTimer.singleShot(600, self.confirm_obsidian)
-
-    def confirm_obsidian(self):
-        if not self.pending_note:
-            return
-        if note_is_open(self.pending_note):
-            self.window().statusBar().showMessage(
-                f"已在 Obsidian 打开 {self.pending_note}（Vault：{self.pending_vault}）。", 8000)
-            self.pending_note = None
-        elif self.pending_tries < 12:
-            self.pending_tries += 1
-            QTimer.singleShot(700, self.confirm_obsidian)
-        else:
-            self.window().statusBar().showMessage(
-                f"未检测到 Obsidian 打开 {self.pending_note} 的窗口。请确认该 Vault 已在 Obsidian 中打开后重试。", 12000)
-            self.pending_note = None
-
-    def open_vault_folder(self):
-        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.repo.root / "knowledge"))):
-            self.window().statusBar().showMessage("无法打开 Vault 文件夹。", 8000)
-
-    def open_local(self):
-        path = self.repo.obsidian_path(self.current, drafts=self.drafts())
-        if path:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
-
-
 class MainWindow(QMainWindow):
     def __init__(self, root, data):
         super().__init__()
@@ -437,14 +156,19 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.tabs.setObjectName("MainTabs")
         self.tabs.setDocumentMode(True)
-        self.knowledge = KnowledgePanel(self.repo, self.module.currentData, self.drafts.isChecked, self.settings)
+        self.knowledge = KnowledgePanel(self.repo, self.module.currentData, self.drafts.isChecked, self.settings,
+                                        LearningCatalog(self.repo), formula_html)
         self.practice = PracticePanel(root, data, self.repo, self.module.currentData, self.drafts.isChecked, self.settings)
+        from .learning.progress import ReadingProgress
+        self.reading_progress = ReadingProgress(self.practice.training.database)
         self.question_bank = QuestionBankPanel(self.repo, self.practice.training, self.module.currentData,
-                                               self.drafts.isChecked, self.open_training)
+                                               self.drafts.isChecked, self.open_training,
+                                               open_knowledge=self.open_knowledge)
         self.reference = ReferencePanel(self.repo, self.module.currentData, self.drafts.isChecked,
                                         self.open_knowledge, self.practice.training)
         self.graph = GraphPanel(self.repo, self.module.currentData, self.drafts.isChecked, self.open_knowledge)
         self.exam = ExamPanel(self.practice, self.repo, self.drafts.isChecked)
+        self.practice.can_practice = lambda identifier: not self.exam.service.active_question(identifier)
         self.learning = LearningPanel(self.practice, self.module.currentData, self.drafts.isChecked)
         self.review = ReviewPanel(root, data, self.repo)
         self.home = HomePanel(self.practice.training, self.module.currentData, self.drafts.isChecked,
@@ -457,15 +181,29 @@ class MainWindow(QMainWindow):
             backup=self.backup_data, restore=self.restore_data, refresh=self.refresh, set_dark=self.set_dark)
         self.practice.xournal_configured.connect(lambda *_: self.settings_panel.reload())
         self.tabs.addTab(self.home, "学习首页")
-        self.tabs.addTab(self.knowledge, "知识中心")
-        self.tabs.addTab(self.reference, "公式与规则")
-        self.tabs.addTab(self.graph, "知识关系")
+        comparison = ComparisonPanel(self.open_knowledge, self.settings)
+        demo = DemoPanel(self.settings, self.open_knowledge)
+        recall = MemoryCardPanel(self.repo, self.practice.training, self.module.currentData, self.drafts.isChecked,
+                                 settings=self.settings, open_node=self.open_knowledge)
+        exercises = QuestionBankPanel(self.repo, self.practice.training, self.module.currentData,
+                                      self.drafts.isChecked, self.open_training,
+                                      open_knowledge=self.open_knowledge)
+        exercises.precheck.hide()
+        self.workbench = Workbench(self.knowledge, self.reference, self.graph, comparison, demo, recall,
+                                   self.settings, self.set_module, exercises, self.reading_progress)
+        self.practice.return_learning.clicked.connect(self.return_to_reading)
+        self.training_origin = None
+        self.home.reading_progress = self.reading_progress
+        self.home.learning_snapshot = self.knowledge.catalog.snapshot
+        self.home.open_reading = self.resume_reading
+        self.tabs.addTab(self.workbench, "知识学习")
         self.tabs.addTab(self.question_bank, "题库")
         self.tabs.addTab(self.practice, "专项训练")
         self.tabs.addTab(self.exam, "模拟考试")
         self.tabs.addTab(self.learning, "复习与分析")
         self.tabs.addTab(self.review, "内容审核")
         self.tabs.addTab(self.settings_panel, "系统设置")
+        self.active_tab = self.tabs.currentIndex()
         self.tabs.currentChanged.connect(self.tab_changed)
         host = QWidget()
         host.setObjectName("Root")
@@ -476,9 +214,14 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.recovery_warning)
         layout.addWidget(self.tabs)
         self.setCentralWidget(host)
-        self.module.currentIndexChanged.connect(self.switch_view)
+        self.last_module_index = self.module.currentIndex()
+        self.module.currentIndexChanged.connect(self.module_changed)
         self.drafts.toggled.connect(self.switch_view)
-        self.theme_action = self.menuBar().addMenu("视图").addAction("深色主题")
+        view_menu = self.menuBar().addMenu("视图")
+        self.theme_action = view_menu.addAction("深色主题")
+        for index, title in enumerate(VIEWS):
+            view_menu.addAction(title, f"Ctrl+{index + 1}", lambda checked=False, index=index: self.open_learning_view(index))
+        view_menu.addAction("搜索知识", "Ctrl+K", self.focus_learning_search)
         self.theme_action.setCheckable(True)
         self.theme_action.toggled.connect(self.set_dark)
         self.theme_action.setChecked(self.settings.value("dark", False, type=bool))
@@ -511,6 +254,8 @@ class MainWindow(QMainWindow):
         self.reference.details.apply_theme()
         self.question_bank.detail.apply_theme()
         self.learning.card_answer.apply_theme()
+        self.workbench.recall.card_answer.apply_theme()
+        self.workbench.synchronize_view()
         self.practice.stem.apply_theme()
         self.exam.content.apply_theme()
 
@@ -619,13 +364,25 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage('正在恢复备份…')
         QThreadPool.globalInstance().start(self.restore_job)
 
+    def module_changed(self, index):
+        if not self.save_before_leaving(self.tabs.currentWidget()):
+            self.module.blockSignals(True)
+            self.module.setCurrentIndex(self.last_module_index)
+            self.module.blockSignals(False)
+            return
+        self.last_module_index = index
+        self.switch_view()
+
+    def save_before_leaving(self, widget):
+        if widget is self.practice:
+            return self.practice.save() and self.practice.detach_editor()
+        if widget is self.exam:
+            return self.exam.save()
+        return True
+
     def switch_view(self, *_):
         self.settings.setValue("module", self.module.currentData())
-        self.knowledge.reload()
-        if self.tabs.currentWidget() is self.reference:
-            self.reference.reload()
-        if self.tabs.currentWidget() is self.graph:
-            self.graph.reload()
+        self.workbench.refresh()
         self.practice.reload()
         self.question_bank.reload()
         self.settings_panel.reload()
@@ -633,14 +390,29 @@ class MainWindow(QMainWindow):
         self.learning.reload()
         self.home.reload()
 
-    def tab_changed(self, *_):
+    def tab_changed(self, index):
+        previous = self.tabs.widget(self.active_tab)
+        target = self.tabs.widget(index)
+        blocked = (target is self.practice and self.practice.question
+                   and not self.practice.can_practice(self.practice.question['id']))
+        if blocked or (previous is not target and not self.save_before_leaving(previous)):
+            self.tabs.blockSignals(True)
+            self.tabs.setCurrentIndex(self.active_tab)
+            self.tabs.blockSignals(False)
+            if blocked:
+                self.statusBar().showMessage('当前训练题属于尚未交卷的模考。', 8000)
+            return
+        self.active_tab = index
+        if previous is self.practice:
+            self.practice.exercise_context = None
+            self.training_origin = None
+            self.practice.return_learning.setEnabled(False)
+            self.practice.reload()
         self.refresh_recovery_notice()
         if self.tabs.currentWidget() is self.home:
             self.home.reload()
-        if self.tabs.currentWidget() is self.reference:
-            self.reference.reload()
-        if self.tabs.currentWidget() is self.graph:
-            self.graph.reload()
+        if self.tabs.currentWidget() is self.workbench:
+            self.workbench.synchronize_view()
         if self.tabs.currentWidget() is self.question_bank:
             self.question_bank.reload()
         if self.tabs.currentWidget() is self.learning:
@@ -670,6 +442,21 @@ class MainWindow(QMainWindow):
         self.learning.tabs.setCurrentWidget(self.learning.memory_page)
 
     def open_training(self, identifier, *, retry=False):
+        if not self.practice.can_practice(identifier):
+            self.statusBar().showMessage('这道题属于尚未交卷的模考。', 8000)
+            return
+        if not self.save_before_leaving(self.tabs.currentWidget()):
+            return
+        origin = None
+        if self.tabs.currentWidget() is self.workbench and self.knowledge.snapshot:
+            from .learning.exercises import ExerciseContext
+            snapshot, scope = self.knowledge.snapshot, self.knowledge.scope
+            ids = tuple(item['id'] for item in snapshot.exercises(scope))
+            if identifier not in ids:
+                self.statusBar().showMessage('题目已不在当前学习范围，请重新选择。', 8000)
+                return
+            origin = ExerciseContext(scope, snapshot.revision, ids, self.knowledge.selection_key,
+                                     self.settings.value(f"learning/anchors/{self.knowledge.current}", ""))
         question = self.repo.get('question', identifier, drafts=self.drafts.isChecked())
         if not question:
             self.statusBar().showMessage('当前题目不可用，原作答记录仍然保留。', 8000)
@@ -677,6 +464,7 @@ class MainWindow(QMainWindow):
         index = self.module.findData(question['module'])
         if index >= 0:
             self.module.setCurrentIndex(index)
+        self.practice.exercise_context = origin
         self.practice.search.setText(identifier)
         self.practice.difficulty.setCurrentIndex(0)
         self.practice.source_filter.setCurrentIndex(0)
@@ -686,25 +474,98 @@ class MainWindow(QMainWindow):
         for row in range(self.practice.questions.count()):
             item = self.practice.questions.item(row)
             if item.data(ROLE) == identifier:
-                self.practice.open_question(item, retry=retry)
-                if self.practice.question and self.practice.question['id'] == identifier:
+                if self.practice.open_question(item, retry=retry):
                     self.practice.questions.setCurrentRow(row)
                     self.tabs.setCurrentWidget(self.practice)
+                    if self.tabs.currentWidget() is self.practice:
+                        self.training_origin = origin
+                        self.practice.return_learning.setEnabled(bool(origin))
+                        if origin:
+                            self.practice.search.blockSignals(True)
+                            self.practice.search.clear()
+                            self.practice.search.blockSignals(False)
+                            allowed = set(origin.question_ids)
+                            visible = self.repo.search('question', module=origin.scope.module,
+                                                       drafts=self.drafts.isChecked(), limit=-1,
+                                                       matches=lambda candidate: candidate['id'] in allowed)
+                            position = next((i for i, candidate in enumerate(visible)
+                                             if candidate['id'] == identifier), 0)
+                            self.practice.page_index = position // self.practice.PAGE_SIZE
+                            self.practice.reload()
+                            for position in range(self.practice.questions.count()):
+                                if self.practice.questions.item(position).data(ROLE) == identifier:
+                                    self.practice.questions.setCurrentRow(position)
+                                    break
+                else:
+                    self.practice.exercise_context = self.training_origin
+                    self.practice.reload()
                 return
+        self.practice.exercise_context = self.training_origin
         self.statusBar().showMessage('当前题目不可用，原作答记录仍然保留。', 8000)
 
-    def open_knowledge(self, identifier):
+    def return_to_reading(self):
+        if not self.training_origin:
+            return
+        origin = self.training_origin
+        attempt = self.practice.attempt
+        if self.activate_workbench():
+            self.set_module(origin.scope.module)
+            self.knowledge.select_key(origin.selection)
+            self.workbench.views.setCurrentWidget(self.knowledge)
+            notices = []
+            if self.knowledge.selection_key != origin.selection:
+                notices.append('原教材位置已不可用')
+            elif origin.anchor and not self.knowledge.open_anchor(origin.anchor):
+                notices.append('原段落已更新')
+            if attempt:
+                try:
+                    state = self.practice.training.resume(attempt)
+                    result = self.practice.training.attempt_detail(attempt, drafts=self.drafts.isChecked()) if state['submitted'] else None
+                    if result:
+                        summary = '回答正确' if result['correct'] else '回答错误'
+                    else:
+                        summary = '已提交' if state['submitted'] else '未提交，可继续作答'
+                    notices.append(f'{state["question"]["id"]} · {summary}')
+                except (OSError, ValueError, KeyError, sqlite3.Error):
+                    notices.append('暂时无法读取本次作答结果')
+            if notices:
+                self.statusBar().showMessage(' · '.join(notices), 8000)
+
+    def open_knowledge(self, identifier, *, anchor=None):
         node = self.repo.get('node', identifier, drafts=self.drafts.isChecked())
         if not node:
             self.statusBar().showMessage('知识节点不可用，请刷新资料或检查内容状态。', 8000)
             return
-        self.knowledge.current = identifier
-        module_index = self.module.findData(node['meta']['module'])
-        if module_index >= 0:
-            self.module.setCurrentIndex(module_index)
-        self.knowledge.search.clear()
-        self.knowledge.reload()
-        self.tabs.setCurrentWidget(self.knowledge)
+        if self.activate_workbench():
+            self.workbench.open_node(node["meta"]["id"], node["meta"]["module"])
+            if anchor and not self.knowledge.open_anchor(anchor):
+                self.statusBar().showMessage("未找到指定章节，已打开完整笔记。", 6000)
+
+    def resume_reading(self, item):
+        self.open_knowledge(item['node_id'], anchor=item.get('anchor') or None)
+        if self.tabs.currentWidget() is self.workbench and item.get('chapter_id'):
+            self.knowledge.select_key((item['chapter_id'], item['node_id']))
+            if item.get('anchor'):
+                self.knowledge.open_anchor(item['anchor'])
+
+    def set_module(self, module):
+        index = self.module.findData(module)
+        if index >= 0:
+            self.module.setCurrentIndex(index)
+
+    def activate_workbench(self):
+        self.tabs.setCurrentWidget(self.workbench)
+        return self.tabs.currentWidget() is self.workbench
+
+    def open_learning_view(self, index):
+        if self.activate_workbench():
+            self.workbench.views.setCurrentIndex(index)
+
+    def focus_learning_search(self):
+        if self.activate_workbench():
+            self.workbench.views.setCurrentWidget(self.knowledge)
+            self.knowledge.search.setFocus()
+            self.knowledge.search.selectAll()
 
     def refresh(self, *, full=False):
         if self.job:
@@ -772,8 +633,11 @@ def run(root, data, smoke, screenshot=None):
                 return
             checks = [window.isVisible(), window.revision > 0, window.module.count() == 6]
             window.drafts.setChecked(True)
+            window.open_learning_view(0)
             for index in range(window.module.count()):
                 window.module.setCurrentIndex(index)
+                if not window.knowledge.current:
+                    window.knowledge.next.click()
                 checks.append(bool(window.knowledge.current))
                 checks.append(window.practice.questions.count() > 0)
             window.module.setCurrentIndex(window.module.findData("quantitative"))

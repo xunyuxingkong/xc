@@ -6,11 +6,12 @@ from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit,
     QDateEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
-    QSplitter, QTabWidget, QVBoxLayout, QWidget,
+    QTabWidget, QVBoxLayout, QWidget,
 )
 
 from scripts.catalog import MODULES
-from .desktop import ROLE, placeholder
+from .ui_common import ROLE, placeholder
+from .learning.recall import MemoryCardPanel
 from .learning_export import export_records_csv, export_records_json
 from .learning_metrics import knowledge_coverage
 from .rich_text import RichText
@@ -125,7 +126,9 @@ class LearningPanel(QWidget):
         summary_layout.addWidget(self.trend)
         summary_layout.addStretch()
         self.tabs.addTab(summary, "学习统计")
-        self._build_memory_cards()
+        self.memory_page = MemoryCardPanel(self.practice.repo, self.training, module, drafts)
+        self.tabs.addTab(self.memory_page, "公式与规则记忆卡")
+        self.tabs.currentChanged.connect(self.reload_memory_cards)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
@@ -257,157 +260,20 @@ class LearningPanel(QWidget):
             filtered.append(row)
         return sorted(filtered, key=lambda row: row['submitted_at'], reverse=True)
 
-    def _build_memory_cards(self):
-        page = QWidget()
-        self.card_list = QListWidget()
-        self.card_list.currentItemChanged.connect(self.show_memory_card)
-        self.card_due_only = QCheckBox('只看新卡和到期卡')
-        self.card_due_only.setChecked(True)
-        self.card_due_only.toggled.connect(self.reload_memory_cards)
-        left = QWidget()
-        left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.addWidget(self.card_due_only)
-        left_layout.addWidget(self.card_list)
+    def reload_memory_cards(self):
+        self.memory_page.reload_memory_cards()
 
-        self.card_title = QLabel('选择一张公式或规则卡')
-        self.card_title.setObjectName('PageTitle')
-        self.card_prompt = QLabel('先尝试主动回忆，再显示原知识内容。')
-        self.card_prompt.setWordWrap(True)
-        self.card_answer = RichText()
-        self.card_answer.setVisible(False)
-        self.card_status = QLabel()
-        self.card_status.setWordWrap(True)
-        self.reveal_card = QPushButton('显示答案')
-        self.reveal_card.clicked.connect(self.reveal_memory_card)
-        self.again_card = QPushButton('没想起来')
-        self.again_card.clicked.connect(lambda: self.rate_memory_card(False))
-        self.remembered_card = QPushButton('想起来了')
-        self.remembered_card.setProperty('variant', 'primary')
-        self.remembered_card.clicked.connect(lambda: self.rate_memory_card(True))
-        self.again_card.setEnabled(False)
-        self.remembered_card.setEnabled(False)
-        actions = QHBoxLayout()
-        actions.addWidget(self.reveal_card)
-        actions.addWidget(self.again_card)
-        actions.addWidget(self.remembered_card)
-        actions.addStretch()
-        right = QWidget()
-        right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.addWidget(self.card_title)
-        right_layout.addWidget(self.card_prompt)
-        right_layout.addWidget(self.card_answer, 1)
-        right_layout.addWidget(self.card_status)
-        right_layout.addLayout(actions)
+    @property
+    def card_list(self):
+        return self.memory_page.card_list
 
-        split = QSplitter()
-        split.addWidget(left)
-        split.addWidget(right)
-        split.setSizes([360, 680])
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(split)
-        self.memory_page = page
-        self.tabs.addTab(page, '公式与规则记忆卡')
-        self.reload_memory_cards()
+    @property
+    def card_due_only(self):
+        return self.memory_page.card_due_only
 
-    def reload_memory_cards(self, *_):
-        selected = self.card_list.currentItem()
-        selected_key = selected.data(ROLE) if selected else None
-        self.card_list.clear()
-        states = self.training.memory_card_states()
-        today = QDate.currentDate().toString(Qt.DateFormat.ISODate)
-        entries = []
-        for node in self.practice.repo.search('node', '', self.module(), drafts=self.drafts(), limit=-1):
-            meta = node['meta']
-            for kind, records in (('formula', meta.get('formulas', [])), ('rule', meta.get('rules', []))):
-                for record in records:
-                    identifier = record.get('id')
-                    if not identifier:
-                        continue
-                    state = states.get((kind, identifier))
-                    due = state['due'] if state else None
-                    if self.card_due_only.isChecked() and due and due > today:
-                        continue
-                    title = record.get('name') or record.get('title') or identifier
-                    entries.append((due or '', title.casefold(), kind, identifier, meta, record, state))
-        entries.sort(key=lambda entry: (entry[0] > today if entry[0] else False, entry[0], entry[1], entry[3]))
-        for _, _, kind, identifier, meta, record, state in entries:
-            title = record.get('name') or record.get('title') or identifier
-            if state is None:
-                status = '新卡'
-            elif state['due'] <= today:
-                status = '到期'
-            else:
-                status = f"下次 {state['due']}"
-            item = QListWidgetItem(f"{'公式' if kind == 'formula' else '规则'} · {title} · {status}",
-                                   self.card_list)
-            item.setData(ROLE, {'kind': kind, 'id': identifier, 'node_id': meta['id'],
-                                'node_title': meta['title'], 'record': record, 'state': state})
-            if selected_key and (kind, identifier) == (selected_key['kind'], selected_key['id']):
-                self.card_list.setCurrentItem(item)
-        if self.card_list.count():
-            if self.card_list.currentItem() is None:
-                self.card_list.setCurrentRow(0)
-        else:
-            self.card_list.addItem(placeholder('当前模块没有可复习的公式或规则。'))
-            self.show_memory_card(None)
-
-    def show_memory_card(self, item, *_):
-        entry = item.data(ROLE) if item else None
-        self.card_revealed = False
-        self.card_answer.setVisible(False)
-        self.card_answer.setPlainText('')
-        self.again_card.setEnabled(False)
-        self.remembered_card.setEnabled(False)
-        self.reveal_card.setEnabled(bool(entry))
-        self.card_status.setText('')
-        if not entry:
-            self.card_title.setText('选择一张公式或规则卡')
-            self.card_prompt.setText('先尝试主动回忆，再显示原知识内容。')
-            return
-        record = entry['record']
-        title = record.get('name') or record.get('title') or entry['id']
-        self.card_title.setText(f"{entry['node_title']} · {title}")
-        self.card_prompt.setText(f"{'公式' if entry['kind'] == 'formula' else '规则'}：请先尝试回忆核心表达、适用条件和边界。")
-        state = entry['state']
-        self.card_status.setText(f"引用 {entry['id']} · 已复习 {state['review_count']} 次 · 下次 {state['due']}"
-                                 if state else f"引用 {entry['id']} · 尚未复习")
-
-    def reveal_memory_card(self):
-        item = self.card_list.currentItem()
-        entry = item.data(ROLE) if item else None
-        if not entry:
-            return
-        record = entry['record']
-        lines = []
-        if record.get('latex'):
-            lines.append('$$\n' + record['latex'] + '\n$$')
-        if record.get('statement'):
-            lines.append(record['statement'])
-        if record.get('conditions'):
-            lines.append('**适用条件**\n' + '\n'.join('- ' + text for text in record['conditions']))
-        if record.get('exceptions'):
-            lines.append('**边界或例外**\n' + '\n'.join('- ' + text for text in record['exceptions']))
-        self.card_answer.markdown('\n\n'.join(lines) or '此条公式或规则没有可展示的表达式。')
-        self.card_revealed = True
-        self.card_answer.setVisible(True)
-        self.reveal_card.setEnabled(False)
-        self.again_card.setEnabled(True)
-        self.remembered_card.setEnabled(True)
-
-    def rate_memory_card(self, remembered):
-        item = self.card_list.currentItem()
-        entry = item.data(ROLE) if item else None
-        if not entry or not self.card_revealed:
-            return
-        try:
-            days = self.training.review_memory_card(entry['kind'], entry['id'], remembered)
-            self.card_status.setText(f"已记录。按当前本地复习间隔，下次复习在 {days} 天后。")
-            self.reload_memory_cards()
-        except (OSError, ValueError, sqlite3.Error) as error:
-            QMessageBox.warning(self, '无法保存记忆卡进度', str(error))
+    @property
+    def card_answer(self):
+        return self.memory_page.card_answer
 
     def refresh_statistics(self, *_):
         module, drafts = self.module(), self.drafts()
@@ -489,6 +355,9 @@ class LearningPanel(QWidget):
         if not detail:
             return
         question, answer = detail['question'], detail['answer']
+        if not getattr(self.practice, 'can_practice', lambda _: True)(question['id']):
+            self.window().statusBar().showMessage('这道题属于尚未交卷的模考。', 8000)
+            return
         answer_text = '未答' if answer is None else '、'.join(answer) if isinstance(answer, list) else str(answer)
         expected = (question.get('grading') or {}).get('answers') or question['correct_answer']
         options = '\n'.join(f"- {option['key']}. {option.get('text') or option.get('alt', '')}"
@@ -543,6 +412,9 @@ class LearningPanel(QWidget):
 
     def show_review(self, *_):
         row = self.row()
+        if row and not getattr(self.practice, 'can_practice', lambda _: True)(row['question_id']):
+            self.window().statusBar().showMessage('这道题属于尚未交卷的模考。', 8000)
+            return
         try:
             detail = self.training.review_detail(row['attempt_id'], drafts=self.drafts()) if row else None
         except (OSError, ValueError, sqlite3.Error) as error:
