@@ -27,7 +27,9 @@ class RecognitionTests(unittest.TestCase):
 
     def test_prompt_and_abandon_do_not_write_events_or_expose_answers(self):
         self.assertIsNone(self.service.next_prompt("quantitative", drafts=False))
-        self.assertIsNone(self.service.next_prompt("political_theory", drafts=True))
+        # 无候选节点的模块不出辨型题；用不存在的模块固定这一分支，
+        # 不依赖某个真实模块的节点数量（知识库会持续增长）。
+        self.assertIsNone(self.service.next_prompt("__no_such_module__", drafts=True))
         view = self.service.next_prompt("quantitative", drafts=True)
         self.assertEqual(set(view), {"body", "assets", "candidates", "draft"})
         question = self.service.pending[0]

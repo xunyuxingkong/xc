@@ -17,6 +17,16 @@ from xc.proposals import ProposalService
 from xc.repository import Repository
 
 
+def visible_nodes(validation):
+    """Validator keeps deprecated nodes for format checks; the learning catalog does not.
+
+    Only published/draft/verified nodes are visible to the catalog snapshot, so
+    scope tests must apply the same status filter before comparing counts.
+    """
+    return {nid: entry for nid, entry in validation.nodes.items()
+            if entry["meta"].get("status") in {"published", "draft", "verified"}}
+
+
 class LearningV3Tests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -61,7 +71,7 @@ class LearningV3Tests(unittest.TestCase):
     def test_scope_filters_share_snapshot_and_keep_chapter_order(self):
         self.assertTrue(self.repo.refresh().updated)
         current = self.catalog.snapshot()
-        expected = ValidationService(self.root).validate().nodes
+        expected = visible_nodes(ValidationService(self.root).validate())
         self.assertEqual(len(current.nodes(LearningScope(drafts=True))), len(expected))
         self.assertFalse(current.nodes(LearningScope()))
         for field, key in (("module", "quantitative"), ("category_id", "NUM"),
@@ -159,4 +169,4 @@ class LearningV3Tests(unittest.TestCase):
             path.write_text(f"---\n{raw}---\n{body}\n", encoding="utf-8")
         self.assertTrue(self.repo.refresh().updated)
         self.assertEqual(len(self.catalog.snapshot().nodes(LearningScope(drafts=True))),
-                         len(ValidationService(self.root).validate().nodes))
+                         len(visible_nodes(ValidationService(self.root).validate())))

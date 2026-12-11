@@ -206,9 +206,9 @@ class VaultProjectionTests(unittest.TestCase):
     def test_missing_image_is_reported_and_not_linked(self):
         self.generate()
         (self.root / "questions/assets/vault.png").unlink()
-        files, warnings = build(self.repo, drafts=True, output=self.output)
+        files, warnings = build(self.repo, drafts=True, output=self.output, per_question=True)
         self.assertTrue(any("缺图" in warning for warning in warnings), warnings)
-        text = files["题目/Q-ORIGINAL-NA-000011.md"][1]
+        text = files["题目/Q-ORIGINAL-NA-000011.md"]
         self.assertNotIn("vault.png", text)
         self.assertIn("## 选项", text)
 
