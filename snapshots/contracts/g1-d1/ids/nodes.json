@@ -1,0 +1,315 @@
+{
+  "DA-RATE-01-001": {
+    "category_id": "DA-RATE",
+    "kind": "indicator",
+    "model_id": "DA-RATE-01",
+    "module": "data_analysis",
+    "path": "knowledge/data_analysis/DA-RATE/DA-RATE-01/DA-RATE-01-001.md",
+    "question_ids": [
+      "Q-ORIGINAL-NA-000010"
+    ],
+    "status": "draft",
+    "title": "用基期量计算增长率"
+  },
+  "GK-SCI-01-001": {
+    "category_id": "GK-SCI",
+    "kind": "concept",
+    "model_id": "GK-SCI-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-SCI/GK-SCI-01/GK-SCI-01-001.md",
+    "question_ids": [
+      "Q-ORIGINAL-NA-000007"
+    ],
+    "status": "draft",
+    "title": "单位与物理量"
+  },
+  "LR-LOG-01-001": {
+    "category_id": "LR-LOG",
+    "kind": "logic_model",
+    "model_id": "LR-LOG-01",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-LOG/LR-LOG-01/LR-LOG-01-001.md",
+    "question_ids": [
+      "Q-ORIGINAL-NA-000009"
+    ],
+    "status": "draft",
+    "title": "充分条件的逆否"
+  },
+  "LR-LOG-01-002": {
+    "category_id": "LR-LOG",
+    "kind": "logic_model",
+    "model_id": "LR-LOG-01",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-LOG/LR-LOG-01/LR-LOG-01-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "命题推理的综合应用"
+  },
+  "PT-READ-01-001": {
+    "category_id": "PT-READ",
+    "kind": "rule",
+    "model_id": "PT-READ-01",
+    "module": "political_theory",
+    "path": "knowledge/political_theory/PT-READ/PT-READ-01/PT-READ-01-001.md",
+    "question_ids": [
+      "Q-ORIGINAL-NA-000006"
+    ],
+    "status": "draft",
+    "title": "区分原则与落实措施"
+  },
+  "QR-CMB-01-002": {
+    "category_id": "CMB",
+    "kind": "math_model",
+    "model_id": "CMB-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/CMB/CMB-01/QR-CMB-01-002.md",
+    "question_ids": [
+      "Q-ORIGINAL-NA-000005"
+    ],
+    "status": "draft",
+    "title": "分步乘法"
+  },
+  "QR-CMB-02-001": {
+    "category_id": "CMB",
+    "kind": "math_model",
+    "model_id": "CMB-02",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/CMB/CMB-02/QR-CMB-02-001.md",
+    "question_ids": [
+      "Q-UNVERIFIED-NA-000001",
+      "Q-ORIGINAL-NA-000011"
+    ],
+    "status": "draft",
+    "title": "等差数列两次选取和值相等"
+  },
+  "QR-ECO-01-001": {
+    "category_id": "ECO",
+    "kind": "math_model",
+    "model_id": "ECO-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/ECO/ECO-01/QR-ECO-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "利润率"
+  },
+  "QR-ECO-01-002": {
+    "category_id": "ECO",
+    "kind": "math_model",
+    "model_id": "ECO-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/ECO/ECO-01/QR-ECO-01-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "折扣"
+  },
+  "QR-ENG-01-001": {
+    "category_id": "ENG",
+    "kind": "math_model",
+    "model_id": "ENG-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/ENG/ENG-01/QR-ENG-01-001.md",
+    "question_ids": [
+      "Q-ORIGINAL-NA-000001"
+    ],
+    "status": "draft",
+    "title": "单人效率"
+  },
+  "QR-ENG-01-002": {
+    "category_id": "ENG",
+    "kind": "math_model",
+    "model_id": "ENG-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/ENG/ENG-01/QR-ENG-01-002.md",
+    "question_ids": [
+      "Q-ORIGINAL-NA-000002"
+    ],
+    "status": "draft",
+    "title": "两人合作"
+  },
+  "QR-EQN-01-001": {
+    "category_id": "EQN",
+    "kind": "math_model",
+    "model_id": "EQN-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/EQN/EQN-01/QR-EQN-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "一元方程"
+  },
+  "QR-EQN-01-003": {
+    "category_id": "EQN",
+    "kind": "math_model",
+    "model_id": "EQN-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/EQN/EQN-01/QR-EQN-01-003.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "多元方程"
+  },
+  "QR-EQN-01-004": {
+    "category_id": "EQN",
+    "kind": "math_model",
+    "model_id": "EQN-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/EQN/EQN-01/QR-EQN-01-004.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "鸡兔同笼"
+  },
+  "QR-EQN-02-001": {
+    "category_id": "EQN",
+    "kind": "math_model",
+    "model_id": "EQN-02",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/EQN/EQN-02/QR-EQN-02-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "整数解"
+  },
+  "QR-EQN-02-003": {
+    "category_id": "EQN",
+    "kind": "math_model",
+    "model_id": "EQN-02",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/EQN/EQN-02/QR-EQN-02-003.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "整除约束"
+  },
+  "QR-NUM-01-002": {
+    "category_id": "NUM",
+    "kind": "math_model",
+    "model_id": "NUM-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/NUM/NUM-01/QR-NUM-01-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "整除判定"
+  },
+  "QR-NUM-01-004": {
+    "category_id": "NUM",
+    "kind": "math_model",
+    "model_id": "NUM-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/NUM/NUM-01/QR-NUM-01-004.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "最小公倍数"
+  },
+  "QR-NUM-01-005": {
+    "category_id": "NUM",
+    "kind": "math_model",
+    "model_id": "NUM-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/NUM/NUM-01/QR-NUM-01-005.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "余数"
+  },
+  "QR-NUM-01-006": {
+    "category_id": "NUM",
+    "kind": "math_model",
+    "model_id": "NUM-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/NUM/NUM-01/QR-NUM-01-006.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "同余"
+  },
+  "QR-RAT-01-001": {
+    "category_id": "RAT",
+    "kind": "math_model",
+    "model_id": "RAT-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/RAT/RAT-01/QR-RAT-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "正比例"
+  },
+  "QR-RAT-01-002": {
+    "category_id": "RAT",
+    "kind": "math_model",
+    "model_id": "RAT-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/RAT/RAT-01/QR-RAT-01-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "反比例"
+  },
+  "QR-RAT-01-003": {
+    "category_id": "RAT",
+    "kind": "math_model",
+    "model_id": "RAT-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/RAT/RAT-01/QR-RAT-01-003.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "连比"
+  },
+  "QR-RAT-01-004": {
+    "category_id": "RAT",
+    "kind": "math_model",
+    "model_id": "RAT-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/RAT/RAT-01/QR-RAT-01-004.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "按比例分配"
+  },
+  "QR-RAT-01-005": {
+    "category_id": "RAT",
+    "kind": "math_model",
+    "model_id": "RAT-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/RAT/RAT-01/QR-RAT-01-005.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "比例变化"
+  },
+  "QR-SET-01-001": {
+    "category_id": "SET",
+    "kind": "math_model",
+    "model_id": "SET-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/SET/SET-01/QR-SET-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "标准容斥"
+  },
+  "QR-TRV-01-002": {
+    "category_id": "TRV",
+    "kind": "math_model",
+    "model_id": "TRV-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/TRV/TRV-01/QR-TRV-01-002.md",
+    "question_ids": [
+      "Q-ORIGINAL-NA-000003"
+    ],
+    "status": "draft",
+    "title": "相向相遇"
+  },
+  "QR-TRV-03-001": {
+    "category_id": "TRV",
+    "kind": "math_model",
+    "model_id": "TRV-03",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/TRV/TRV-03/QR-TRV-03-001.md",
+    "question_ids": [
+      "Q-ORIGINAL-NA-000004"
+    ],
+    "status": "draft",
+    "title": "等距离平均速度"
+  },
+  "VR-LEX-01-001": {
+    "category_id": "VR-LEX",
+    "kind": "rule",
+    "model_id": "VR-LEX-01",
+    "module": "verbal_reasoning",
+    "path": "knowledge/verbal_reasoning/VR-LEX/VR-LEX-01/VR-LEX-01-001.md",
+    "question_ids": [
+      "Q-ORIGINAL-NA-000008"
+    ],
+    "status": "draft",
+    "title": "词义轻重与语境匹配"
+  }
+}

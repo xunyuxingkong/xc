@@ -14,9 +14,9 @@ else:
     from catalog import LEARNING_TYPES, MAX_KNOWLEDGE_ASSET, knowledge_assets, learning_kind, learning_paths
     from learning_validation import validate_learning
 if __package__:
-    from .catalog import MODULES, NODE_NAME, RECORD_TYPES, knowledge_paths, markdown, module_tree, read_jsonl, record_paths
+    from .catalog import MODULES, NODE_NAME, RECORD_TYPES, knowledge_paths, markdown, module_tree, read_jsonl, record_paths, record_schema
 else:
-    from catalog import MODULES, NODE_NAME, RECORD_TYPES, knowledge_paths, markdown, module_tree, read_jsonl, record_paths
+    from catalog import MODULES, NODE_NAME, RECORD_TYPES, knowledge_paths, markdown, module_tree, read_jsonl, record_paths, record_schema
 
 
 @dataclass
@@ -37,7 +37,8 @@ class ValidationService:
         self.root = root
         self._validated = {}
         # A v2 data root can have no learning schemas or declarations.
-        names = ("taxonomy", "knowledge", "question", "source", *RECORD_TYPES,
+        names = ("taxonomy", "knowledge", "question", "source",
+                 *(record_schema(name) for name in RECORD_TYPES),
                  *(name for name in LEARNING_TYPES.values() if (root / "schemas" / f"{name}.schema.json").is_file()))
         self.schemas = {
             name: Draft202012Validator(
@@ -191,6 +192,7 @@ class ValidationService:
         result.records["source"] = sources
 
         for record_type in ("question", *RECORD_TYPES):
+            kind = record_schema(record_type)
             paths = set(record_paths(root, record_type))
             for relative in changes:
                 path = root / relative
@@ -206,10 +208,10 @@ class ValidationService:
                     where = f"{path}:{number}"
                     if issue:
                         error(where, str(issue))
-                    elif schema(record_type, item, where):
+                    elif schema(kind, item, where):
                         unique(item["id"], where)
                         records[item["id"]] = item
-            result.records[record_type] = records
+            result.records[kind] = records
         result.questions = result.records["question"]
         files = set(learning_paths(root))
         files.update(root / name for name in changes if learning_kind(PurePosixPath(name)))
@@ -234,7 +236,7 @@ class ValidationService:
             except OSError as exc:
                 error(asset, str(exc))
         validate_learning(result, error, unique, self._cycles)
-        self._references(result, error)
+        self._references(result, error, changes)
         raw = parse(root / "knowledge/redirects.yaml", yaml.safe_load)
         if not isinstance(raw, dict) or not isinstance(raw.get("redirects"), list):
             error("redirects", "必须是包含 redirects 数组的对象")
@@ -273,8 +275,12 @@ class ValidationService:
         for identifier in graph:
             visit(identifier)
 
-    def _references(self, result, error):
+    def _references(self, result, error, changes=None):
         records, nodes, questions = result.records, result.nodes, result.questions
+        changes = changes or {}
+        rule_ids = {item["id"] for node in nodes.values() for item in node["meta"].get("rules", [])}
+        reference_ids = set(nodes) | set(result.formulas) | rule_ids | set(result.methods) | set(records.get("strategy", {}))
+        seen_counterexamples = set()
 
         def refs(where, ids, collection, label, module=None):
             for identifier in ids:
@@ -288,6 +294,10 @@ class ValidationService:
             refs(where, ids, records["source"], "来源")
             if verified and (not ids or any(not records["source"].get(s, {}).get("verified") for s in ids)):
                 error(where, "发布需要已核实的来源")
+
+        def current_revision(where, item, question, label):
+            if question is not None and item["question_revision"] > question.get("revision", 1):
+                error(where, f"{label}记录的题目修订高于当前题目 {item['question_id']}")
 
         for nid, node in nodes.items():
             meta = node["meta"]
@@ -308,10 +318,31 @@ class ValidationService:
                 error(qid, "选项键重复")
             if not set(q["correct_answer"]).issubset(keys) and not (q["question_type"] == "calculation" and q.get("grading")):
                 error(qid, "答案不在选项中")
-            if q["question_type"] == "single_choice" and len(q["correct_answer"]) != 1:
+            graded = q.get("answer_status", "provided") == "provided"
+            if graded and not q["correct_answer"]:
+                error(qid, "答案状态为已提供但答案为空")
+            if graded and q["question_type"] == "single_choice" and len(q["correct_answer"]) != 1:
                 error(qid, "单选题答案数量不为 1")
-            if not q["source"]["verified"] and any(q["source"][key] is not None for key in ("exam", "region", "year", "paper", "number")):
+            if not graded and q.get("grading"):
+                error(qid, "答案状态非已提供的题不得登记判分规则")
+            state = q["source"].get("verification_state")
+            if state is not None and (state == "verified") != q["source"]["verified"]:
+                error(qid, "来源核验状态与 verified 不一致")
+            if (q["status"] == "published" and not q["source"]["verified"]
+                    and any(q["source"][key] is not None for key in ("exam", "region", "year", "paper", "number"))):
                 error(qid, "未核实来源不能填写考试信息")
+            seen_links = set()
+            for link in q.get("node_links", []):
+                nid = link["node_id"]
+                expected = ("primary" if nid == q["primary_node_id"]
+                            else "related" if nid in q["related_node_ids"] else None)
+                if expected is None:
+                    error(qid, f"知识关联记录了未引用的节点 {nid}")
+                elif link["relation"] != expected:
+                    error(qid, f"知识关联关系与引用不一致 {nid}")
+                if nid in seen_links:
+                    error(qid, f"知识关联重复 {nid}")
+                seen_links.add(nid)
             for nid in [q["primary_node_id"], *q["related_node_ids"]]:
                 node = nodes.get(nid, {}).get("meta")
                 if node is None:
@@ -346,10 +377,63 @@ class ValidationService:
             for qid in group["question_ids"]:
                 if qid in questions and questions[qid].get("group_id") != gid:
                     error(gid, f"题目未反向引用题组 {qid}")
+
+        occurrences = records.get("occurrence", {})
+        slots_by_paper = {}
+        seen_slots, seen_ordinals = set(), set()
+        for oid, occ in occurrences.items():
+            pid = occ["paper_id"]
+            slots_by_paper.setdefault(pid, []).append(occ)
+            if pid not in records["paper"]:
+                error(oid, f"试卷不存在 {pid}")
+            slot, ordinal = (pid, occ["slot_key"]), (pid, occ["ordinal"])
+            if slot in seen_slots:
+                error(oid, f"题位重复 {occ['slot_key']}")
+            if ordinal in seen_ordinals:
+                error(oid, f"题位序号重复 {occ['ordinal']}")
+            seen_slots.add(slot)
+            seen_ordinals.add(ordinal)
+            qid = occ["question_id"]
+            question = questions.get(qid) if qid else None
+            if qid and question is None:
+                error(oid, f"题目不存在 {qid}")
+            if question is not None:
+                if question["module"] != occ["module"]:
+                    error(oid, f"题目模块与题位不一致 {qid}")
+                current_revision(oid, occ, question, "题位")
+            refs(oid, occ.get("material_ids", []), records["material"], "材料", occ["module"])
+            if occ.get("group_id"):
+                refs(oid, [occ["group_id"]], records["group"], "题组", occ["module"])
+            key_map = occ.get("option_key_map")
+            answer = occ.get("answer_in_paper")
+            if key_map:
+                if question is None:
+                    error(oid, "缺题题位不能登记选项映射")
+                else:
+                    keys = {option["key"] for option in question["options"]}
+                    if not set(key_map.values()) <= keys:
+                        error(oid, "选项映射指向不存在的规范选项键")
+                    if len(set(key_map.values())) != len(key_map):
+                        error(oid, "选项映射不是一一对应")
+                    if answer is not None:
+                        mapped = {key_map.get(key) for key in answer}
+                        if None in mapped:
+                            error(oid, "本卷答案使用了未登记的选项键")
+                        elif (question.get("answer_status", "provided") == "provided"
+                              and mapped != set(question["correct_answer"])):
+                            error(oid, "本卷答案与规范答案不一致")
+            elif answer is not None:
+                error(oid, "没有选项映射时不能登记本卷答案")
+            if occ.get("source_ref"):
+                sources(oid, [occ["source_ref"]], occ["status"] == "published")
+
         for pid, paper in records["paper"].items():
             refs(pid, [paper["profile_id"]], records["profile"], "考试配置")
             refs(pid, paper["group_ids"], records["group"], "题组")
             refs(pid, paper["question_ids"], questions, "题目")
+            slots = slots_by_paper.get(pid, [])
+            if not slots and not paper["sequence"]:
+                error(pid, "没有题位记录的试卷必须填写顺序")
             if set(paper["sequence"]) != set(paper["question_ids"] + paper["group_ids"]):
                 error(pid, "试卷顺序须覆盖全部单题和题组")
             profile = records["profile"].get(paper["profile_id"])
@@ -358,9 +442,98 @@ class ValidationService:
                 error(pid, "试卷包含重复题目")
             if profile and not profile["allow_multiple_choice"] and any(questions.get(qid, {}).get("question_type") == "multiple_choice" for qid in included):
                 error(pid, "考试配置不允许多选题")
+            if slots:
+                if paper.get("observed_slots") is not None and paper["observed_slots"] != len(slots):
+                    error(pid, f"观测题位数 {paper['observed_slots']} 与题位记录数 {len(slots)} 不一致")
+                projected = set(included)
+                slot_questions = {occ["question_id"] for occ in slots if occ["question_id"]}
+                if not slot_questions <= projected:
+                    error(pid, f"题位中的题目未列入试卷 {sorted(slot_questions - projected)}")
+                if not projected <= slot_questions:
+                    error(pid, f"试卷中的题目没有对应题位 {sorted(projected - slot_questions)}")
             sources(pid, paper["source_refs"], paper["status"] == "published")
         for pid, profile in records["profile"].items():
             sources(pid, profile["source_refs"], profile["status"] == "published")
+
+        solution_keys = {}
+        for aid, item in records.get("analysis", {}).items():
+            question = questions.get(item["question_id"])
+            if question is None:
+                error(aid, f"题目不存在 {item['question_id']}")
+            else:
+                current_revision(aid, item, question, "解析")
+            key = (item["question_id"], item["question_revision"], item["solution_key"])
+            if key in solution_keys:
+                error(aid, f"解法键重复 {item['solution_key']}")
+            solution_keys[key] = aid
+            for reference in item["references"]:
+                if reference not in reference_ids:
+                    error(aid, f"引用不存在 {reference}")
+            if item["source_ref"]:
+                sources(aid, [item["source_ref"]], item["status"] == "published")
+            elif item["origin"] == "source_analysis":
+                error(aid, "第三方解析必须登记来源")
+
+        seen_links = set()
+        for lid, link in records.get("strategy_link", {}).items():
+            question = questions.get(link["question_id"])
+            if question is None:
+                error(lid, f"题目不存在 {link['question_id']}")
+            else:
+                current_revision(lid, link, question, "关联")
+            if link["strategy_id"] not in records.get("strategy", {}):
+                error(lid, f"套路不存在 {link['strategy_id']}")
+            key = (link["question_id"], link["question_revision"], link["strategy_id"])
+            if key in seen_links:
+                error(lid, f"题目与套路关联重复 {link['strategy_id']}")
+            seen_links.add(key)
+            if link["solution_key"] and (link["question_id"], link["question_revision"], link["solution_key"]) not in solution_keys:
+                error(lid, f"解法键不存在 {link['solution_key']}")
+            if link["applicability"] == "applicable" and link["verification"] != "verified":
+                error(lid, "可用关联必须经过验证")
+
+        for sid, strategy in records.get("strategy", {}).items():
+            refs(sid, strategy["method_ids"], result.methods, "方法")
+            owned = set()
+            for nid in strategy["node_ids"]:
+                node = nodes.get(nid, {}).get("meta")
+                if node is None:
+                    error(sid, f"知识引用不存在 {nid}")
+                elif node["module"] != strategy["module"]:
+                    error(sid, f"知识模块不一致 {nid}")
+                elif strategy["status"] == "published" and node["status"] != "published":
+                    error(sid, f"已发布套路引用了未发布知识 {nid}")
+                if node is not None:
+                    owned.update(item["id"] for field in ("formulas", "rules") for item in node.get(field, []))
+            for reference in strategy["reference_ids"]:
+                if reference not in owned:
+                    error(sid, f"公式或规则 {reference} 不属于所引用的知识节点")
+            for item in strategy["counterexamples"]:
+                if item["id"] in seen_counterexamples:
+                    error(sid, f"反例 ID 重复 {item['id']}")
+                seen_counterexamples.add(item["id"])
+                if item["question_id"] and item["question_id"] not in questions:
+                    error(sid, f"反例题目不存在 {item['question_id']}")
+            sources(sid, strategy["source_refs"], strategy["status"] == "published")
+
+        for vid, variation in records.get("variation", {}).items():
+            for member in variation["members"]:
+                if member["kind"] == "question":
+                    question = questions.get(member["id"])
+                    if question is None:
+                        error(vid, f"题目不存在 {member['id']}")
+                    elif question["module"] != variation["module"]:
+                        error(vid, f"题目模块不一致 {member['id']}")
+                else:
+                    node = nodes.get(member["id"], {}).get("meta")
+                    if node is None:
+                        error(vid, f"知识引用不存在 {member['id']}")
+                    elif node["module"] != variation["module"]:
+                        error(vid, f"知识模块不一致 {member['id']}")
+            if not any(member["relation"] == "original" for member in variation["members"]):
+                error(vid, "变式组必须包含原始成员")
+            sources(vid, variation["source_refs"], variation["status"] == "published" and variation["origin"] == "source")
+
         for aid, asset in records["asset"].items():
             relative = PurePosixPath(asset["path"])
             folder = (self.root / "questions/assets").resolve()
@@ -368,6 +541,14 @@ class ValidationService:
             try:
                 if relative.is_absolute() or ".." in relative.parts or ":" in asset["path"] or "\\" in asset["path"]:
                     raise ValueError("素材路径必须位于 questions/assets 内")
+                # A proposed batch may carry the asset bytes before they exist on disk.
+                pending = changes.get(f"questions/assets/{asset['path']}")
+                if pending is not None:
+                    if relative.suffix.lower() not in suffixes[asset["media_type"]]:
+                        raise ValueError("素材路径或格式不受支持")
+                    if len(pending) > 25 * 1024 * 1024 or hashlib.sha256(pending).hexdigest() != asset["sha256"]:
+                        raise ValueError("素材大小或 SHA256 不符合登记值")
+                    continue
                 path = (folder / relative).resolve(strict=True)
                 if not path.is_relative_to(folder) or path.suffix.lower() not in suffixes[asset["media_type"]]:
                     raise ValueError("素材路径或格式不受支持")

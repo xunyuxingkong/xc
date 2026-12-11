@@ -7,7 +7,7 @@ from collections import Counter
 from uuid import uuid4
 
 from .repository import canonical
-from .training import grade, public_question
+from .training import grade, is_gradable, public_question
 from .schema_migration import backup_before_schema_change
 from scripts.catalog import MODULES
 
@@ -69,6 +69,8 @@ class ExamService:
 
     def _freeze_question(self, question, drafts):
         from .learning.exercises import question_materials
+        if not is_gradable(question):
+            raise ValueError(f"题目答案状态为 {question.get('answer_status')}，不能进入计分模考：{question['id']}")
         group, by_id = question_materials(self.repo, question, drafts=drafts)
         if (question.get('group_id') and not group) or any(item is None for item in by_id.values()):
             raise ValueError(f"题目材料不可用：{question['id']}")
@@ -184,6 +186,7 @@ class ExamService:
                     if (difficulty is None or item['difficulty'] == difficulty)
                     and (source_type is None or item['source']['type'] == source_type)
                     and (node_id is None or node_id in [item['primary_node_id'], *item['related_node_ids']])
+                    and is_gradable(item)
                     and item['id'] not in attempted}
             groups, batches = set(), []
             for qid in sorted(pool):

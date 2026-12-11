@@ -40,8 +40,7 @@
         "minLength": 1,
         "pattern": "\\S"
       },
-      "uniqueItems": true,
-      "minItems": 1
+      "uniqueItems": true
     },
     "source_refs": {
       "type": "array",
@@ -51,6 +50,102 @@
         "pattern": "\\S"
       },
       "uniqueItems": true
+    },
+    "exam_series": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "\\S"
+    },
+    "region_code": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Z]{2}(?:-[A-Z0-9]+)*$",
+      "maxLength": 32
+    },
+    "exam_year": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1900,
+      "maximum": 2100
+    },
+    "exam_date": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "session_label": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "\\S"
+    },
+    "variant_raw": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "\\S"
+    },
+    "variant_normalized": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "\\S"
+    },
+    "source_nature": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "\\S"
+    },
+    "question_number_basis": {
+      "enum": [
+        "original_number",
+        "source_order",
+        "unknown"
+      ]
+    },
+    "expected_slots": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "observed_slots": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "completeness": {
+      "enum": [
+        "complete",
+        "partial",
+        "placeholder_only"
+      ]
     },
     "status": {
       "enum": [

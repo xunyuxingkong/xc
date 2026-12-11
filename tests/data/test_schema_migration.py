@@ -30,7 +30,7 @@ class SchemaMigrationTests(unittest.TestCase):
             self.assertEqual(current.execute('SELECT value FROM prior_records').fetchone(), ('important',))
             self.assertIsNotNone(current.execute("SELECT name FROM sqlite_master WHERE name='review'").fetchone())
             version, backup_file = current.execute("SELECT version,backup_file FROM xc_schema_migrations WHERE component='training'").fetchone()
-            self.assertEqual(version, 2)
+            self.assertEqual(version, 3)
             self.assertEqual(Path(backup_file), backups[0])
         TrainingService(self.database)
         self.assertEqual(len(list((self.database.parent / 'upgrade-backups').glob('*.sqlite3'))), 1)

@@ -1,0 +1,647 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "module": {
+      "enum": [
+        "political_theory",
+        "general_knowledge",
+        "verbal_reasoning",
+        "quantitative",
+        "logical_reasoning",
+        "data_analysis"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "\\S"
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "verified",
+        "published",
+        "deprecated"
+      ]
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^DEMO-[A-Z0-9]+(?:-[A-Z0-9]+)*$",
+      "maxLength": 96
+    },
+    "node_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9]+(?:-[A-Z0-9]+)*$",
+      "maxLength": 96
+    },
+    "reference_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9]+(?:-[A-Z0-9]+)*$",
+      "maxLength": 96
+    },
+    "model_key": {
+      "enum": [
+        "equal_sum_pairs",
+        "cooperative_work",
+        "relative_motion",
+        "two_set_inclusion",
+        "period_growth"
+      ]
+    },
+    "parameters": {
+      "type": "object"
+    },
+    "caption": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "\\S"
+    }
+  },
+  "required": [
+    "schema_version",
+    "module",
+    "title",
+    "status",
+    "version",
+    "id",
+    "node_id",
+    "model_key",
+    "parameters",
+    "caption"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "model_key": {
+            "const": "equal_sum_pairs"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": {
+            "properties": {
+              "n": {
+                "type": "object",
+                "properties": {
+                  "default": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 19
+                  }
+                },
+                "required": [
+                  "default",
+                  "min",
+                  "max",
+                  "step"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "n"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "model_key": {
+            "const": "cooperative_work"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": {
+            "properties": {
+              "a": {
+                "type": "object",
+                "properties": {
+                  "default": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 120
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 120
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 120
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 119
+                  }
+                },
+                "required": [
+                  "default",
+                  "min",
+                  "max",
+                  "step"
+                ],
+                "additionalProperties": false
+              },
+              "b": {
+                "type": "object",
+                "properties": {
+                  "default": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 120
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 120
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 120
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 119
+                  }
+                },
+                "required": [
+                  "default",
+                  "min",
+                  "max",
+                  "step"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "a",
+              "b"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "model_key": {
+            "const": "relative_motion"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": {
+            "properties": {
+              "distance": {
+                "type": "object",
+                "properties": {
+                  "default": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 999
+                  }
+                },
+                "required": [
+                  "default",
+                  "min",
+                  "max",
+                  "step"
+                ],
+                "additionalProperties": false
+              },
+              "speed_a": {
+                "type": "object",
+                "properties": {
+                  "default": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 199
+                  }
+                },
+                "required": [
+                  "default",
+                  "min",
+                  "max",
+                  "step"
+                ],
+                "additionalProperties": false
+              },
+              "speed_b": {
+                "type": "object",
+                "properties": {
+                  "default": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 199
+                  }
+                },
+                "required": [
+                  "default",
+                  "min",
+                  "max",
+                  "step"
+                ],
+                "additionalProperties": false
+              },
+              "progress": {
+                "type": "object",
+                "properties": {
+                  "default": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "default",
+                  "min",
+                  "max",
+                  "step"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "distance",
+              "speed_a",
+              "speed_b",
+              "progress"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "model_key": {
+            "const": "two_set_inclusion"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": {
+            "properties": {
+              "total": {
+                "type": "object",
+                "properties": {
+                  "default": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  }
+                },
+                "required": [
+                  "default",
+                  "min",
+                  "max",
+                  "step"
+                ],
+                "additionalProperties": false
+              },
+              "count_a": {
+                "type": "object",
+                "properties": {
+                  "default": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  }
+                },
+                "required": [
+                  "default",
+                  "min",
+                  "max",
+                  "step"
+                ],
+                "additionalProperties": false
+              },
+              "count_b": {
+                "type": "object",
+                "properties": {
+                  "default": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  }
+                },
+                "required": [
+                  "default",
+                  "min",
+                  "max",
+                  "step"
+                ],
+                "additionalProperties": false
+              },
+              "common": {
+                "type": "object",
+                "properties": {
+                  "default": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  }
+                },
+                "required": [
+                  "default",
+                  "min",
+                  "max",
+                  "step"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "total",
+              "count_a",
+              "count_b",
+              "common"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "model_key": {
+            "const": "period_growth"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "parameters": {
+            "properties": {
+              "base": {
+                "type": "object",
+                "properties": {
+                  "default": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 999
+                  }
+                },
+                "required": [
+                  "default",
+                  "min",
+                  "max",
+                  "step"
+                ],
+                "additionalProperties": false
+              },
+              "first": {
+                "type": "object",
+                "properties": {
+                  "default": {
+                    "type": "integer",
+                    "minimum": -99,
+                    "maximum": 200
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": -99,
+                    "maximum": 200
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": -99,
+                    "maximum": 200
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 299
+                  }
+                },
+                "required": [
+                  "default",
+                  "min",
+                  "max",
+                  "step"
+                ],
+                "additionalProperties": false
+              },
+              "second": {
+                "type": "object",
+                "properties": {
+                  "default": {
+                    "type": "integer",
+                    "minimum": -99,
+                    "maximum": 200
+                  },
+                  "min": {
+                    "type": "integer",
+                    "minimum": -99,
+                    "maximum": 200
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": -99,
+                    "maximum": 200
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 299
+                  }
+                },
+                "required": [
+                  "default",
+                  "min",
+                  "max",
+                  "step"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "base",
+              "first",
+              "second"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  ]
+}

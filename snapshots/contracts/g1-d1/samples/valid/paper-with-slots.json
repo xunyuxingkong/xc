@@ -1,0 +1,26 @@
+{
+  "completeness": "partial",
+  "exam_date": null,
+  "exam_series": "provincial",
+  "exam_year": 2024,
+  "expected_slots": 2,
+  "group_ids": [],
+  "id": "PAPER-SAMPLE-000001",
+  "observed_slots": 2,
+  "profile_id": "PROFILE-ORIGINAL-000001",
+  "question_ids": [
+    "Q-ORIGINAL-NA-000011"
+  ],
+  "question_number_basis": "source_order",
+  "region_code": "CN-SC",
+  "revision": 1,
+  "sequence": [
+    "Q-ORIGINAL-NA-000011"
+  ],
+  "session_label": null,
+  "source_nature": "第三方题库整理版本，未认证为原卷",
+  "source_refs": [],
+  "status": "draft",
+  "variant_normalized": "tongkao",
+  "variant_raw": "统考"
+}

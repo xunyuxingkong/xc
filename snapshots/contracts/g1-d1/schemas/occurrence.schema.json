@@ -1,0 +1,308 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "原卷题位出现记录",
+  "type": "object",
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "\\S"
+    },
+    "option_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16,
+      "pattern": "\\S"
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^OCC-[A-Za-z0-9][A-Za-z0-9-]*$",
+      "maxLength": 128
+    },
+    "paper_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "slot_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "\\S"
+    },
+    "ordinal": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "source_number": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "\\S"
+    },
+    "number_basis": {
+      "enum": [
+        "original_number",
+        "source_order",
+        "unknown"
+      ]
+    },
+    "module": {
+      "enum": [
+        "political_theory",
+        "general_knowledge",
+        "verbal_reasoning",
+        "quantitative",
+        "logical_reasoning",
+        "data_analysis"
+      ]
+    },
+    "module_basis": {
+      "enum": [
+        "overview_table",
+        "question_record",
+        "manual"
+      ]
+    },
+    "question_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "\\S"
+    },
+    "question_revision": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "completeness": {
+      "enum": [
+        "present",
+        "incomplete",
+        "missing",
+        "disputed"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "\\S"
+    },
+    "option_key_map": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/option_key"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/option_key"
+      }
+    },
+    "answer_in_paper": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/option_key"
+      },
+      "uniqueItems": true
+    },
+    "material_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/identifier"
+      },
+      "uniqueItems": true
+    },
+    "group_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "\\S"
+    },
+    "source_locator": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "line_start": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "line_end": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "source_ref": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "\\S"
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "verified",
+        "published",
+        "deprecated"
+      ]
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "paper_id",
+    "slot_key",
+    "ordinal",
+    "source_number",
+    "number_basis",
+    "module",
+    "module_basis",
+    "question_id",
+    "question_revision",
+    "completeness",
+    "status",
+    "revision"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "question_id": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "question_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "completeness": {
+            "const": "missing"
+          },
+          "question_revision": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "question_revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "question_revision"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "completeness": {
+            "const": "present"
+          }
+        },
+        "required": [
+          "completeness"
+        ]
+      },
+      "then": {
+        "properties": {
+          "question_id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "completeness": {
+            "const": "missing"
+          }
+        },
+        "required": [
+          "completeness"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "answer_in_paper": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "answer_in_paper"
+        ]
+      },
+      "then": {
+        "required": [
+          "option_key_map"
+        ],
+        "properties": {
+          "option_key_map": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  ]
+}

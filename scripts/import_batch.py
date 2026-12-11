@@ -1,0 +1,269 @@
+"""Import one staging batch as a single validated transaction.
+
+A batch directory holds a manifest plus one JSONL (or YAML) file per entity
+kind. The importer is dry-run by default: it reports the per-file diff and the
+resulting hashes without touching the repository. `--apply` writes the same
+plan through the existing file transaction, so a failure rolls the whole batch
+back.
+
+Nothing is promoted to `published`; a record that is already published or
+deprecated is refused. Any ID conflict, missing reference, schema error or
+path escape rejects the entire batch.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+
+import yaml
+
+if __package__:
+    from .catalog import RECORD_TYPES, ROOT, read_jsonl, record_schema
+    from .migrate_v1_to_v2 import apply
+    from .validation import ValidationService
+else:
+    from catalog import RECORD_TYPES, ROOT, read_jsonl, record_schema
+    from migrate_v1_to_v2 import apply
+    from validation import ValidationService
+
+FORMAT = "xc-staging-batch-v1"
+IMPORTABLE_STATUS = {"draft", "verified"}
+# Schema name -> folder under questions/. The catalogue's record type is the
+# folder name, which is not always the schema name.
+JSONL_FOLDERS = {"question": "imported", **{record_schema(name): name for name in RECORD_TYPES}}
+# Schema name -> folder under knowledge/learning/, one declaration per file.
+YAML_FOLDERS = {"strategy": "strategies", "variation": "variations"}
+SOURCE_REGISTRY = "knowledge/sources.yaml"
+
+
+def _digest(data):
+    return hashlib.sha256(data).hexdigest() if data is not None else None
+
+
+def _safe_relative(name, *, allowed=None):
+    if not isinstance(name, str) or not name:
+        raise ValueError("批次文件路径无效")
+    relative = PurePosixPath(name)
+    if (relative.is_absolute() or ".." in relative.parts or "\\" in name or ":" in name
+            or any(part.startswith(".") for part in relative.parts)):
+        raise ValueError(f"批次文件路径越界：{name}")
+    if allowed is not None and relative.parts[0] not in allowed:
+        raise ValueError(f"批次文件路径不在允许范围：{name}")
+    return relative
+
+
+def _batch_file(directory, name):
+    relative = _safe_relative(name)
+    path = directory / relative
+    if path.is_symlink() or not path.resolve().is_relative_to(directory):
+        raise ValueError(f"批次文件越界或为链接：{name}")
+    if not path.is_file():
+        raise ValueError(f"批次文件不存在：{name}")
+    return path
+
+
+def load_manifest(directory):
+    path = directory / "manifest.json"
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("批次目录缺少 manifest.json")
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as error:
+        raise ValueError(f"无法读取批次清单：{error}") from error
+    if not isinstance(manifest, dict) or manifest.get("format") != FORMAT:
+        raise ValueError(f"批次清单格式必须为 {FORMAT}")
+    batch_id = manifest.get("batch_id")
+    if not isinstance(batch_id, str) or not batch_id or not batch_id.replace("-", "").isalnum():
+        raise ValueError("批次清单缺少有效的 batch_id")
+    files = manifest.get("files")
+    if not isinstance(files, dict) or not files:
+        raise ValueError("批次清单缺少 files")
+    known = set(JSONL_FOLDERS) | set(YAML_FOLDERS) | {"source"}
+    unknown = set(files) - known
+    if unknown:
+        raise ValueError(f"批次清单包含未知实体：{', '.join(sorted(unknown))}")
+    assets = manifest.get("assets", [])
+    if not isinstance(assets, list):
+        raise ValueError("批次清单的 assets 必须是数组")
+    return batch_id, files, assets
+
+
+def _read_records(directory, name):
+    path = _batch_file(directory, name)
+    records = []
+    for number, item, issue in read_jsonl(path.read_text(encoding="utf-8-sig")):
+        if issue:
+            raise ValueError(f"{name} 第 {number} 行：{issue}")
+        records.append((number, item))
+    return records
+
+
+def _json_line(item):
+    return json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
+
+
+def _check_record(kind, item, where, seen, existing):
+    if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+        raise ValueError(f"{where}：记录缺少字符串 ID")
+    identifier = item["id"]
+    if identifier in seen:
+        raise ValueError(f"{where}：批次内 ID 重复 {identifier}")
+    seen.add(identifier)
+    if identifier in existing:
+        raise ValueError(f"{where}：ID 与现有内容冲突 {identifier}")
+    status = item.get("status")
+    if status is not None and status not in IMPORTABLE_STATUS:
+        raise ValueError(f"{where}：只导入草稿或已核验记录，实际为 {status}")
+    if kind == "question":
+        if item.get("schema_version") != 2:
+            raise ValueError(f"{where}：题目必须声明 schema_version 2")
+        if item.get("status") != "draft":
+            raise ValueError(f"{where}：题目必须为草稿")
+    if kind in {"occurrence", "analysis", "strategy_link", "strategy", "variation"}:
+        if item.get("schema_version") != 1:
+            raise ValueError(f"{where}：{kind} 必须声明 schema_version 1")
+    if kind == "source" and item.get("verified"):
+        raise ValueError(f"{where}：导入的来源不能直接标记为已核实")
+
+
+def prepare(root, directory):
+    """Plan one batch. Returns (changes, originals, report) without writing."""
+    root, directory = Path(root).resolve(), Path(directory).resolve()
+    if not directory.is_dir():
+        raise ValueError("批次目录不存在")
+    batch_id, files, assets = load_manifest(directory)
+    service = ValidationService(root)
+    current = service.validate()
+    if current.errors:
+        raise ValueError("现有内容未通过校验，拒绝导入：\n" + "\n".join(current.errors))
+
+    existing = {kind: set(records) for kind, records in current.records.items()}
+    existing["question"] = set(current.questions)
+    seen, counts, changes, originals = set(), {}, {}, {}
+    references, sources = {}, []
+
+    def reserve(target):
+        if target in changes:
+            raise ValueError(f"批次把两个对象写到了同一目标文件：{target}")
+        originals[target] = (root / target).read_bytes() if (root / target).exists() else None
+        return target
+
+    for kind, name in sorted(files.items()):
+        if kind in YAML_FOLDERS:
+            path = _batch_file(directory, name)
+            item = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+            if not isinstance(item, dict):
+                raise ValueError(f"{name}：声明必须是对象")
+            _check_record(kind, item, name, seen, existing.get(kind, set()))
+            if item["id"] != path.stem:
+                raise ValueError(f"{name}：声明 ID 与文件名不一致")
+            target = reserve(f"knowledge/learning/{YAML_FOLDERS[kind]}/{path.name}")
+            changes[target] = yaml.safe_dump(item, allow_unicode=True, sort_keys=False).encode("utf-8")
+            counts[kind] = counts.get(kind, 0) + 1
+            continue
+
+        records = _read_records(directory, name)
+        if not records:
+            raise ValueError(f"{name}：没有记录")
+        lines = []
+        for number, item in records:
+            where = f"{name} 第 {number} 行"
+            _check_record(kind, item, where, seen, existing.get(kind, set()))
+            if kind == "question":
+                for nid in [item["primary_node_id"], *item.get("related_node_ids", [])]:
+                    node = current.nodes.get(nid)
+                    if not node:
+                        raise ValueError(f"{where}：知识节点不存在 {nid}")
+                    if node["meta"]["status"] != "draft":
+                        raise ValueError(f"{where}：只能关联草稿知识节点 {nid}")
+                    references.setdefault(nid, []).append(item["id"])
+            elif kind == "source":
+                sources.append(item)
+            lines.append(_json_line(item))
+        if kind == "source":
+            continue
+        target = reserve(f"questions/{JSONL_FOLDERS[kind]}/{batch_id}.jsonl")
+        changes[target] = (originals[target] or b"") + "".join(lines).encode("utf-8")
+        counts[kind] = counts.get(kind, 0) + len(records)
+
+    if sources:
+        registry = reserve(SOURCE_REGISTRY)
+        former = yaml.safe_load(originals[registry].decode("utf-8")) if originals[registry] else []
+        if not isinstance(former, list):
+            raise ValueError("现有来源注册表不是列表，无法合并")
+        merged = former + sources
+        changes[registry] = yaml.safe_dump(merged, allow_unicode=True, sort_keys=False).encode("utf-8")
+        counts["source"] = len(sources)
+
+    for nid, ids in references.items():
+        relative = current.nodes[nid]["path"]
+        if relative in changes:
+            raise ValueError(f"知识节点文件与批次目标冲突：{relative}")
+        original = (root / relative).read_bytes()
+        header, body = original.decode("utf-8")[4:].split("\n---\n", 1)
+        meta = yaml.safe_load(header)
+        meta["question_ids"] = list(dict.fromkeys([*meta["question_ids"], *ids]))
+        changes[relative] = ("---\n" + yaml.safe_dump(meta, sort_keys=False, allow_unicode=True)
+                             + "---\n" + body).encode("utf-8")
+        originals[relative] = original
+
+    for entry in assets:
+        if not isinstance(entry, dict) or not isinstance(entry.get("source"), str):
+            raise ValueError("assets 条目必须包含 source")
+        source = _batch_file(directory, entry["source"])
+        target = _safe_relative(entry.get("target", ""), allowed={"questions"})
+        if target.parts[:2] != ("questions", "assets"):
+            raise ValueError(f"附件只能写入 questions/assets：{entry.get('target')}")
+        data = source.read_bytes()
+        if len(data) > 25 * 1024 * 1024:
+            raise ValueError(f"附件超过 25 MiB：{entry['source']}")
+        if entry.get("sha256") and entry["sha256"] != _digest(data):
+            raise ValueError(f"附件校验值不符：{entry['source']}")
+        name = reserve(target.as_posix())
+        changes[name] = data
+
+    candidate = service.validate(changes)
+    if candidate.errors:
+        raise ValueError("批次未通过整体校验，整批拒绝：\n" + "\n".join(candidate.errors))
+
+    report = {"batch_id": batch_id, "format": FORMAT, "counts": counts,
+              "node_references": {nid: len(ids) for nid, ids in sorted(references.items())},
+              "files": [{"path": name,
+                         "action": "create" if originals[name] is None else "modify",
+                         "before": _digest(originals[name]), "after": _digest(changes[name]),
+                         "bytes": len(changes[name])}
+                        for name in sorted(changes)]}
+    return changes, originals, report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("batch", type=Path, help="staging 批次目录")
+    parser.add_argument("--apply", action="store_true", help="单事务写入；默认只做 dry-run")
+    parser.add_argument("--root", type=Path, default=ROOT, help="资料根目录，默认是仓库本身")
+    parser.add_argument("--json", action="store_true", help="以 JSON 输出报告")
+    args = parser.parse_args()
+    try:
+        changes, originals, report = prepare(args.root, args.batch)
+    except (OSError, ValueError) as error:
+        raise SystemExit(str(error)) from error
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print(f"批次 {report['batch_id']}（{'写入' if args.apply else 'dry-run'}）")
+        for kind, count in sorted(report["counts"].items()):
+            print(f"  {kind}: {count} 条")
+        for item in report["files"]:
+            print(f"  [{item['action']}] {item['path']}  {item['before'] or '-'} -> {item['after']}")
+        print(f"  合计 {len(report['files'])} 个文件，"
+              f"{sum(report['node_references'].values())} 处知识节点反向引用")
+    if args.apply:
+        try:
+            apply(args.root, changes, originals)
+        except (OSError, ValueError, RuntimeError) as error:
+            raise SystemExit(str(error)) from error
+        print("批次已写入")
+
+
+if __name__ == "__main__":
+    main()

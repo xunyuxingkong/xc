@@ -10,6 +10,7 @@ from scripts.catalog import (MAX_KNOWLEDGE_ASSET, RECORD_TYPES, knowledge_assets
                              learning_paths, module_tree, record_paths)
 from scripts.validation import ValidationService
 from .knowledge_links import index_links
+from .projections import analysis_outline, public_occurrence, public_question
 
 
 def canonical(value):
@@ -20,7 +21,17 @@ def sha(value):
     return hashlib.sha256(value).hexdigest()
 
 
-PROJECTION_VERSION = 1
+PROJECTION_VERSION = 2
+
+# Kinds whose stored payload carries answers or solution text. The generic
+# accessors never hand these out in full; callers that need the content ask
+# the dedicated catalogues for it explicitly.
+REDACTED_KINDS = {"occurrence": public_occurrence, "analysis": analysis_outline}
+
+
+def redact(kind, payload):
+    project = REDACTED_KINDS.get(kind)
+    return project(payload) if project else payload
 
 
 @dataclass(frozen=True)
@@ -51,6 +62,28 @@ class Repository:
                 kind TEXT NOT NULL, id TEXT NOT NULL, module TEXT, status TEXT, title TEXT NOT NULL,
                 content TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(kind, id))""")
             conn.execute("CREATE INDEX IF NOT EXISTS entries_filter ON entries(kind, module, status)")
+            # Derived projections for paper slots, analyses, strategies and variations.
+            # They are rewritten inside the same transaction as `entries`, so a reader
+            # never mixes two revisions.
+            conn.execute("""CREATE TABLE IF NOT EXISTS paper_occurrences (
+                paper_id TEXT NOT NULL, ordinal INTEGER NOT NULL, slot_key TEXT NOT NULL,
+                occurrence_id TEXT NOT NULL, question_id TEXT, question_revision INTEGER,
+                module TEXT, completeness TEXT, status TEXT, payload TEXT NOT NULL,
+                PRIMARY KEY(paper_id, ordinal))""")
+            conn.execute("CREATE INDEX IF NOT EXISTS paper_occurrences_question ON paper_occurrences(question_id)")
+            conn.execute("""CREATE TABLE IF NOT EXISTS analysis_index (
+                question_id TEXT NOT NULL, analysis_id TEXT NOT NULL, question_revision INTEGER NOT NULL,
+                solution_key TEXT NOT NULL, role TEXT, status TEXT, payload TEXT NOT NULL,
+                PRIMARY KEY(question_id, analysis_id))""")
+            conn.execute("""CREATE TABLE IF NOT EXISTS question_strategy_index (
+                question_id TEXT NOT NULL, strategy_id TEXT NOT NULL, question_revision INTEGER NOT NULL,
+                solution_key TEXT, role TEXT, applicability TEXT, verification TEXT, status TEXT,
+                payload TEXT NOT NULL, PRIMARY KEY(question_id, strategy_id))""")
+            conn.execute("CREATE INDEX IF NOT EXISTS question_strategy_by_strategy ON question_strategy_index(strategy_id, role)")
+            conn.execute("""CREATE TABLE IF NOT EXISTS variation_members (
+                group_id TEXT NOT NULL, member_kind TEXT NOT NULL, member_id TEXT NOT NULL,
+                relation TEXT NOT NULL, PRIMARY KEY(group_id, member_kind, member_id))""")
+            conn.execute("CREATE INDEX IF NOT EXISTS variation_members_member ON variation_members(member_kind, member_id)")
             try:
                 conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(kind UNINDEXED, id UNINDEXED, content, tokenize='trigram')")
                 conn.execute("CREATE TRIGGER IF NOT EXISTS search_insert AFTER INSERT ON entries BEGIN INSERT INTO search_fts VALUES (new.kind, new.id, new.content); END")
@@ -124,6 +157,31 @@ class Repository:
         row = conn.execute("SELECT value FROM metadata WHERE key=?", (key,)).fetchone()
         return json.loads(row["value"]) if row else default
 
+    @staticmethod
+    def _derived_rows(result):
+        """Flatten the new entities into the derived tables of one revision."""
+        records = result.records
+        occurrences = []
+        for item in records.get("occurrence", {}).values():
+            occurrences.append((item["paper_id"], item["ordinal"], item["slot_key"], item["id"],
+                                item["question_id"], item["question_revision"], item["module"],
+                                item["completeness"], item["status"], canonical(item)))
+        analyses = []
+        for item in records.get("analysis", {}).values():
+            analyses.append((item["question_id"], item["id"], item["question_revision"], item["solution_key"],
+                             item["role"], item["status"], canonical(item)))
+        links = []
+        for item in records.get("strategy_link", {}).values():
+            links.append((item["question_id"], item["strategy_id"], item["question_revision"],
+                          item["solution_key"], item["role"], item["applicability"], item["verification"],
+                          item["status"], canonical(item)))
+        members = []
+        for group in records.get("variation", {}).values():
+            for member in group["members"]:
+                members.append((group["id"], member["kind"], member["id"], member["relation"]))
+        return {"paper_occurrences": occurrences, "analysis_index": analyses,
+                "question_strategy_index": links, "variation_members": members}
+
     def refresh(self, *, full=False):
         """Reject invalid or changing input before committing a replacement view."""
         with self._refresh_lock:
@@ -155,7 +213,12 @@ class Repository:
                     content = rid + " " + title + " " + " ".join(
                         option.get("text", "") for option in item.get("options", [])
                     )
+                    if kind == "analysis":
+                        # Solution text stays out of the searchable content so a query
+                        # cannot probe for an answer through the index.
+                        content = " ".join([rid, item["question_id"], item["solution_key"], item["role"]])
                     entries[kind, rid] = (item.get("module"), item.get("status"), title, content, canonical(item))
+            derived = self._derived_rows(result)
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
                 try:
@@ -177,6 +240,10 @@ class Repository:
                     ON CONFLICT(kind,id) DO UPDATE SET module=excluded.module,status=excluded.status,
                     title=excluded.title,content=excluded.content,payload=excluded.payload""",
                                  [(*key, *entries[key]) for key in stale])
+                for table, rows in derived.items():
+                    conn.execute(f"DELETE FROM {table}")
+                    if rows:
+                        conn.executemany(f"INSERT INTO {table} VALUES ({','.join('?' * len(rows[0]))})", rows)
                 metadata = {"revision": revision + 1, "fingerprint": fingerprint, "taxonomy": module_tree(result.taxonomy),
                             "redirects": result.redirects, "projection_version": PROJECTION_VERSION}
                 conn.executemany("INSERT OR REPLACE INTO metadata VALUES (?,?)",
@@ -201,6 +268,11 @@ class Repository:
         with closing(self._connect()) as conn:
             return self._meta(conn, "taxonomy", [])
 
+    def revision(self):
+        """Current index revision, for callers that stamp derived output."""
+        with closing(self._connect()) as conn:
+            return self._meta(conn, "revision", 0)
+
     def get(self, kind, identifier, *, drafts=False):
         with closing(self._connect()) as conn:
             if kind == "node":
@@ -212,7 +284,7 @@ class Repository:
                 drafts and row["status"] in {"draft", "verified"}
             )):
                 return None
-            return json.loads(row["payload"])
+            return redact(kind, json.loads(row["payload"]))
 
     def search(self, kind, query="", module=None, *, drafts=False, limit=200, offset=0, matches=None):
         """Search visible entries, applying any payload filter before paginating."""
@@ -238,7 +310,163 @@ class Repository:
                 "SELECT payload FROM entries WHERE " + " AND ".join(filters)
                 + order + " LIMIT ? OFFSET ?",
                 (*params, limit, max(0, offset)))
+            return [redact(kind, json.loads(row["payload"])) for row in rows]
+
+    # ---------- 原卷题位、解析、套路与变式查询 ----------
+
+    @staticmethod
+    def _statuses(drafts):
+        return ("published", "draft", "verified") if drafts else ("published",)
+
+    def paper_slots(self, paper_id, *, drafts=False, offset=0, limit=200):
+        """Slots of one paper in original order; a slot without a question is kept.
+
+        `limit=None` returns every slot, which the paper reading view needs
+        because a full paper must not be silently truncated at one page.
+        """
+        if offset < 0 or (limit is not None and limit < 1):
+            raise ValueError("分页范围无效")
+        statuses = self._statuses(drafts)
+        marks = ",".join("?" * len(statuses))
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN")
+            revision = self._meta(conn, "revision", 0)
+            total = conn.execute(
+                f"SELECT count(*) FROM paper_occurrences WHERE paper_id=? AND status IN ({marks})",
+                (paper_id, *statuses)).fetchone()[0]
+            rows = conn.execute(
+                f"""SELECT o.payload AS slot, q.payload AS question
+                    FROM paper_occurrences o
+                    LEFT JOIN entries q ON q.kind='question' AND q.id=o.question_id AND q.status IN ({marks})
+                    WHERE o.paper_id=? AND o.status IN ({marks})
+                    ORDER BY o.ordinal, o.occurrence_id"""
+                + (" LIMIT ? OFFSET ?" if limit is not None else ""),
+                (*statuses, paper_id, *statuses, *( (limit, offset) if limit is not None else () ))).fetchall()
+            slots = [{"slot": public_occurrence(json.loads(row["slot"])),
+                      "question": public_question(json.loads(row["question"])) if row["question"] else None}
+                     for row in rows]
+            return {"revision": revision, "total": total, "slots": slots,
+                    "slot_count": total,
+                    "question_count": len({item["slot"]["question_id"] for item in slots if item["slot"]["question_id"]})}
+
+    def paper_slot_questions(self, paper_id, *, drafts=False):
+        """Every distinct question of one paper, in first-appearance order."""
+        statuses = self._statuses(drafts)
+        marks = ",".join("?" * len(statuses))
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN")
+            rows = conn.execute(
+                f"""SELECT q.payload FROM paper_occurrences o
+                    JOIN entries q ON q.kind='question' AND q.id=o.question_id AND q.status IN ({marks})
+                    WHERE o.paper_id=? AND o.status IN ({marks}) ORDER BY o.ordinal, o.occurrence_id""",
+                (*statuses, paper_id, *statuses)).fetchall()
+            seen, questions = set(), []
+            for row in rows:
+                question = json.loads(row["payload"])
+                if question["id"] not in seen:
+                    seen.add(question["id"])
+                    questions.append(public_question(question))
+            return questions
+
+    def question_occurrences(self, question_id, *, drafts=False):
+        """Every paper slot that prints this logical question, with its paper."""
+        statuses = self._statuses(drafts)
+        marks = ",".join("?" * len(statuses))
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN")
+            rows = conn.execute(
+                f"""SELECT o.payload AS slot, p.payload AS paper
+                    FROM paper_occurrences o
+                    JOIN entries p ON p.kind='paper' AND p.id=o.paper_id AND p.status IN ({marks})
+                    WHERE o.question_id=? AND o.status IN ({marks})
+                    ORDER BY o.paper_id, o.ordinal""",
+                (*statuses, question_id, *statuses)).fetchall()
+            return [{"slot": public_occurrence(json.loads(row["slot"])),
+                     "paper": json.loads(row["paper"])} for row in rows]
+
+    def analyses(self, question_id, *, drafts=False, revealed=False):
+        """Analyses of one question. Solution text needs an explicit reveal."""
+        statuses = self._statuses(drafts)
+        marks = ",".join("?" * len(statuses))
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN")
+            rows = conn.execute(
+                f"""SELECT payload FROM analysis_index WHERE question_id=? AND status IN ({marks})
+                    ORDER BY analysis_id""", (question_id, *statuses)).fetchall()
+            items = [json.loads(row["payload"]) for row in rows]
+            return items if revealed else [analysis_outline(item) for item in items]
+
+    def question_strategies(self, question_id, *, drafts=False):
+        """Verified strategy relations of one question with their strategy record."""
+        statuses = self._statuses(drafts)
+        marks = ",".join("?" * len(statuses))
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN")
+            rows = conn.execute(
+                f"""SELECT l.payload AS link, s.payload AS strategy
+                    FROM question_strategy_index l
+                    LEFT JOIN entries s ON s.kind='strategy' AND s.id=l.strategy_id AND s.status IN ({marks})
+                    WHERE l.question_id=? AND l.status IN ({marks})
+                    ORDER BY l.strategy_id""", (*statuses, question_id, *statuses)).fetchall()
+            return [{"link": json.loads(row["link"]),
+                     "strategy": json.loads(row["strategy"]) if row["strategy"] else None}
+                    for row in rows]
+
+    def strategy_questions(self, strategy_id, *, drafts=False, role=None):
+        """Questions linked to one strategy, optionally filtered by role."""
+        statuses = self._statuses(drafts)
+        marks = ",".join("?" * len(statuses))
+        filters, params = ["l.strategy_id=?", f"l.status IN ({marks})"], [strategy_id, *statuses]
+        if role:
+            filters.append("l.role=?"); params.append(role)
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN")
+            rows = conn.execute(
+                f"""SELECT l.payload AS link, q.payload AS question
+                    FROM question_strategy_index l
+                    LEFT JOIN entries q ON q.kind='question' AND q.id=l.question_id AND q.status IN ({marks})
+                    WHERE {' AND '.join(filters)} ORDER BY l.question_id""",
+                (*statuses, *params)).fetchall()
+            return [{"link": json.loads(row["link"]),
+                     "question": public_question(json.loads(row["question"])) if row["question"] else None}
+                    for row in rows]
+
+    def variations(self, *, member_kind=None, member_id=None, module=None, drafts=False):
+        """Variation groups, optionally narrowed to one member or module."""
+        statuses = self._statuses(drafts)
+        marks = ",".join("?" * len(statuses))
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN")
+            filters, params = [f"e.status IN ({marks})"], [*statuses]
+            if module:
+                filters.append("e.module=?"); params.append(module)
+            if member_kind or member_id:
+                sub = "SELECT group_id FROM variation_members WHERE 1=1"
+                if member_kind:
+                    sub += " AND member_kind=?"; params.append(member_kind)
+                if member_id:
+                    sub += " AND member_id=?"; params.append(member_id)
+                filters.append(f"e.id IN ({sub})")
+            rows = conn.execute(
+                f"""SELECT e.payload FROM entries e WHERE e.kind='variation' AND {' AND '.join(filters)}
+                    ORDER BY e.id""", params).fetchall()
             return [json.loads(row["payload"]) for row in rows]
+
+    def occurrence_counts(self, *, module=None, drafts=False):
+        """Slot occurrences and distinct questions counted separately."""
+        statuses = self._statuses(drafts)
+        marks = ",".join("?" * len(statuses))
+        filters, params = [f"status IN ({marks})"], [*statuses]
+        if module:
+            filters.append("module=?"); params.append(module)
+        where = " AND ".join(filters)
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN")
+            row = conn.execute(
+                f"""SELECT count(*) AS slots, count(DISTINCT question_id) AS questions,
+                    sum(CASE WHEN question_id IS NULL THEN 1 ELSE 0 END) AS missing
+                    FROM paper_occurrences WHERE {where}""", params).fetchone()
+            return {"slots": row["slots"], "questions": row["questions"], "missing_slots": row["missing"] or 0}
 
     def links(self, identifier, *, drafts=False):
         (forward, backward, _), redirects = self._knowledge_index(drafts)

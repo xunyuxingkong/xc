@@ -1,0 +1,33 @@
+{
+  "kind": "strategy",
+  "record": {
+    "conditions": [
+      "两人或多人合作同一工作量",
+      "各自效率恒定"
+    ],
+    "counterexamples": [],
+    "exclusions": [
+      "效率随时间变化时不适用"
+    ],
+    "id": "STR-REJECT-000002",
+    "method_ids": [
+      "M-001"
+    ],
+    "module": "quantitative",
+    "node_ids": [
+      "DA-RATE-01-001"
+    ],
+    "reference_ids": [
+      "F-ENG-01-001-01"
+    ],
+    "schema_version": 1,
+    "source_refs": [],
+    "status": "draft",
+    "steps": [
+      "取各工期最小公倍数为总量",
+      "分别求出各自效率"
+    ],
+    "title": "工作总量取工期最小公倍数",
+    "version": 1
+  }
+}

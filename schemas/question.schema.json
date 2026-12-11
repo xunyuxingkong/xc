@@ -67,6 +67,14 @@
         },
         "verified": {
           "type": "boolean"
+        },
+        "verification_state": {
+          "enum": [
+            "unverified",
+            "candidate",
+            "verified",
+            "disputed"
+          ]
         }
       },
       "required": [
@@ -151,7 +159,6 @@
         "type": "string",
         "minLength": 1
       },
-      "minItems": 1,
       "uniqueItems": true
     },
     "question_type": {
@@ -315,6 +322,68 @@
         "tolerance"
       ],
       "additionalProperties": false
+    },
+    "answer_status": {
+      "enum": [
+        "provided",
+        "unknown",
+        "disputed",
+        "ambiguous"
+      ]
+    },
+    "answer_dispute_reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 1000,
+      "pattern": "\\S"
+    },
+    "node_links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "\\S"
+          },
+          "relation": {
+            "enum": [
+              "primary",
+              "related"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 1000,
+            "pattern": "\\S"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "verified",
+              "published",
+              "deprecated"
+            ]
+          }
+        },
+        "required": [
+          "node_id",
+          "relation",
+          "reason",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "uniqueItems": true
     }
   },
   "required": [
@@ -362,9 +431,25 @@
               }
             },
             "then": {
-              "required": [
-                "grading"
-              ]
+              "if": {
+                "properties": {
+                  "answer_status": {
+                    "enum": [
+                      "unknown",
+                      "disputed",
+                      "ambiguous"
+                    ]
+                  }
+                },
+                "required": [
+                  "answer_status"
+                ]
+              },
+              "else": {
+                "required": [
+                  "grading"
+                ]
+              }
             }
           }
         ]
@@ -373,6 +458,44 @@
         "properties": {
           "module": {
             "const": "quantitative"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "answer_status": {
+            "enum": [
+              "unknown",
+              "disputed",
+              "ambiguous"
+            ]
+          }
+        },
+        "required": [
+          "answer_status"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "grading"
+          ]
+        },
+        "required": [
+          "answer_dispute_reason"
+        ],
+        "properties": {
+          "answer_dispute_reason": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "correct_answer": {
+            "minItems": 1
           }
         }
       }

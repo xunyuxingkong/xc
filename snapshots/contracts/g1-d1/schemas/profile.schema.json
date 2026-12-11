@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^PROFILE-[A-Za-z0-9][A-Za-z0-9-]*$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "enum": [
+              "political_theory",
+              "general_knowledge",
+              "verbal_reasoning",
+              "quantitative",
+              "logical_reasoning",
+              "data_analysis"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "duration_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          }
+        },
+        "required": [
+          "module",
+          "count",
+          "duration_seconds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "duration_seconds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "allow_multiple_choice": {
+      "type": "boolean"
+    },
+    "source_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "uniqueItems": true
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "verified",
+        "published",
+        "deprecated"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "revision",
+    "sections",
+    "duration_seconds",
+    "allow_multiple_choice",
+    "source_refs",
+    "status"
+  ],
+  "additionalProperties": false
+}

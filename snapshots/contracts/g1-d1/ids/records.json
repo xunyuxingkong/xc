@@ -1,0 +1,57 @@
+{
+  "analysis": [],
+  "asset": [],
+  "comparison": [
+    "CMP-LR-IMPLICATION-001",
+    "CMP-QR-ENG-001",
+    "CMP-QR-TRAVEL-001"
+  ],
+  "curriculum": [
+    "BOOK-DA-FOUNDATION",
+    "BOOK-GK-FOUNDATION",
+    "BOOK-LR-FOUNDATION",
+    "BOOK-PT-FOUNDATION",
+    "BOOK-QR-FOUNDATION",
+    "BOOK-VR-FOUNDATION"
+  ],
+  "demo": [
+    "DEMO-DA-GROWTH-001",
+    "DEMO-QR-EQUAL-SUM-001",
+    "DEMO-QR-MOTION-001",
+    "DEMO-QR-SETS-001",
+    "DEMO-QR-WORK-001"
+  ],
+  "group": [
+    "GRP-ORIGINAL-000001"
+  ],
+  "material": [
+    "MAT-ORIGINAL-000001"
+  ],
+  "occurrence": [],
+  "paper": [
+    "PAPER-ORIGINAL-000001"
+  ],
+  "profile": [
+    "PROFILE-ORIGINAL-000001"
+  ],
+  "question": [
+    "Q-ORIGINAL-NA-000001",
+    "Q-ORIGINAL-NA-000002",
+    "Q-ORIGINAL-NA-000003",
+    "Q-ORIGINAL-NA-000004",
+    "Q-ORIGINAL-NA-000005",
+    "Q-ORIGINAL-NA-000006",
+    "Q-ORIGINAL-NA-000007",
+    "Q-ORIGINAL-NA-000008",
+    "Q-ORIGINAL-NA-000009",
+    "Q-ORIGINAL-NA-000010",
+    "Q-ORIGINAL-NA-000011",
+    "Q-UNVERIFIED-NA-000001"
+  ],
+  "source": [
+    "SRC-BIPM-SI-BASE",
+    "SRC-QR-GAOZHAO-2025",
+    "SRC-QR-PS-NOTES"
+  ],
+  "strategy_link": []
+}

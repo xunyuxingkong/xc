@@ -7,6 +7,7 @@ from fractions import Fraction
 from uuid import uuid4
 
 from scripts.catalog import MODULES
+from .projections import is_gradable, public_question
 from .repository import canonical
 from .schema_migration import backup_before_schema_change
 
@@ -17,12 +18,13 @@ def _default_module_weights():
     return {module: base + (index < remainder) for index, module in enumerate(module_ids)}
 
 
-def public_question(question):
-    return {key: value for key, value in question.items()
-            if key not in {"correct_answer", "solutions", "grading", "pitfalls", "explanation_status"}}
+__all__ = ["TrainingService", "grade", "is_gradable", "public_question"]
 
 
 def grade(question, answer):
+    """Score one answer. Questions without a settled answer are never scored."""
+    if not is_gradable(question):
+        raise ValueError(f"题目答案状态为 {question.get('answer_status')}，不能自动判分：{question['id']}")
     if question["question_type"] == "calculation":
         spec = question.get("grading")
         if not spec:
@@ -52,7 +54,8 @@ class TrainingService:
             backup = backup_before_schema_change(conn, database, {'attempts', 'review', 'review_events', 'review_settings',
                                                                  'review_states', 'legacy_answers', 'favorite_questions',
                                                                  'favorite_references', 'learning_plan', 'memory_cards',
-                                                                 'memory_card_events', 'xc_schema_migrations'}, existed=existed)
+                                                                 'memory_card_events', 'xc_schema_migrations',
+                                                                 'drill_sets', 'drill_items'}, existed=existed)
             conn.execute("PRAGMA journal_mode=WAL")
             quoted_backup = conn.execute('SELECT quote(?)', (str(backup) if backup else None,)).fetchone()[0]
             script = """
@@ -108,12 +111,27 @@ class TrainingService:
                     remembered INTEGER NOT NULL CHECK (remembered IN (0,1)),
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
+                CREATE TABLE IF NOT EXISTS drill_sets (
+                    id TEXT PRIMARY KEY, source_kind TEXT NOT NULL, source_id TEXT NOT NULL,
+                    title TEXT NOT NULL, module TEXT, index_revision INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','finished')),
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS drill_items (
+                    set_id TEXT NOT NULL REFERENCES drill_sets(id) ON DELETE CASCADE,
+                    position INTEGER NOT NULL, question_id TEXT, question_revision INTEGER,
+                    occurrence_id TEXT, source_number TEXT, gradable INTEGER NOT NULL DEFAULT 1,
+                    skip_reason TEXT, attempt_id TEXT, correct INTEGER, updated_at TEXT,
+                    state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','skipped','answered')),
+                    PRIMARY KEY (set_id, position)
+                );
+                CREATE INDEX IF NOT EXISTS drill_items_question ON drill_items(question_id);
                 -- MIGRATION_LOG
                 COMMIT;
             """
-            log = f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('training',2,{quoted_backup});"
+            log = f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('training',3,{quoted_backup});"
             conn.executescript(script.replace('-- MIGRATION_LOG', log))
-            conn.execute("UPDATE xc_schema_migrations SET version=max(version,2), backup_file=COALESCE(backup_file,?) "
+            conn.execute("UPDATE xc_schema_migrations SET version=max(version,3), backup_file=COALESCE(backup_file,?) "
                          "WHERE component='training'", (str(backup) if backup else None,))
             conn.execute("INSERT OR IGNORE INTO learning_plan "
                          "(id,daily_questions,daily_minutes,target_date,module_weights) VALUES (1,20,60,NULL,?)",
@@ -127,6 +145,8 @@ class TrainingService:
             yield conn
 
     def start(self, question, *, retry=False, materials=()):
+        if not is_gradable(question):
+            raise ValueError(f"题目答案状态为 {question.get('answer_status')}，不能进入自动计分练习：{question['id']}")
         with self._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
             previous = None if retry else conn.execute(

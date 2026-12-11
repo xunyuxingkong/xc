@@ -31,7 +31,9 @@ class SourceWatcher(QObject):
             for current, children, names in os.walk(base, followlinks=False):
                 folder = Path(current)
                 children[:] = [child for child in children
-                               if not child.startswith(".") and not (folder / child).is_symlink()]
+                               if not child.startswith(".")
+                               and not (name == "knowledge" and child == "private")
+                               and not (folder / child).is_symlink()]
                 directories.add(str(folder))
                 for filename in names:
                     path = folder / filename

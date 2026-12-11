@@ -1,0 +1,23 @@
+{
+  "kind": "strategy_link",
+  "record": {
+    "applicability": "applicable",
+    "evidence": {
+      "kind": "verified_calc"
+    },
+    "id": "QSL-REJECT-000002",
+    "matched_conditions": [
+      "同一工作量",
+      "恒定效率"
+    ],
+    "question_id": "Q-ORIGINAL-NA-000001",
+    "question_revision": 1,
+    "revision": 1,
+    "role": "rejected",
+    "schema_version": 1,
+    "solution_key": null,
+    "status": "draft",
+    "strategy_id": "STR-SAMPLE-ENG-LCM",
+    "verification": "verified"
+  }
+}

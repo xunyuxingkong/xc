@@ -1,0 +1,58 @@
+{
+  "M-001": {
+    "status": "draft",
+    "title": "特值赋值法"
+  },
+  "M-002": {
+    "status": "draft",
+    "title": "代入排除法"
+  },
+  "M-003": {
+    "status": "draft",
+    "title": "整除与奇偶法"
+  },
+  "M-004": {
+    "status": "draft",
+    "title": "比例分析法"
+  },
+  "M-005": {
+    "status": "draft",
+    "title": "方程法"
+  },
+  "M-006": {
+    "status": "draft",
+    "title": "十字交叉法"
+  },
+  "M-007": {
+    "status": "draft",
+    "title": "极端构造法"
+  },
+  "M-008": {
+    "status": "draft",
+    "title": "补集与反向计算"
+  },
+  "M-009": {
+    "status": "draft",
+    "title": "枚举与列表法"
+  },
+  "M-010": {
+    "status": "draft",
+    "title": "尾数与同余法"
+  },
+  "M-011": {
+    "status": "draft",
+    "title": "图示与线段法"
+  },
+  "M-012": {
+    "status": "draft",
+    "title": "估算与选项间距"
+  },
+  "M-013": {
+    "status": "draft",
+    "title": "最小公倍数赋值"
+  },
+  "M-014": {
+    "status": "draft",
+    "title": "对称与等价转换"
+  }
+}

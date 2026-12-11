@@ -14,8 +14,14 @@ MODULES = {
     "logical_reasoning": ("判断推理", "LR", {"rule", "logic_model", "strategy"}),
     "data_analysis": ("资料分析", "DA", {"indicator", "math_model", "strategy"}),
 }
-RECORD_TYPES = ("material", "group", "paper", "profile", "asset")
+RECORD_TYPES = ("material", "group", "paper", "profile", "asset", "occurrence", "analyses", "strategy_links")
+# Directories whose name differs from the schema and record kind they hold.
+RECORD_SCHEMAS = {"analyses": "analysis", "strategy_links": "strategy_link"}
 NODE_NAME = re.compile(r"[A-Z]{2}-[A-Z0-9]+-[A-Z0-9]+-\d{3,}\.md$")
+
+
+def record_schema(record_type):
+    return RECORD_SCHEMAS.get(record_type, record_type)
 
 
 def markdown(text):
@@ -49,8 +55,9 @@ def record_paths(root, record_type):
     return sorted((questions / record_type).rglob("*.jsonl"))
 
 
-LEARNING_TYPES = dict(curricula="curriculum", comparisons="comparison", demos="demo")
-LEARNING_NAMES = dict(curriculum="BOOK", comparison="CMP", demo="DEMO")
+LEARNING_TYPES = dict(curricula="curriculum", comparisons="comparison", demos="demo",
+                      strategies="strategy", variations="variation")
+LEARNING_NAMES = dict(curriculum="BOOK", comparison="CMP", demo="DEMO", strategy="STR", variation="VAR")
 KNOWLEDGE_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 MAX_KNOWLEDGE_ASSET = 10 * 1024 * 1024
 

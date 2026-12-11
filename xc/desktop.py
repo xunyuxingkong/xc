@@ -17,6 +17,8 @@ from .render import mathml
 from .katex_renderer import document as katex_document
 from .repository import IndexStatus, Repository
 from .source_watcher import SourceWatcher
+from .drills import DrillService
+from .drill_panel import DrillPanel
 
 from .ui_common import ROLE, placeholder
 from .learning.catalog import LearningCatalog
@@ -161,14 +163,19 @@ class MainWindow(QMainWindow):
         self.practice = PracticePanel(root, data, self.repo, self.module.currentData, self.drafts.isChecked, self.settings)
         from .learning.progress import ReadingProgress
         self.reading_progress = ReadingProgress(self.practice.training.database)
+        self.drills = DrillService(self.practice.training, self.repo)
         self.question_bank = QuestionBankPanel(self.repo, self.practice.training, self.module.currentData,
                                                self.drafts.isChecked, self.open_training,
-                                               open_knowledge=self.open_knowledge)
+                                               open_knowledge=self.open_knowledge,
+                                               open_drill=self.open_drill)
         self.reference = ReferencePanel(self.repo, self.module.currentData, self.drafts.isChecked,
                                         self.open_knowledge, self.practice.training)
         self.graph = GraphPanel(self.repo, self.module.currentData, self.drafts.isChecked, self.open_knowledge)
         self.exam = ExamPanel(self.practice, self.repo, self.drafts.isChecked)
         self.practice.can_practice = lambda identifier: not self.exam.service.active_question(identifier)
+        self.active_drill = None
+        self.drill_notice = None
+        self.practice.submitted.connect(self.record_drill)
         self.learning = LearningPanel(self.practice, self.module.currentData, self.drafts.isChecked)
         self.review = ReviewPanel(root, data, self.repo)
         self.home = HomePanel(self.practice.training, self.module.currentData, self.drafts.isChecked,
@@ -187,7 +194,7 @@ class MainWindow(QMainWindow):
                                  settings=self.settings, open_node=self.open_knowledge)
         exercises = QuestionBankPanel(self.repo, self.practice.training, self.module.currentData,
                                       self.drafts.isChecked, self.open_training,
-                                      open_knowledge=self.open_knowledge)
+                                      open_knowledge=self.open_knowledge, papers=False)
         exercises.precheck.hide()
         self.workbench = Workbench(self.knowledge, self.reference, self.graph, comparison, demo, recall,
                                    self.settings, self.set_module, exercises, self.reading_progress)
@@ -198,6 +205,9 @@ class MainWindow(QMainWindow):
         self.home.open_reading = self.resume_reading
         self.tabs.addTab(self.workbench, "知识学习")
         self.tabs.addTab(self.question_bank, "题库")
+        self.drill_panel = DrillPanel(self.repo, self.drills, self.drafts.isChecked,
+                                      self.open_training, open_knowledge=self.open_knowledge)
+        self.tabs.addTab(self.drill_panel, "题集")
         self.tabs.addTab(self.practice, "专项训练")
         self.tabs.addTab(self.exam, "模拟考试")
         self.tabs.addTab(self.learning, "复习与分析")
@@ -253,6 +263,8 @@ class MainWindow(QMainWindow):
         self.knowledge.apply_theme()
         self.reference.details.apply_theme()
         self.question_bank.detail.apply_theme()
+        if self.question_bank.paper_browse is not None:
+            self.question_bank.paper_browse.detail.apply_theme()
         self.learning.card_answer.apply_theme()
         self.workbench.recall.card_answer.apply_theme()
         self.workbench.synchronize_view()
@@ -441,7 +453,44 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentWidget(self.learning)
         self.learning.tabs.setCurrentWidget(self.learning.memory_page)
 
-    def open_training(self, identifier, *, retry=False):
+    def open_drill(self, kind, identifier):
+        """Create a frozen drill set from a paper, slot, node or strategy."""
+        creators = {"paper": self.drills.create_from_paper,
+                    "occurrence": self.drills.create_from_occurrence,
+                    "node": self.drills.create_from_node,
+                    "strategy": self.drills.create_from_strategy}
+        create = creators.get(kind)
+        if create is None:
+            self.statusBar().showMessage("未知的题集来源。", 8000)
+            return
+        try:
+            state = create(identifier, drafts=self.drafts.isChecked())
+        except (KeyError, ValueError) as error:
+            self.statusBar().showMessage(f"无法组成题集：{error}", 12000)
+            return
+        self.tabs.setCurrentWidget(self.drill_panel)
+        self.drill_panel.show_set(state["id"])
+        self.statusBar().showMessage(f"已组成题集：{state['title']}（{state['total']} 个题位）", 8000)
+
+    def record_drill(self, question_id, correct):
+        """Tie a submitted attempt to its drill position; the attempt stays authoritative."""
+        if not self.active_drill:
+            return
+        set_id, position = self.active_drill
+        self.active_drill = None
+        try:
+            state = self.drills.record(set_id, position, self.practice.attempt, correct)
+        except (KeyError, ValueError) as error:
+            self.statusBar().showMessage(f"题集进度未记录：{error}", 10000)
+            return
+        self.drill_panel.set_id = set_id
+        self.drill_panel.reload()
+        left = sum(1 for entry in state["items"] if entry["state"] == "pending")
+        self.statusBar().showMessage(
+            f"第 {position} 题已记入题集，剩余 {left} 个题位。", 8000)
+
+    def open_training(self, identifier, *, retry=False, drill=None):
+        self.active_drill = drill
         if not self.practice.can_practice(identifier):
             self.statusBar().showMessage('这道题属于尚未交卷的模考。', 8000)
             return

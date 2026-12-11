@@ -1,0 +1,30 @@
+{
+  "kind": "variation",
+  "record": {
+    "changed_conditions": [
+      "允许重复选取"
+    ],
+    "id": "VAR-REJECT-000001",
+    "members": [
+      {
+        "id": "Q-ORIGINAL-NA-000011",
+        "kind": "question",
+        "note": null,
+        "relation": "variant"
+      },
+      {
+        "id": "QR-CMB-02-001",
+        "kind": "node",
+        "note": null,
+        "relation": "variant"
+      }
+    ],
+    "module": "quantitative",
+    "origin": "original",
+    "schema_version": 1,
+    "source_refs": [],
+    "status": "draft",
+    "title": "和值相等模型的变式与反例",
+    "version": 1
+  }
+}

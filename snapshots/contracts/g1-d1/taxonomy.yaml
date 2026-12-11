@@ -1,0 +1,1139 @@
+version: 2
+modules:
+- id: political_theory
+  name: 政治理论
+  categories:
+  - id: PT-READ
+    name: 理论材料阅读
+    models:
+    - id: PT-READ-01
+      name: 读懂题设表述
+      nodes:
+      - id: PT-READ-01-001
+        name: 区分原则与落实措施
+        status: draft
+      - id: PT-READ-01-002
+        name: 读懂题设表述的综合应用
+        status: candidate
+  - id: PT-MAR
+    name: 马克思主义基本原理
+    models:
+    - id: PT-MAR-01
+      name: 实践与认识
+      nodes:
+      - id: PT-MAR-01-001
+        name: 实践与认识的关系
+        status: candidate
+  - id: PT-THE
+    name: 中国化时代化理论
+    models:
+    - id: PT-THE-01
+      name: 理论文献定位
+      nodes:
+      - id: PT-THE-01-001
+        name: 理论观点与材料出处
+        status: candidate
+  - id: PT-HIS
+    name: 党的理论与历史
+    models:
+    - id: PT-HIS-01
+      name: 历史阶段定位
+      nodes:
+      - id: PT-HIS-01-001
+        name: 历史事件与同期文件
+        status: candidate
+  - id: PT-INS
+    name: 国家制度与政策
+    models:
+    - id: PT-INS-01
+      name: 制度与政策阅读
+      nodes:
+      - id: PT-INS-01-001
+        name: 制度规定与政策举措
+        status: candidate
+- id: general_knowledge
+  name: 常识判断
+  categories:
+  - id: GK-SCI
+    name: 科技常识
+    models:
+    - id: GK-SCI-01
+      name: 物理现象
+      nodes:
+      - id: GK-SCI-01-001
+        name: 单位与物理量
+        status: draft
+      - id: GK-SCI-01-002
+        name: 物理现象的综合应用
+        status: candidate
+  - id: GK-LAW
+    name: 法律常识
+    models:
+    - id: GK-LAW-01
+      name: 规范效力
+      nodes:
+      - id: GK-LAW-01-001
+        name: 法律位阶与适用范围
+        status: candidate
+  - id: GK-ECO
+    name: 经济常识
+    models:
+    - id: GK-ECO-01
+      name: 价格水平
+      nodes:
+      - id: GK-ECO-01-001
+        name: 通货膨胀与价格水平
+        status: candidate
+  - id: GK-HUM
+    name: 历史人文
+    models:
+    - id: GK-HUM-01
+      name: 史实和背景
+      nodes:
+      - id: GK-HUM-01-001
+        name: 事件的时间与空间定位
+        status: candidate
+  - id: GK-GEO
+    name: 地理与生活
+    models:
+    - id: GK-GEO-01
+      name: 大气现象
+      nodes:
+      - id: GK-GEO-01-001
+        name: 天气与气候的区分
+        status: candidate
+- id: verbal_reasoning
+  name: 言语理解与表达
+  categories:
+  - id: VR-LEX
+    name: 逻辑填空
+    models:
+    - id: VR-LEX-01
+      name: 词义辨析
+      nodes:
+      - id: VR-LEX-01-001
+        name: 词义轻重与语境匹配
+        status: draft
+      - id: VR-LEX-01-002
+        name: 词义辨析的综合应用
+        status: candidate
+  - id: VR-PAS
+    name: 片段阅读
+    models:
+    - id: VR-PAS-01
+      name: 主旨概括
+      nodes:
+      - id: VR-PAS-01-001
+        name: 转折关系中的重点定位
+        status: candidate
+  - id: VR-SEN
+    name: 语句表达
+    models:
+    - id: VR-SEN-01
+      name: 排序与衔接
+      nodes:
+      - id: VR-SEN-01-001
+        name: 按指代和照应排序
+        status: candidate
+  - id: VR-ART
+    name: 篇章阅读
+    models:
+    - id: VR-ART-01
+      name: 段落关系
+      nodes:
+      - id: VR-ART-01-001
+        name: 定位跨段信息
+        status: candidate
+- id: quantitative
+  name: 数量关系
+  categories:
+  - id: ENG
+    name: 工程问题
+    models:
+    - id: ENG-01
+      name: 合作效率
+      nodes:
+      - id: QR-ENG-01-001
+        name: 单人效率
+        status: draft
+      - id: QR-ENG-01-002
+        name: 两人合作
+        status: draft
+      - id: QR-ENG-01-003
+        name: 三人合作
+        status: candidate
+      - id: QR-ENG-01-004
+        name: 效率比例
+        status: candidate
+      - id: QR-ENG-01-005
+        name: 已知组合工期反求效率
+        status: candidate
+    - id: ENG-02
+      name: 分段与交替
+      nodes:
+      - id: QR-ENG-02-001
+        name: 中途加入退出
+        status: candidate
+      - id: QR-ENG-02-002
+        name: 效率变化
+        status: candidate
+      - id: QR-ENG-02-003
+        name: 轮流施工
+        status: candidate
+      - id: QR-ENG-02-004
+        name: 最后周期截断
+        status: candidate
+      - id: QR-ENG-02-005
+        name: 多人分工
+        status: candidate
+    - id: ENG-03
+      name: 进排水
+      nodes:
+      - id: QR-ENG-03-001
+        name: 同时进排水
+        status: candidate
+      - id: QR-ENG-03-002
+        name: 分段开关水管
+        status: candidate
+      - id: QR-ENG-03-003
+        name: 净效率为零或负值
+        status: candidate
+  - id: TRV
+    name: 行程问题
+    models:
+    - id: TRV-01
+      name: 直线运动
+      nodes:
+      - id: QR-TRV-01-001
+        name: 基础速度距离时间
+        status: candidate
+      - id: QR-TRV-01-002
+        name: 相向相遇
+        status: draft
+      - id: QR-TRV-01-003
+        name: 同向追及
+        status: candidate
+      - id: QR-TRV-01-004
+        name: 提前出发
+        status: candidate
+      - id: QR-TRV-01-005
+        name: 分段变速
+        status: candidate
+    - id: TRV-02
+      name: 折返与环形
+      nodes:
+      - id: QR-TRV-02-001
+        name: 多次相遇
+        status: candidate
+      - id: QR-TRV-02-002
+        name: 两端折返
+        status: candidate
+      - id: QR-TRV-02-003
+        name: 环形同向追及
+        status: candidate
+      - id: QR-TRV-02-004
+        name: 环形反向相遇
+        status: candidate
+      - id: QR-TRV-02-005
+        name: 不同起点
+        status: candidate
+    - id: TRV-03
+      name: 特殊速度
+      nodes:
+      - id: QR-TRV-03-001
+        name: 等距离平均速度
+        status: draft
+      - id: QR-TRV-03-002
+        name: 等时间平均速度
+        status: candidate
+      - id: QR-TRV-03-003
+        name: 流水行船
+        status: candidate
+      - id: QR-TRV-03-004
+        name: 自动扶梯
+        status: candidate
+      - id: QR-TRV-03-005
+        name: 传送带
+        status: candidate
+    - id: TRV-04
+      name: 长度与通过
+      nodes:
+      - id: QR-TRV-04-001
+        name: 火车过桥
+        status: candidate
+      - id: QR-TRV-04-002
+        name: 火车交会
+        status: candidate
+      - id: QR-TRV-04-003
+        name: 队伍通过
+        status: candidate
+      - id: QR-TRV-04-004
+        name: 移动观察者
+        status: candidate
+  - id: ECO
+    name: 经济利润
+    models:
+    - id: ECO-01
+      name: 成本与利润
+      nodes:
+      - id: QR-ECO-01-001
+        name: 利润率
+        status: draft
+      - id: QR-ECO-01-002
+        name: 折扣
+        status: draft
+      - id: QR-ECO-01-003
+        name: 定价
+        status: candidate
+      - id: QR-ECO-01-004
+        name: 保本
+        status: candidate
+      - id: QR-ECO-01-005
+        name: 混合利润率
+        status: candidate
+      - id: QR-ECO-01-006
+        name: 盈亏平衡
+        status: candidate
+    - id: ECO-02
+      name: 价格与销量
+      nodes:
+      - id: QR-ECO-02-001
+        name: 连续涨跌
+        status: candidate
+      - id: QR-ECO-02-002
+        name: 等比例涨跌
+        status: candidate
+      - id: QR-ECO-02-003
+        name: 促销满减
+        status: candidate
+      - id: QR-ECO-02-004
+        name: 阶梯计价
+        status: candidate
+      - id: QR-ECO-02-005
+        name: 分段销售
+        status: candidate
+    - id: ECO-03
+      name: 收益与利息
+      nodes:
+      - id: QR-ECO-03-001
+        name: 单利
+        status: candidate
+      - id: QR-ECO-03-002
+        name: 复利
+        status: candidate
+      - id: QR-ECO-03-003
+        name: 投资收益率
+        status: candidate
+      - id: QR-ECO-03-004
+        name: 多人收益分配
+        status: candidate
+  - id: CMB
+    name: 排列组合
+    models:
+    - id: CMB-01
+      name: 基础计数
+      nodes:
+      - id: QR-CMB-01-001
+        name: 分类加法
+        status: candidate
+      - id: QR-CMB-01-002
+        name: 分步乘法
+        status: draft
+      - id: QR-CMB-01-003
+        name: 全排列
+        status: candidate
+      - id: QR-CMB-01-004
+        name: 有序选取
+        status: candidate
+      - id: QR-CMB-01-005
+        name: 无序选取
+        status: candidate
+    - id: CMB-02
+      name: 重复选取与和值计数
+      nodes:
+      - id: QR-CMB-02-002
+        name: 有序重复选取
+        status: candidate
+      - id: QR-CMB-02-003
+        name: 无序重复选取
+        status: candidate
+      - id: QR-CMB-02-004
+        name: 和值枚举
+        status: candidate
+      - id: QR-CMB-02-001
+        name: 等差数列两次选取和值相等
+        status: draft
+    - id: CMB-03
+      name: 排列限制
+      nodes:
+      - id: QR-CMB-03-001
+        name: 相邻捆绑
+        status: candidate
+      - id: QR-CMB-03-002
+        name: 不相邻插空
+        status: candidate
+      - id: QR-CMB-03-003
+        name: 定序排列
+        status: candidate
+      - id: QR-CMB-03-004
+        name: 指定位置
+        status: candidate
+      - id: QR-CMB-03-005
+        name: 完全错排
+        status: candidate
+      - id: QR-CMB-03-006
+        name: 圆排列
+        status: candidate
+    - id: CMB-04
+      name: 分组分配
+      nodes:
+      - id: QR-CMB-04-001
+        name: 相同元素隔板
+        status: candidate
+      - id: QR-CMB-04-002
+        name: 每组至少一个
+        status: candidate
+      - id: QR-CMB-04-003
+        name: 允许空组
+        status: candidate
+      - id: QR-CMB-04-004
+        name: 不同元素分组
+        status: candidate
+      - id: QR-CMB-04-005
+        name: 均匀分组
+        status: candidate
+      - id: QR-CMB-04-006
+        name: 指定人数分组
+        status: candidate
+    - id: CMB-05
+      name: 特殊计数
+      nodes:
+      - id: QR-CMB-05-001
+        name: 数字构造
+        status: candidate
+      - id: QR-CMB-05-002
+        name: 路径计数
+        status: candidate
+      - id: QR-CMB-05-003
+        name: 格点路径
+        status: candidate
+      - id: QR-CMB-05-004
+        name: 限制条件计数
+        status: candidate
+      - id: QR-CMB-05-005
+        name: 补集计数
+        status: candidate
+  - id: PRB
+    name: 概率问题
+    models:
+    - id: PRB-01
+      name: 基础概率
+      nodes:
+      - id: QR-PRB-01-001
+        name: 古典概率
+        status: candidate
+      - id: QR-PRB-01-002
+        name: 对立事件
+        status: candidate
+      - id: QR-PRB-01-003
+        name: 互斥事件
+        status: candidate
+      - id: QR-PRB-01-004
+        name: 事件并交
+        status: candidate
+    - id: PRB-02
+      name: 抽取与重复试验
+      nodes:
+      - id: QR-PRB-02-001
+        name: 放回抽取
+        status: candidate
+      - id: QR-PRB-02-002
+        name: 不放回抽取
+        status: candidate
+      - id: QR-PRB-02-003
+        name: 独立试验
+        status: candidate
+      - id: QR-PRB-02-004
+        name: 恰好成功k次
+        status: candidate
+      - id: QR-PRB-02-005
+        name: 至少成功一次
+        status: candidate
+      - id: QR-PRB-02-006
+        name: 条件概率
+        status: candidate
+  - id: SET
+    name: 容斥原理
+    models:
+    - id: SET-01
+      name: 两集合
+      nodes:
+      - id: QR-SET-01-001
+        name: 标准容斥
+        status: draft
+      - id: QR-SET-01-002
+        name: 交集人数
+        status: candidate
+      - id: QR-SET-01-003
+        name: 仅满足一项
+        status: candidate
+      - id: QR-SET-01-004
+        name: 至少满足一项
+        status: candidate
+      - id: QR-SET-01-005
+        name: 交集最值
+        status: candidate
+    - id: SET-02
+      name: 三集合及以上
+      nodes:
+      - id: QR-SET-02-001
+        name: 三集合标准容斥
+        status: candidate
+      - id: QR-SET-02-002
+        name: 恰好满足两项
+        status: candidate
+      - id: QR-SET-02-003
+        name: 恰好满足三项
+        status: candidate
+      - id: QR-SET-02-004
+        name: 三集合交集下界
+        status: candidate
+      - id: QR-SET-02-005
+        name: 多集合计数
+        status: candidate
+  - id: GEO
+    name: 几何问题
+    models:
+    - id: GEO-01
+      name: 平面几何
+      nodes:
+      - id: QR-GEO-01-001
+        name: 三角形面积
+        status: candidate
+      - id: QR-GEO-01-002
+        name: 勾股定理
+        status: candidate
+      - id: QR-GEO-01-003
+        name: 相似三角形
+        status: candidate
+      - id: QR-GEO-01-004
+        name: 圆与扇形
+        status: candidate
+      - id: QR-GEO-01-005
+        name: 梯形
+        status: candidate
+      - id: QR-GEO-01-006
+        name: 多边形
+        status: candidate
+      - id: QR-GEO-01-007
+        name: 阴影面积
+        status: candidate
+    - id: GEO-02
+      name: 立体几何
+      nodes:
+      - id: QR-GEO-02-001
+        name: 长方体
+        status: candidate
+      - id: QR-GEO-02-002
+        name: 圆柱体
+        status: candidate
+      - id: QR-GEO-02-003
+        name: 圆锥体
+        status: candidate
+      - id: QR-GEO-02-004
+        name: 球体
+        status: candidate
+      - id: QR-GEO-02-005
+        name: 表面积
+        status: candidate
+      - id: QR-GEO-02-006
+        name: 体积变化
+        status: candidate
+      - id: QR-GEO-02-007
+        name: 切割拼接
+        status: candidate
+    - id: GEO-03
+      name: 几何最值与路径
+      nodes:
+      - id: QR-GEO-03-001
+        name: 固定周长面积最值
+        status: candidate
+      - id: QR-GEO-03-002
+        name: 最短路径
+        status: candidate
+      - id: QR-GEO-03-003
+        name: 对称展开
+        status: candidate
+      - id: QR-GEO-03-004
+        name: 几何比例
+        status: candidate
+  - id: SEQ
+    name: 数列问题
+    models:
+    - id: SEQ-01
+      name: 等差等比
+      nodes:
+      - id: QR-SEQ-01-001
+        name: 等差通项
+        status: candidate
+      - id: QR-SEQ-01-002
+        name: 等差求和
+        status: candidate
+      - id: QR-SEQ-01-003
+        name: 等比通项
+        status: candidate
+      - id: QR-SEQ-01-004
+        name: 等比求和
+        status: candidate
+      - id: QR-SEQ-01-005
+        name: 等差中项
+        status: candidate
+    - id: SEQ-02
+      name: 特殊数列
+      nodes:
+      - id: QR-SEQ-02-001
+        name: 自然数和
+        status: candidate
+      - id: QR-SEQ-02-002
+        name: 奇偶数和
+        status: candidate
+      - id: QR-SEQ-02-003
+        name: 平方和
+        status: candidate
+      - id: QR-SEQ-02-004
+        name: 立方和
+        status: candidate
+      - id: QR-SEQ-02-005
+        name: 裂项求和
+        status: candidate
+      - id: QR-SEQ-02-006
+        name: 递推与周期
+        status: candidate
+  - id: EXT
+    name: 最值问题
+    models:
+    - id: EXT-01
+      name: 极端构造
+      nodes:
+      - id: QR-EXT-01-001
+        name: 最不利原则
+        status: candidate
+      - id: QR-EXT-01-002
+        name: 抽屉原理
+        status: candidate
+      - id: QR-EXT-01-003
+        name: 保证达到目标
+        status: candidate
+      - id: QR-EXT-01-004
+        name: 排名极值
+        status: candidate
+      - id: QR-EXT-01-005
+        name: 数量上下界
+        status: candidate
+    - id: EXT-02
+      name: 代数最值
+      nodes:
+      - id: QR-EXT-02-001
+        name: 均值不等式
+        status: candidate
+      - id: QR-EXT-02-002
+        name: 二次函数最值
+        status: candidate
+      - id: QR-EXT-02-003
+        name: 固定和积最值
+        status: candidate
+      - id: QR-EXT-02-004
+        name: 整数约束最值
+        status: candidate
+  - id: RAT
+    name: 比例问题
+    models:
+    - id: RAT-01
+      name: 比例与分配
+      nodes:
+      - id: QR-RAT-01-001
+        name: 正比例
+        status: draft
+      - id: QR-RAT-01-002
+        name: 反比例
+        status: draft
+      - id: QR-RAT-01-003
+        name: 连比
+        status: draft
+      - id: QR-RAT-01-004
+        name: 按比例分配
+        status: draft
+      - id: QR-RAT-01-005
+        name: 比例变化
+        status: draft
+      - id: QR-RAT-01-006
+        name: 交叉比例
+        status: candidate
+  - id: AGE
+    name: 年龄问题
+    models:
+    - id: AGE-01
+      name: 年龄与时间差
+      nodes:
+      - id: QR-AGE-01-001
+        name: 年龄差不变
+        status: candidate
+      - id: QR-AGE-01-002
+        name: 年龄倍数
+        status: candidate
+      - id: QR-AGE-01-003
+        name: 多人年龄
+        status: candidate
+      - id: QR-AGE-01-004
+        name: 过去未来年份
+        status: candidate
+      - id: QR-AGE-01-005
+        name: 年龄和变化
+        status: candidate
+  - id: MIX
+    name: 浓度问题
+    models:
+    - id: MIX-01
+      name: 混合与守恒
+      nodes:
+      - id: QR-MIX-01-001
+        name: 基础浓度
+        status: candidate
+      - id: QR-MIX-01-002
+        name: 两液混合
+        status: candidate
+      - id: QR-MIX-01-003
+        name: 加水稀释
+        status: candidate
+      - id: QR-MIX-01-004
+        name: 加溶质
+        status: candidate
+      - id: QR-MIX-01-005
+        name: 蒸发
+        status: candidate
+      - id: QR-MIX-01-006
+        name: 十字交叉
+        status: candidate
+    - id: MIX-02
+      name: 连续操作
+      nodes:
+      - id: QR-MIX-02-001
+        name: 等量取出再补水
+        status: candidate
+      - id: QR-MIX-02-002
+        name: 多次稀释
+        status: candidate
+      - id: QR-MIX-02-003
+        name: 溶液交换
+        status: candidate
+      - id: QR-MIX-02-004
+        name: 不同浓度液体补充
+        status: candidate
+  - id: CAL
+    name: 时间日期
+    models:
+    - id: CAL-01
+      name: 日历周期
+      nodes:
+      - id: QR-CAL-01-001
+        name: 星期推算
+        status: candidate
+      - id: QR-CAL-01-002
+        name: 闰年
+        status: candidate
+      - id: QR-CAL-01-003
+        name: 跨月跨年
+        status: candidate
+      - id: QR-CAL-01-004
+        name: 最小公倍数周期
+        status: candidate
+      - id: QR-CAL-01-005
+        name: 重复事件
+        status: candidate
+    - id: CAL-02
+      name: 钟表
+      nodes:
+      - id: QR-CAL-02-001
+        name: 时分针夹角
+        status: candidate
+      - id: QR-CAL-02-002
+        name: 重合
+        status: candidate
+      - id: QR-CAL-02-003
+        name: 垂直
+        status: candidate
+      - id: QR-CAL-02-004
+        name: 钟表快慢
+        status: candidate
+  - id: NUM
+    name: 数字特性
+    models:
+    - id: NUM-01
+      name: 整除与同余
+      nodes:
+      - id: QR-NUM-01-001
+        name: 奇偶性
+        status: candidate
+      - id: QR-NUM-01-002
+        name: 整除判定
+        status: draft
+      - id: QR-NUM-01-003
+        name: 最大公约数
+        status: candidate
+      - id: QR-NUM-01-004
+        name: 最小公倍数
+        status: draft
+      - id: QR-NUM-01-005
+        name: 余数
+        status: draft
+      - id: QR-NUM-01-006
+        name: 同余
+        status: draft
+    - id: NUM-02
+      name: 数位与整数
+      nodes:
+      - id: QR-NUM-02-001
+        name: 尾数周期
+        status: candidate
+      - id: QR-NUM-02-002
+        name: 数位构造
+        status: candidate
+      - id: QR-NUM-02-003
+        name: 数字和
+        status: candidate
+      - id: QR-NUM-02-004
+        name: 整数拆分
+        status: candidate
+      - id: QR-NUM-02-005
+        name: 倍数限制
+        status: candidate
+  - id: EQN
+    name: 方程问题
+    models:
+    - id: EQN-01
+      name: 方程建模
+      nodes:
+      - id: QR-EQN-01-001
+        name: 一元方程
+        status: draft
+      - id: QR-EQN-01-002
+        name: 二元方程
+        status: candidate
+      - id: QR-EQN-01-003
+        name: 多元方程
+        status: draft
+      - id: QR-EQN-01-004
+        name: 鸡兔同笼
+        status: draft
+      - id: QR-EQN-01-005
+        name: 盈亏问题
+        status: candidate
+    - id: EQN-02
+      name: 不定方程
+      nodes:
+      - id: QR-EQN-02-001
+        name: 整数解
+        status: draft
+      - id: QR-EQN-02-002
+        name: 非负解
+        status: candidate
+      - id: QR-EQN-02-003
+        name: 整除约束
+        status: draft
+      - id: QR-EQN-02-004
+        name: 范围枚举
+        status: candidate
+      - id: QR-EQN-02-005
+        name: 多解与唯一解
+        status: candidate
+  - id: OPT
+    name: 统筹优化
+    models:
+    - id: OPT-01
+      name: 资源安排
+      nodes:
+      - id: QR-OPT-01-001
+        name: 最少车辆
+        status: candidate
+      - id: QR-OPT-01-002
+        name: 运输批次
+        status: candidate
+      - id: QR-OPT-01-003
+        name: 人员安排
+        status: candidate
+      - id: QR-OPT-01-004
+        name: 分批执行
+        status: candidate
+      - id: QR-OPT-01-005
+        name: 装箱与装载
+        status: candidate
+    - id: OPT-02
+      name: 兑换与策略
+      nodes:
+      - id: QR-OPT-02-001
+        name: 空瓶兑换
+        status: candidate
+      - id: QR-OPT-02-002
+        name: 优惠方案比较
+        status: candidate
+      - id: QR-OPT-02-003
+        name: 资源分配
+        status: candidate
+      - id: QR-OPT-02-004
+        name: 容量限制
+        status: candidate
+      - id: QR-OPT-02-005
+        name: 最少操作次数
+        status: candidate
+  - id: INT
+    name: 植树与间隔
+    models:
+    - id: INT-01
+      name: 线性间隔
+      nodes:
+      - id: QR-INT-01-001
+        name: 两端植树
+        status: candidate
+      - id: QR-INT-01-002
+        name: 一端植树
+        status: candidate
+      - id: QR-INT-01-003
+        name: 两端不植树
+        status: candidate
+      - id: QR-INT-01-004
+        name: 道路双侧
+        status: candidate
+      - id: QR-INT-01-005
+        name: 楼层与台阶
+        status: candidate
+    - id: INT-02
+      name: 环形与网格
+      nodes:
+      - id: QR-INT-02-001
+        name: 封闭路线植树
+        status: candidate
+      - id: QR-INT-02-002
+        name: 矩形周边布点
+        status: candidate
+      - id: QR-INT-02-003
+        name: 周期布点
+        status: candidate
+  - id: DYN
+    name: 牛吃草与动态平衡
+    models:
+    - id: DYN-01
+      name: 净变化模型
+      nodes:
+      - id: QR-DYN-01-001
+        name: 牛吃草
+        status: candidate
+      - id: QR-DYN-01-002
+        name: 持续进水排水
+        status: candidate
+      - id: QR-DYN-01-003
+        name: 排队窗口
+        status: candidate
+      - id: QR-DYN-01-004
+        name: 持续生产消耗
+        status: candidate
+      - id: QR-DYN-01-005
+        name: 增长或减少的库存
+        status: candidate
+    - id: DYN-02
+      name: 分段动态平衡
+      nodes:
+      - id: QR-DYN-02-001
+        name: 增长速度改变
+        status: candidate
+      - id: QR-DYN-02-002
+        name: 处理效率改变
+        status: candidate
+      - id: QR-DYN-02-003
+        name: 分批加入退出
+        status: candidate
+  - id: MAT
+    name: 比赛问题
+    models:
+    - id: MAT-01
+      name: 赛制计数
+      nodes:
+      - id: QR-MAT-01-001
+        name: 单循环
+        status: candidate
+      - id: QR-MAT-01-002
+        name: 双循环
+        status: candidate
+      - id: QR-MAT-01-003
+        name: 单败淘汰
+        status: candidate
+      - id: QR-MAT-01-004
+        name: 分组比赛
+        status: candidate
+      - id: QR-MAT-01-005
+        name: 握手与两两连接
+        status: candidate
+    - id: MAT-02
+      name: 积分与排名
+      nodes:
+      - id: QR-MAT-02-001
+        name: 胜平负积分
+        status: candidate
+      - id: QR-MAT-02-002
+        name: 已知积分反求场次
+        status: candidate
+      - id: QR-MAT-02-003
+        name: 出线最值
+        status: candidate
+      - id: QR-MAT-02-004
+        name: 排名约束
+        status: candidate
+  - id: CMP
+    name: 计算与平均
+    models:
+    - id: CMP-01
+      name: 平均与统计
+      nodes:
+      - id: QR-CMP-01-001
+        name: 算术平均
+        status: candidate
+      - id: QR-CMP-01-002
+        name: 加权平均
+        status: candidate
+      - id: QR-CMP-01-003
+        name: 平均数变化
+        status: candidate
+      - id: QR-CMP-01-004
+        name: 平均增减补差
+        status: candidate
+    - id: CMP-02
+      name: 速算模型
+      nodes:
+      - id: QR-CMP-02-001
+        name: 分数化简
+        status: candidate
+      - id: QR-CMP-02-002
+        name: 乘法拆分
+        status: candidate
+      - id: QR-CMP-02-003
+        name: 平方差
+        status: candidate
+      - id: QR-CMP-02-004
+        name: 完全平方
+        status: candidate
+      - id: QR-CMP-02-005
+        name: 估算
+        status: candidate
+      - id: QR-CMP-02-006
+        name: 特殊数值速算
+        status: candidate
+- id: logical_reasoning
+  name: 判断推理
+  categories:
+  - id: LR-LOG
+    name: 逻辑判断
+    models:
+    - id: LR-LOG-01
+      name: 命题推理
+      nodes:
+      - id: LR-LOG-01-001
+        name: 充分条件的逆否
+        status: draft
+      - id: LR-LOG-01-002
+        name: 命题推理的综合应用
+        status: draft
+  - id: LR-FIG
+    name: 图形推理
+    models:
+    - id: LR-FIG-01
+      name: 图形属性与数量
+      nodes:
+      - id: LR-FIG-01-001
+        name: 封闭区域数
+        status: candidate
+  - id: LR-DEF
+    name: 定义判断
+    models:
+    - id: LR-DEF-01
+      name: 定义要件
+      nodes:
+      - id: LR-DEF-01-001
+        name: 逐项匹配定义要件
+        status: candidate
+  - id: LR-ANA
+    name: 类比推理
+    models:
+    - id: LR-ANA-01
+      name: 词项关系
+      nodes:
+      - id: LR-ANA-01-001
+        name: 种属与组成关系
+        status: candidate
+- id: data_analysis
+  name: 资料分析
+  categories:
+  - id: DA-RATE
+    name: 增长率
+    models:
+    - id: DA-RATE-01
+      name: 同口径增长率
+      nodes:
+      - id: DA-RATE-01-001
+        name: 用基期量计算增长率
+        status: draft
+      - id: DA-RATE-01-002
+        name: 同口径增长率的综合应用
+        status: candidate
+  - id: DA-BASE
+    name: 基期与现期
+    models:
+    - id: DA-BASE-01
+      name: 基期量反推
+      nodes:
+      - id: DA-BASE-01-001
+        name: 根据现期量与增长率反推基期量
+        status: candidate
+  - id: DA-AMT
+    name: 增长量
+    models:
+    - id: DA-AMT-01
+      name: 增长量比较
+      nodes:
+      - id: DA-AMT-01-001
+        name: 由基期与现期求增长量
+        status: candidate
+  - id: DA-SHR
+    name: 比重
+    models:
+    - id: DA-SHR-01
+      name: 两期比重
+      nodes:
+      - id: DA-SHR-01-001
+        name: 两期比重变化方向与差值
+        status: candidate
+  - id: DA-AVG
+    name: 平均数
+    models:
+    - id: DA-AVG-01
+      name: 平均数比较
+      nodes:
+      - id: DA-AVG-01-001
+        name: 分组汇总的加权平均
+        status: candidate
+  - id: DA-MUL
+    name: 倍数
+    models:
+    - id: DA-MUL-01
+      name: 倍数与增长倍数
+      nodes:
+      - id: DA-MUL-01-001
+        name: 是几倍与增长几倍
+        status: candidate
+  - id: DA-MAT
+    name: 材料读取与综合比较
+    models:
+    - id: DA-MAT-01
+      name: 口径核对
+      nodes:
+      - id: DA-MAT-01-001
+        name: 表头、单位与时期定位
+        status: candidate

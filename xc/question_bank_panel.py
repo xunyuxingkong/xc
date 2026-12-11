@@ -4,7 +4,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox, QFileDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMessageBox,
-    QLineEdit, QPushButton, QSplitter, QVBoxLayout, QWidget,
+    QLineEdit, QPushButton, QSplitter, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from scripts.import_questions import prepare
@@ -12,17 +12,20 @@ from scripts.catalog import MODULES
 from .ui_common import ROLE, placeholder
 from .rich_text import RichText, read_raster
 from .learning.exercises import question_materials
+from .paper_panel import PaperBrowsePanel
 from .training import public_question
 
 
 class QuestionBankPanel(QWidget):
     PAGE_SIZE = 100
 
-    def __init__(self, repository, training, module, drafts, open_training, *, open_knowledge=None):
+    def __init__(self, repository, training, module, drafts, open_training, *, open_knowledge=None,
+                 papers=True, open_drill=None):
         super().__init__()
         self.repo, self.training, self.module, self.drafts = repository, training, module, drafts
         self.open_training = open_training
         self.open_knowledge = open_knowledge
+        self.open_drill = open_drill
         self.knowledge_id = None
         self.page_index = 0
         self.current_question = None
@@ -59,10 +62,16 @@ class QuestionBankPanel(QWidget):
         self.start_training = QPushButton('在专项训练中作答')
         self.start_training.setProperty('variant', 'primary')
         self.start_training.clicked.connect(self.open_selected)
+        self.paper_button = QPushButton('查看原卷题位')
+        self.paper_button.clicked.connect(self.open_paper_context)
         self.precheck = QPushButton('预检题目 JSONL')
         self.precheck.clicked.connect(self.preflight_import)
         self.detail = RichText()
         self.detail.setPlainText('选择题目可预览题干、材料、选项和题组信息；答案保持隐藏。')
+        self.drill_button = QPushButton('用主知识点组题集')
+        self.drill_button.setEnabled(False)
+        self.drill_button.setToolTip('把这道题的主知识点下所有题目冻结成题集')
+        self.drill_button.clicked.connect(self.start_node_drill)
         self.knowledge_button = QPushButton('打开主知识点')
         self.knowledge_button.setEnabled(False)
         self.knowledge_button.clicked.connect(self.open_selected_knowledge)
@@ -80,20 +89,38 @@ class QuestionBankPanel(QWidget):
         left_layout.addLayout(pages)
         actions = QHBoxLayout()
         actions.addWidget(self.start_training)
+        actions.addWidget(self.paper_button)
         actions.addWidget(self.precheck)
         left_layout.addLayout(actions)
         right = QWidget()
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.addWidget(self.detail)
-        right_layout.addWidget(self.knowledge_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        drill_row = QHBoxLayout()
+        drill_row.addWidget(self.knowledge_button)
+        drill_row.addWidget(self.drill_button)
+        drill_row.addStretch()
+        right_layout.addLayout(drill_row)
         split = QSplitter()
         split.addWidget(left)
         split.addWidget(right)
         split.setSizes([440, 650])
+        self.paper_browse = None
+        if papers:
+            self.paper_browse = PaperBrowsePanel(repository, drafts, open_training,
+                                                 open_knowledge=open_knowledge,
+                                                 open_drill=open_drill)
+            self.axes = QTabWidget()
+            self.axes.setObjectName('InnerTabs')
+            self.axes.addTab(split, '按题目')
+            self.axes.addTab(self.paper_browse, '按原卷')
+            body = self.axes
+        else:
+            body = split
+            self.paper_button.hide()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(split)
+        layout.addWidget(body)
 
         for field in (self.search,):
             field.textChanged.connect(self.filters_changed)
@@ -114,6 +141,8 @@ class QuestionBankPanel(QWidget):
         self.reload()
 
     def reload(self, *_):
+        if self.paper_browse is not None and self.paper_browse.isVisible():
+            self.paper_browse.reload()
         query = self.search.text().strip().casefold()
         difficulty = self.difficulty.currentData()
         source = self.source.currentData()
@@ -183,9 +212,12 @@ class QuestionBankPanel(QWidget):
         question = self.repo.get('question', identifier, drafts=self.drafts()) if identifier else None
         self.current_question = question['id'] if question else None
         self.start_training.setEnabled(bool(question))
+        self.paper_button.setEnabled(bool(self.paper_browse and question
+                                          and self.occurrences_of(question['id'])))
         self.knowledge_id = question.get('primary_node_id') if question else None
         self.knowledge_button.setEnabled(bool(self.open_knowledge and self.knowledge_id
                                               and self.repo.get('node', self.knowledge_id, drafts=self.drafts())))
+        self.drill_button.setEnabled(bool(self.open_drill and self.knowledge_id))
         if not question:
             self.detail.setPlainText('选择题目可预览题干、材料、选项和题组信息；答案保持隐藏。')
             return
@@ -232,11 +264,28 @@ class QuestionBankPanel(QWidget):
                 lines.append(f"图片不可用（{aid}）")
         self.detail.markdown('\n\n'.join(lines), images=images)
 
+    def occurrences_of(self, identifier):
+        return self.repo.question_occurrences(identifier, drafts=self.drafts())
+
+    def open_paper_context(self):
+        """Cross-axis jump: from a question list straight to its paper slot."""
+        if not (self.paper_browse and self.current_question):
+            return
+        rows = self.occurrences_of(self.current_question)
+        if not rows:
+            return
+        self.axes.setCurrentWidget(self.paper_browse)
+        self.paper_browse.jump(rows[0]["paper"]["id"], rows[0]["slot"]["id"])
+
     def open_selected(self):
         item = self.questions.currentItem()
         identifier = item.data(ROLE) if item else None
         if identifier:
             self.open_training(identifier)
+
+    def start_node_drill(self):
+        if self.open_drill and self.knowledge_id:
+            self.open_drill('node', self.knowledge_id)
 
     def open_selected_knowledge(self):
         if self.open_knowledge and self.knowledge_id:

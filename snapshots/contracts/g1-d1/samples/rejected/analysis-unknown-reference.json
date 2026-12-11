@@ -1,0 +1,26 @@
+{
+  "kind": "analysis",
+  "record": {
+    "evidence": {
+      "kind": "manual_review"
+    },
+    "id": "ANA-REJECT-000002",
+    "layers": {
+      "l3_standard": {
+        "content": "按各和值的有序选取次数相乘后求和。"
+      }
+    },
+    "origin": "own_analysis",
+    "question_id": "Q-ORIGINAL-NA-000011",
+    "question_revision": 1,
+    "references": [
+      "QR-NOPE-01-001"
+    ],
+    "revision": 1,
+    "role": "standard",
+    "schema_version": 1,
+    "solution_key": "SOL-SAMPLE-STD",
+    "source_ref": null,
+    "status": "draft"
+  }
+}

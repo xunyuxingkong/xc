@@ -55,6 +55,7 @@ class DockHost(QWidget):
 
 class PracticePanel(QWidget):
     xournal_configured = Signal(str)
+    submitted = Signal(str, bool)
     PAGE_SIZE = 100
 
     def __init__(self, root, data, repository, module, drafts, settings=None):
@@ -601,6 +602,7 @@ class PracticePanel(QWidget):
         self.elapsed = self.elapsed_ms()
         self.started = 0
         self.show_result(result)
+        self.submitted.emit(self.question['id'], bool(result['correct']))
 
     def show_result(self, result):
         self.pause_button.setEnabled(False)

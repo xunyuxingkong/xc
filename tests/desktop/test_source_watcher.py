@@ -61,6 +61,16 @@ class SourceWatcherTests(unittest.TestCase):
         self.assertIn(str(note), self.watcher.watcher.files())
         self.expect_change(lambda: note.write_text('second', encoding='utf-8'))
 
+    def test_private_generated_tree_is_not_watched(self):
+        generated = self.root / 'knowledge' / 'private' / 'generated'
+        generated.mkdir(parents=True)
+        (generated / '原卷索引.md').write_text('---\nxc_generated: true\n---\n', encoding='utf-8')
+        self.watcher.rearm()
+        watched = set(self.watcher.watcher.directories()) | set(self.watcher.watcher.files())
+        self.assertNotIn(str(generated), watched)
+        self.assertNotIn(str(generated / '原卷索引.md'), watched)
+        self.assertIn(str(self.root / 'knowledge'), watched)
+
     def test_atomic_replacement_rearms_file_watch(self):
         note = self.root / 'knowledge' / 'note.md'
         note.write_text('first', encoding='utf-8')

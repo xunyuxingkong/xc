@@ -1,0 +1,20 @@
+{
+  "kind": "question",
+  "patch": {
+    "add": {
+      "answer_dispute_reason": "来源未给出答案",
+      "answer_status": "unknown",
+      "correct_answer": [],
+      "grading": {
+        "answers": [
+          "6"
+        ],
+        "tolerance": 0,
+        "units": [
+          "天"
+        ]
+      }
+    },
+    "id": "Q-ORIGINAL-NA-000001"
+  }
+}
