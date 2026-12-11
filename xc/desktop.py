@@ -22,6 +22,8 @@ from .drills import DrillService
 from .drill_panel import DrillPanel
 from .learning.recognition import RecognitionService
 from .recognition_panel import RecognitionPanel
+from .learning.method_practice import MethodPracticeService
+from .method_panel import MethodPanel
 
 from .ui_common import ROLE, placeholder
 from .learning.catalog import LearningCatalog
@@ -220,6 +222,10 @@ class MainWindow(QMainWindow):
                                                    self.drafts.isChecked, self.open_training)
         self.practice.return_recognition.clicked.connect(lambda: self.tabs.setCurrentWidget(self.recognition_panel))
         self.tabs.addTab(self.recognition_panel, "辨型练习")
+        method_practice = MethodPracticeService(self.repo, self.practice.training, self.practice.can_practice)
+        self.method_panel = MethodPanel(method_practice, self.module.currentData,
+                                        self.drafts.isChecked, self.open_knowledge)
+        self.tabs.addTab(self.method_panel, "同法练习")
         self.tabs.addTab(self.practice, "专项训练")
         self.tabs.addTab(self.exam, "模拟考试")
         self.tabs.addTab(self.learning, "复习与分析")
@@ -416,6 +422,8 @@ class MainWindow(QMainWindow):
         self.home.reload()
         if self.recognition_panel.isVisible():
             self.recognition_panel.reload()
+        if self.method_panel.isVisible():
+            self.method_panel.reload()
 
     def tab_changed(self, index):
         previous = self.tabs.widget(self.active_tab)

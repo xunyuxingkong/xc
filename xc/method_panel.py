@@ -1,0 +1,373 @@
+"""Native Qt flow for practising one verified strategy across its questions."""
+import sqlite3
+from time import monotonic
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit,
+                               QPushButton, QRadioButton, QVBoxLayout, QWidget)
+
+from .rich_text import RichText, read_raster
+
+NO_STRATEGY = "不套用套路（按常规解法）"
+ROLE_TITLES = {"standard": "常规解", "shortcut": "速解", "alternative": "其他可行解"}
+SOURCE_TITLES = {"strategy_condition": "识别条件", "strategy_exclusion": "禁用条件", "strategy_step": "操作步骤"}
+ERRORS = (OSError, sqlite3.Error, ValueError, KeyError)
+
+
+class MethodPanel(QWidget):
+    def __init__(self, service, module, drafts, open_knowledge):
+        super().__init__()
+        self.service = service
+        self.module = module
+        self.drafts = drafts
+        self.open_knowledge = open_knowledge
+        self.context = None
+        self.view = None
+        self.attempt = None
+        self.hints = []
+        self.inputs = []
+        self.choices = None
+        self.missing_images = False
+        self.started = 0
+
+        self.status = QLabel("选择一条套路，开始同法练习。")
+        self.status.setWordWrap(True)
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
+        self.strategy_choice = QComboBox()
+        self.strategy_choice.setAccessibleName("练习套路")
+        self.start_button = QPushButton("开始练习")
+        self.start_button.clicked.connect(self.start_practice)
+        picker = QHBoxLayout()
+        picker.addWidget(self.strategy_choice, 1)
+        picker.addWidget(self.start_button)
+
+        self.face = RichText()
+        self.face.hide()
+        self.solution_choice = QComboBox()
+        self.solution_choice.setAccessibleName("所用解法")
+        self.begin_button = QPushButton("开始作答")
+        self.begin_button.clicked.connect(lambda: self.begin())
+        self.selection_row = QWidget()
+        selection = QHBoxLayout(self.selection_row)
+        selection.setContentsMargins(0, 0, 0, 0)
+        selection.addWidget(QLabel("我用的解法："))
+        selection.addWidget(self.solution_choice, 1)
+        selection.addWidget(self.begin_button)
+        self.selection_row.hide()
+
+        self.answer_box = QWidget()
+        self.answer_layout = QVBoxLayout(self.answer_box)
+        self.answer_layout.setContentsMargins(0, 0, 0, 0)
+        self.answer_box.hide()
+        self.hint_view = QLabel()
+        self.hint_view.setWordWrap(True)
+        self.hint_view.setTextFormat(Qt.TextFormat.PlainText)
+        self.hint_view.hide()
+        self.hint_button = QPushButton("再给一级提示")
+        self.hint_button.clicked.connect(self.reveal_hint)
+        self.submit_button = QPushButton("提交答案")
+        self.submit_button.setProperty("variant", "primary")
+        self.submit_button.clicked.connect(self.submit)
+        self.answer_row = QWidget()
+        actions = QHBoxLayout(self.answer_row)
+        actions.setContentsMargins(0, 0, 0, 0)
+        actions.addWidget(self.hint_button)
+        actions.addWidget(self.submit_button)
+        actions.addStretch()
+        self.answer_row.hide()
+
+        self.result_view = RichText()
+        self.result_view.hide()
+        self.extra = QLabel()
+        self.extra.setWordWrap(True)
+        self.extra.setTextFormat(Qt.TextFormat.PlainText)
+        self.extra.hide()
+        self.back_button = QPushButton("回学主知识点")
+        self.back_button.clicked.connect(self.back_to_study)
+        self.back_button.hide()
+        self.next_button = QPushButton("下一题")
+        self.next_button.clicked.connect(self.next_question)
+        self.next_button.hide()
+        footer = QHBoxLayout()
+        footer.addWidget(self.next_button)
+        footer.addWidget(self.back_button)
+        footer.addStretch()
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.status)
+        layout.addLayout(picker)
+        layout.addWidget(self.face, 1)
+        layout.addWidget(self.selection_row)
+        layout.addWidget(self.answer_box)
+        layout.addWidget(self.hint_view)
+        layout.addWidget(self.answer_row)
+        layout.addWidget(self.result_view, 1)
+        layout.addWidget(self.extra)
+        layout.addLayout(footer)
+
+    # ---------- state ----------
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.reload()
+
+    def reload(self):
+        context = (self.module(), self.drafts())
+        changed = context != self.context
+        self.context = context
+        if changed:
+            self.service.discard()
+            self.show_idle("选择一条套路，开始同法练习。")
+        try:
+            if self.service.pending_is_locked():
+                self.service.discard()
+                self.show_idle("原题属于尚未交卷的模考，请重新选题。")
+                return
+            self.load_strategies()
+            if changed and self.attempt is None:
+                resumed = self.service.unfinished(drafts=self.drafts())
+                if resumed:
+                    self.show_question(resumed)
+                    self.begin(resumed["attempt_id"], resumed["selection"], resumed["hints"])
+        except ERRORS as error:
+            self.show_idle(f"暂时无法读取同法练习：{error}")
+
+    def load_strategies(self):
+        current = self.strategy_choice.currentData()
+        self.strategy_choice.clear()
+        for item in self.service.strategies(self.module(), drafts=self.drafts()):
+            label = f"{item['title']}（{item['question_count']} 题）"
+            self.strategy_choice.addItem(label, item["id"])
+        if self.strategy_choice.count():
+            index = self.strategy_choice.findData(current)
+            self.strategy_choice.setCurrentIndex(index if index >= 0 else 0)
+            self.start_button.setEnabled(True)
+            return
+        self.strategy_choice.setPlaceholderText("本模块暂无套路")
+        self.start_button.setEnabled(False)
+        message = "本模块还没有经过验证的套路练习。"
+        if not self.drafts():
+            message += "可开启「查看待审核内容」，体验已标注的原创样例。"
+        self.status.setText(message)
+
+    def show_idle(self, message):
+        self.view = None
+        self.attempt = None
+        self.hints = []
+        self.missing_images = False
+        self.face.setPlainText("")
+        self.face.hide()
+        self.selection_row.hide()
+        self.answer_box.hide()
+        self.answer_row.hide()
+        self.hint_view.hide()
+        self.result_view.setPlainText("")
+        self.result_view.hide()
+        self.extra.hide()
+        self.back_button.hide()
+        self.next_button.hide()
+        self.status.setText(message)
+
+    # ---------- question ----------
+
+    def start_practice(self):
+        strategy_id = self.strategy_choice.currentData()
+        if not strategy_id:
+            return
+        self.show_idle("正在准备题目…")
+        try:
+            view = self.service.next_question(strategy_id, drafts=self.drafts())
+        except ERRORS as error:
+            self.show_idle(f"暂时无法读取同法练习题：{error}")
+            return
+        if view is None:
+            self.show_idle("这条套路暂时没有可练的题目。")
+            return
+        self.show_question(view)
+
+    def show_question(self, view):
+        self.view = view
+        self.attempt = None
+        self.hints = []
+        images = {}
+        for identifier in view["assets"]:
+            try:
+                path = self.service.repo.asset_path(identifier)
+                images[f"xc-asset:{identifier}"] = read_raster(path) if path else None
+            except (OSError, ValueError, RuntimeError):
+                images[f"xc-asset:{identifier}"] = None
+        self.missing_images = any(image is None or image.isNull() for image in images.values())
+        message = "先选择你打算用的解法，再开始作答。"
+        if view["draft"]:
+            message += " 当前为待审核资料预览。"
+        if self.missing_images:
+            message += " 部分附图不可用，请换一题。"
+        self.status.setText(message)
+        self.face.markdown(view["body"], images=images)
+        self.face.show()
+        self.solution_choice.clear()
+        for item in view["solutions"]:
+            self.solution_choice.addItem(item["title"], item["strategy_id"])
+        self.solution_choice.addItem(NO_STRATEGY, None)
+        self.solution_choice.setCurrentIndex(-1)
+        self.selection_row.show()
+        self.begin_button.setEnabled(not self.missing_images)
+        self.next_button.setText("换一题")
+        self.next_button.show()
+
+    def next_question(self):
+        self.start_practice()
+
+    # ---------- answering ----------
+
+    def begin(self, attempt_id=None, selection=None, hints=()):
+        if self.view is None:
+            return
+        if attempt_id is None:
+            if self.solution_choice.currentIndex() < 0:
+                self.status.setText("请先选择你用的解法；不用套路也请选最后一项。")
+                return
+            try:
+                attempt_id = self.service.begin(self.solution_choice.currentData(), drafts=self.drafts())
+            except ERRORS as error:
+                self.status.setText(f"无法开始作答：{error}")
+                return
+        self.attempt = attempt_id
+        self.hints = list(hints)
+        self.started = monotonic()
+        self.selection_row.hide()
+        self.build_answers()
+        self.render_hints()
+        self.answer_row.show()
+        self.next_button.hide()
+        self.status.setText("作答中。提示会记录在这次练习里。")
+
+    def build_answers(self):
+        while self.answer_layout.count():
+            item = self.answer_layout.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
+        self.inputs = []
+        if self.choices:
+            self.choices.deleteLater()
+        self.choices = QButtonGroup(self)
+        question = self.view["question"]
+        if question["question_type"] == "calculation":
+            field = QLineEdit()
+            field.setPlaceholderText("填写计算结果")
+            field.setAccessibleName("作答内容")
+            self.answer_layout.addWidget(field)
+            self.inputs.append(field)
+        else:
+            multiple = question["question_type"] == "multiple_choice"
+            self.choices.setExclusive(not multiple)
+            for option in question["options"]:
+                widget = QCheckBox if multiple else QRadioButton
+                text = option.get("text") or option.get("alt") or option.get("latex", "")
+                field = widget(f"{option['key']}  {text}")
+                field.setProperty("answer", option["key"])
+                self.choices.addButton(field)
+                self.answer_layout.addWidget(field)
+                self.inputs.append(field)
+        self.answer_box.show()
+
+    def current_answer(self):
+        question = self.view["question"]
+        if question["question_type"] == "calculation":
+            return self.inputs[0].text().strip()
+        keys = [button.property("answer") for button in self.choices.buttons() if button.isChecked()]
+        if question["question_type"] == "multiple_choice":
+            return keys
+        return keys[0] if keys else None
+
+    def reveal_hint(self):
+        if self.attempt is None:
+            return
+        try:
+            hint = self.service.reveal_hint(self.attempt, len(self.hints) + 1, drafts=self.drafts())
+        except ERRORS as error:
+            self.status.setText(str(error))
+            return
+        self.hints.append(hint)
+        self.render_hints()
+
+    def render_hints(self):
+        if not self.hints:
+            self.hint_view.hide()
+            return
+        lines = [f"提示 {hint['level']}（{SOURCE_TITLES.get(hint['source_kind'], hint['source_kind'])}）：{hint['text']}"
+                 for hint in self.hints]
+        self.hint_view.setText("\n".join(lines))
+        self.hint_view.show()
+
+    def submit(self):
+        if self.attempt is None:
+            return
+        answer = self.current_answer()
+        if not answer:
+            self.status.setText("请先作答。")
+            return
+        try:
+            self.service.training.save_answer(self.attempt, answer, int((monotonic() - self.started) * 1000))
+            self.service.training.submit(self.attempt)
+            result = self.service.result(self.attempt, drafts=self.drafts())
+        except ERRORS as error:
+            self.status.setText(f"无法提交：{error}")
+            return
+        if result is None:
+            self.show_idle("这次练习已不可查看，请重新开始。")
+            return
+        self.show_result(result)
+
+    # ---------- result ----------
+
+    def show_result(self, result):
+        self.answer_box.hide()
+        self.answer_row.hide()
+        self.hint_view.hide()
+        self.face.hide()
+        lines = [f"**{'作答正确' if result['correct'] else '作答错误'}**",
+                 f"提示 {result['hint_count']} 次；"
+                 f"{'独立作答' if result['independent_answer'] else '提示后作答'}。"]
+        if result["revision_drift"]:
+            lines.append("题目已修订，以上解析对应你作答时的版本。")
+        for item in result["solutions"]:
+            origin = "第三方解析" if item["origin"] == "source_analysis" else "自研解析"
+            draft = "（待审核）" if item["status"] != "published" else ""
+            lines.append(f"### {ROLE_TITLES.get(item['role'], item['role'])} · {origin}{draft}")
+            for layer in item["layers"]:
+                lines.append(f"**{layer['name']}**\n\n{layer['content']}")
+        if not result["solutions"]:
+            lines.append("本题暂无已登记的分层解析。")
+        self.result_view.markdown("\n\n".join(lines))
+        self.result_view.show()
+
+        extra = []
+        for example in result["counterexamples"]:
+            extra.append(f"反例：{example['description']}")
+        for group in result["variations"]:
+            relation = {"original": "原题", "variant": "变式", "counterexample": "反例"}.get(group["relation"],
+                                                                                         group["relation"])
+            extra.append(f"变式组「{group['title']}」（本题为{relation}）："
+                         + "；".join(f"{member['kind']} {member['id']} · {member['relation']}"
+                                     for member in group["members"]))
+            extra.extend(f"  改变条件：{item}" for item in group["changed_conditions"])
+        self.extra.setText("\n".join(extra))
+        self.extra.setVisible(bool(extra))
+        self.back_button.setVisible(bool(result["back_to_study"]["node_id"]))
+        self.next_button.setText("下一题")
+        self.next_button.show()
+        self.status.setText("已提交。解析、反例与变式见下。")
+
+    def back_to_study(self):
+        if self.attempt is None:
+            return
+        try:
+            result = self.service.result(self.attempt, drafts=self.drafts())
+        except ERRORS as error:
+            self.status.setText(f"暂时无法读取回学信息：{error}")
+            return
+        node_id = (result or {}).get("back_to_study", {}).get("node_id")
+        if node_id:
+            self.open_knowledge(node_id)

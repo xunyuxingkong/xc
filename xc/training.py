@@ -55,7 +55,9 @@ class TrainingService:
                                                                  'review_states', 'legacy_answers', 'favorite_questions',
                                                                  'favorite_references', 'learning_plan', 'memory_cards',
                                                                  'memory_card_events', 'xc_schema_migrations',
-                                                                 'drill_sets', 'drill_items', 'recognition_events'}, existed=existed)
+                                                                 'drill_sets', 'drill_items', 'recognition_events',
+                                                                 'attempt_context', 'strategy_hint_events',
+                                                                 'mistake_reason_events'}, existed=existed)
             conn.execute("PRAGMA journal_mode=WAL")
             quoted_backup = conn.execute('SELECT quote(?)', (str(backup) if backup else None,)).fetchone()[0]
             script = """
@@ -138,11 +140,43 @@ class TrainingService:
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
                 CREATE INDEX IF NOT EXISTS recognition_module ON recognition_events(module, created_at);
+                -- 同法练习：只记录用户实际选定的解法与真实发出的提示。
+                -- 旧作答没有这里的行，统计时按 unknown 处理，不补假事件。
+                CREATE TABLE IF NOT EXISTS attempt_context (
+                    attempt_id TEXT PRIMARY KEY REFERENCES attempts(id),
+                    practice_kind TEXT NOT NULL CHECK (practice_kind IN ('strategy')),
+                    occurrence_id TEXT, strategy_id TEXT, link_id TEXT,
+                    hint_count INTEGER NOT NULL DEFAULT 0 CHECK (hint_count >= 0),
+                    independent_answer INTEGER NOT NULL DEFAULT 1 CHECK (independent_answer IN (0,1)),
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS strategy_hint_events (
+                    id TEXT PRIMARY KEY, attempt_id TEXT NOT NULL REFERENCES attempts(id),
+                    question_id TEXT NOT NULL, question_revision INTEGER NOT NULL,
+                    strategy_id TEXT NOT NULL, level INTEGER NOT NULL CHECK (level >= 1),
+                    source_kind TEXT NOT NULL, source_ref TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(attempt_id, level)
+                );
+                CREATE INDEX IF NOT EXISTS strategy_hint_attempt ON strategy_hint_events(attempt_id, level);
+                CREATE INDEX IF NOT EXISTS attempt_context_strategy ON attempt_context(strategy_id);
+                -- 错因事件：自由文本理由保留在 review.reason，事件只记 user 来源的可解释标签。
+                -- 旧记录没有事件行，统计按 unknown 处理，不倒推、不补假事件。
+                CREATE TABLE IF NOT EXISTS mistake_reason_events (
+                    id INTEGER PRIMARY KEY, attempt_id TEXT NOT NULL REFERENCES attempts(id),
+                    reason_code TEXT NOT NULL,
+                    source TEXT NOT NULL CHECK (source IN ('user','derived')),
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(attempt_id, source)
+                );
+                CREATE INDEX IF NOT EXISTS mistake_reason_source ON mistake_reason_events(source, reason_code);
                 -- MIGRATION_LOG
                 COMMIT;
             """
             log = (f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('training',3,{quoted_backup});"
-                   f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('recognition',1,{quoted_backup});")
+                   f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('recognition',1,{quoted_backup});"
+                   f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('strategy_practice',1,{quoted_backup});"
+                   f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('learning_stats',1,{quoted_backup});")
             conn.executescript(script.replace('-- MIGRATION_LOG', log))
             conn.execute("UPDATE xc_schema_migrations SET version=max(version,3), backup_file=COALESCE(backup_file,?) "
                          "WHERE component='training'", (str(backup) if backup else None,))
@@ -157,9 +191,16 @@ class TrainingService:
             conn.execute("PRAGMA foreign_keys=ON")
             yield conn
 
-    def start(self, question, *, retry=False, materials=(), drill=None, recognition=None):
+    def start(self, question, *, retry=False, materials=(), drill=None, recognition=None, strategy=None):
         if not is_gradable(question):
             raise ValueError(f"题目答案状态为 {question.get('answer_status')}，不能进入自动计分练习：{question['id']}")
+        if sum(value is not None for value in (drill, recognition, strategy)) > 1:
+            raise ValueError("一次练习只能绑定题集、辨型记录或同法练习中的一种。")
+        if strategy is not None:
+            selected = strategy.get("strategy_id")
+            if not isinstance(strategy, dict) or (selected is not None and
+                                                  (not isinstance(selected, str) or not selected.strip())):
+                raise ValueError("同法练习记录的解法字段无效。")
         with self._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
             if recognition is not None:
@@ -185,12 +226,16 @@ class TrainingService:
                 if item["question_revision"] != question.get("revision", 1):
                     raise ValueError("题库已更新，无法开始此版本的题位。可跳过本题或重新组题集。")
                 previous = None
+            elif strategy is not None:
+                previous = None
             else:
                 previous = None if retry else conn.execute(
                     """SELECT id FROM attempts WHERE question_id=? AND NOT EXISTS (
                         SELECT 1 FROM drill_items WHERE drill_items.attempt_id=attempts.id
                     ) AND NOT EXISTS (
                         SELECT 1 FROM recognition_events WHERE recognition_events.attempt_id=attempts.id
+                    ) AND NOT EXISTS (
+                        SELECT 1 FROM attempt_context WHERE attempt_context.attempt_id=attempts.id
                     ) ORDER BY rowid DESC LIMIT 1""", (question["id"],)).fetchone()
             if previous:
                 return previous["id"]
@@ -203,6 +248,13 @@ class TrainingService:
                              (attempt_id, *drill))
             if recognition is not None:
                 conn.execute("UPDATE recognition_events SET attempt_id=? WHERE id=?", (attempt_id, recognition))
+            if strategy is not None:
+                selected = strategy.get("strategy_id")
+                conn.execute("""INSERT INTO attempt_context(attempt_id,practice_kind,occurrence_id,strategy_id,link_id)
+                                VALUES (?,'strategy',?,?,?)""",
+                             (attempt_id, strategy.get("occurrence_id"),
+                              selected.strip() if isinstance(selected, str) else None,
+                              strategy.get("link_id")))
             return attempt_id
 
     def resume(self, attempt_id):
@@ -238,6 +290,12 @@ class TrainingService:
                     raise ValueError("这个题位已经处理过。")
                 conn.execute("UPDATE attempts SET correct=?, submitted_at=CURRENT_TIMESTAMP WHERE id=?",
                              (correct, attempt_id))
+                context = conn.execute("SELECT hint_count FROM attempt_context WHERE attempt_id=?",
+                                       (attempt_id,)).fetchone()
+                if context:
+                    # 独立作答与提示后作答分开；旧作答没有这行，保持 unknown。
+                    conn.execute("UPDATE attempt_context SET independent_answer=? WHERE attempt_id=?",
+                                 (int(context["hint_count"] == 0), attempt_id))
                 if not correct:
                     first_interval = self._review_intervals(conn)[0]
                     conn.execute("INSERT INTO review(attempt_id,due,interval_days) VALUES (?,date('now','localtime',?),?)",
@@ -253,6 +311,56 @@ class TrainingService:
     def finish_drill(conn, set_id):
         conn.execute("""UPDATE drill_sets SET status='finished' WHERE id=? AND NOT EXISTS (
                        SELECT 1 FROM drill_items WHERE set_id=drill_sets.id AND state='pending')""", (set_id,))
+
+    HINT_SOURCES = ("strategy_condition", "strategy_exclusion", "strategy_step")
+
+    def record_hint(self, attempt_id, *, question_id, question_revision, strategy_id, level, source_kind, source_ref):
+        """Record one revealed hint. The same level is never counted twice."""
+        if type(level) is not int or level < 1:
+            raise ValueError("提示级别无效。")
+        if source_kind not in self.HINT_SOURCES:
+            raise ValueError("提示来源无效。")
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (question_id, strategy_id, source_ref)):
+            raise ValueError("提示记录缺少来源信息。")
+        with self._connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            attempt = conn.execute("SELECT question_id, revision, submitted_at FROM attempts WHERE id=?",
+                                   (attempt_id,)).fetchone()
+            context = conn.execute("SELECT strategy_id FROM attempt_context WHERE attempt_id=?",
+                                   (attempt_id,)).fetchone()
+            if not attempt or not context:
+                raise ValueError("这道题不是同法练习，无法记录提示。")
+            if context["strategy_id"] is None:
+                raise ValueError("未选定解法，不能记录提示。")
+            if attempt["submitted_at"]:
+                raise ValueError("已提交的作答不能追加提示。")
+            if (attempt["question_id"] != question_id or attempt["revision"] != question_revision
+                    or context["strategy_id"] != strategy_id):
+                raise ValueError("提示与当前作答记录不一致。")
+            existing = conn.execute("SELECT id FROM strategy_hint_events WHERE attempt_id=? AND level=?",
+                                    (attempt_id, level)).fetchone()
+            if existing:
+                return existing["id"]
+            event_id = uuid4().hex
+            conn.execute("""INSERT INTO strategy_hint_events(id,attempt_id,question_id,question_revision,
+                            strategy_id,level,source_kind,source_ref) VALUES (?,?,?,?,?,?,?,?)""",
+                         (event_id, attempt_id, question_id, question_revision, strategy_id, level,
+                          source_kind, source_ref))
+            conn.execute("UPDATE attempt_context SET hint_count=(SELECT COUNT(*) FROM strategy_hint_events "
+                         "WHERE attempt_id=?) WHERE attempt_id=?", (attempt_id, attempt_id))
+            return event_id
+
+    def hint_events(self, attempt_id):
+        with self._connection() as conn:
+            return [dict(row) for row in conn.execute(
+                "SELECT * FROM strategy_hint_events WHERE attempt_id=? ORDER BY level", (attempt_id,))]
+
+    def attempt_context(self, attempt_id):
+        """Recorded practice context of one attempt; older attempts have none (unknown)."""
+        with self._connection() as conn:
+            row = conn.execute("SELECT * FROM attempt_context WHERE attempt_id=?", (attempt_id,)).fetchone()
+        return dict(row) if row else None
 
     def history(self):
         with self._connection() as conn:
@@ -335,7 +443,8 @@ class TrainingService:
                                     'WHERE submitted_at IS NULL AND rowid=(SELECT max(b.rowid) FROM attempts b '
                                     'WHERE b.question_id=a.question_id AND NOT EXISTS ('
                                     'SELECT 1 FROM drill_items i WHERE i.attempt_id=b.id) AND NOT EXISTS ('
-                                    'SELECT 1 FROM recognition_events r WHERE r.attempt_id=b.id)) ORDER BY rowid DESC'):
+                                    'SELECT 1 FROM recognition_events r WHERE r.attempt_id=b.id) AND NOT EXISTS ('
+                                    'SELECT 1 FROM attempt_context c WHERE c.attempt_id=b.id)) ORDER BY rowid DESC'):
                 question = json.loads(row['snapshot'])
                 if (module is None or question['module'] == module) and (drafts or question['status'] == 'published'):
                     result.append(dict(id=row['id'], question_id=row['question_id'], module=question['module'],
@@ -515,8 +624,23 @@ class TrainingService:
             conn.execute("INSERT OR REPLACE INTO review_states VALUES (?,'mastered')", (attempt_id,))
 
     def set_reason(self, attempt_id, reason):
+        text = reason.strip()[:500]
         with self._connection() as conn:
-            conn.execute("UPDATE review SET reason=? WHERE attempt_id=?", (reason.strip(), attempt_id))
+            conn.execute("BEGIN IMMEDIATE")
+            result = conn.execute("UPDATE review SET reason=? WHERE attempt_id=?", (text, attempt_id))
+            if result.rowcount:
+                conn.execute("""INSERT INTO mistake_reason_events(attempt_id,reason_code,source)
+                                VALUES (?,?,'user') ON CONFLICT(attempt_id,source) DO UPDATE SET
+                                reason_code=excluded.reason_code, created_at=CURRENT_TIMESTAMP""",
+                             (attempt_id, text))
+
+    def mistake_reasons(self, *, source='user'):
+        if source not in {'user', 'derived'}:
+            raise ValueError('错因来源无效。')
+        with self._connection() as conn:
+            return [dict(row) for row in conn.execute(
+                'SELECT attempt_id,reason_code,source,created_at FROM mistake_reason_events '
+                'WHERE source=? ORDER BY created_at,attempt_id', (source,))]
 
     def review(self, attempt_id, correct):
         with self._connection() as conn:

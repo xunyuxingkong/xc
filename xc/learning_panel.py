@@ -6,11 +6,12 @@ from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit,
     QDateEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
-    QTabWidget, QVBoxLayout, QWidget,
+    QTabWidget, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from scripts.catalog import MODULES
 from .ui_common import ROLE, placeholder
+from .learning.analytics import LearningAnalytics
 from .learning.recall import MemoryCardPanel
 from .learning_export import export_records_csv, export_records_json
 from .learning_metrics import knowledge_coverage
@@ -25,6 +26,7 @@ class LearningPanel(QWidget):
         super().__init__()
         self.practice, self.module, self.drafts = practice, module, drafts
         self.training = practice.training
+        self.analytics = LearningAnalytics(practice.repo, self.training)
         self.history = QListWidget()
         self.history.itemActivated.connect(self.show_history_detail)
         self.history_rows = []
@@ -122,13 +124,18 @@ class LearningPanel(QWidget):
         date_filters.addStretch()
         summary_layout.addLayout(date_filters)
         summary_layout.addWidget(self.stats)
+        self.analytics_view = QTextEdit()
+        self.analytics_view.setReadOnly(True)
+        self.analytics_view.setObjectName("Caption")
+        summary_layout.addWidget(self.analytics_view)
         self.trend = TrendChart()
         summary_layout.addWidget(self.trend)
         summary_layout.addStretch()
+        self.summary_page = summary
         self.tabs.addTab(summary, "学习统计")
         self.memory_page = MemoryCardPanel(self.practice.repo, self.training, module, drafts)
         self.tabs.addTab(self.memory_page, "公式与规则记忆卡")
-        self.tabs.currentChanged.connect(self.reload_memory_cards)
+        self.tabs.currentChanged.connect(self._tab_changed)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
@@ -182,7 +189,10 @@ class LearningPanel(QWidget):
         if not self.reviews.count():
             self.reviews.addItem(placeholder("暂无待复习题目。答错的题会自动进入复习计划。"))
         self.refresh_statistics()
-        self.reload_memory_cards()
+        if self.tabs.currentWidget() is self.summary_page:
+            self.refresh_analytics()
+        else:
+            self.reload_memory_cards()
 
     def _reload_history_categories(self):
         category_id = self.history_category.currentData()
@@ -312,6 +322,102 @@ class LearningPanel(QWidget):
         self.stats.setText(f"{label} · {source_label}\n已做不同题目 {items['questions']} 道\n"
                            f"首次正确 {first}，重做正确 {repeated}\n平均有效用时 {average}\n"
                            f"{coverage_label}")
+
+    def _tab_changed(self, *_):
+        if self.tabs.currentWidget() is self.summary_page:
+            self.refresh_analytics()
+        else:
+            self.reload_memory_cards()
+
+    @staticmethod
+    def _sample_label(sample):
+        if sample["sufficient"]:
+            return f"样本 {sample['total']}"
+        return f"缺数据（样本 {sample['total']} < {sample['minimum']}）"
+
+    def refresh_analytics(self):
+        """Render the D3-04 view from one consistent read of saved events."""
+        module, drafts = self.module(), self.drafts()
+        try:
+            frequency = self.analytics.exam_frequency(module=module, drafts=drafts)
+            answers = self.analytics.answer_stats(module=module, drafts=drafts)
+            methods = self.analytics.method_mastery(module=module, drafts=drafts)
+            recognition = self.analytics.recognition_stats(module=module, drafts=drafts)
+            reasons = self.analytics.reason_stats(module=module, drafts=drafts)
+            drills = self.analytics.drill_stats(module=module)
+            advice = self.analytics.suggestions(module=module, drafts=drafts)
+        except (sqlite3.Error, ValueError, KeyError) as exc:
+            self.analytics_view.setPlainText(f"统计读取失败：{exc}")
+            return
+
+        lines = [f"口径：{'草稿与正式' if drafts else '仅正式'} · 索引修订 {frequency['index_revision']}"]
+        lines.append("【考频：已核验卷位，题次与独立题分开】")
+        lines.append(f"已找到 {frequency['papers']} 卷 · 题次 {frequency['slots']} · 独立题 {frequency['questions']} · "
+                     f"缺题位 {frequency['missing_slots']} · 未分类 {frequency['unclassified_slots']} · "
+                     f"{self._sample_label(frequency['sample'])}")
+        if frequency["coverage"]:
+            coverage = frequency["coverage"]
+            lines.append(f"题位完整率：可展示 {coverage['observed_slots']} / 有依据 {coverage['expected_slots']}"
+                         f"（缺 {coverage['missing_slots']}）")
+        else:
+            lines.append(f"有依据题位 {frequency['expected_slots'] or '未知'}；分母未知时只显示找到数量。")
+        for key, title in (("primary_nodes", "主考点"), ("related_nodes", "关联知识"), ("strategies", "方法覆盖")):
+            rows = frequency[key][:4]
+            if rows:
+                detail = "；".join(
+                    f"{row.get('node_id') or row.get('strategy_id')} 题次{row['slots']}/独立题{row['questions']}"
+                    for row in rows)
+                lines.append(f"{title}：{detail}")
+        if frequency["by_year"]:
+            lines.append("按年度：" + "；".join(
+                f"{row['key']} {row['slots']}题次/{row['questions']}独立题" for row in frequency["by_year"]))
+
+        lines.append("")
+        lines.append("【作答与用时：训练与考试分开】")
+        first, repeat = answers["first"], answers["repeat"]
+        lines.append(f"训练提交 {answers['attempts']} · 独立题 {answers['questions']} · {self._sample_label(answers['sample'])}")
+        lines.append(f"首次正确 {first['correct']}/{first['count']}"
+                     + (f"（{first['accuracy']:.0%}）" if first["count"] else "（缺数据）")
+                     + f"；重做正确 {repeat['correct']}/{repeat['count']}"
+                     + (f"（{repeat['accuracy']:.0%}）" if repeat["count"] else "（缺数据）"))
+        elapsed = answers["elapsed"]
+        if elapsed["sample"]:
+            timing_sample = self._sample_label(dict(total=elapsed["sample"], minimum=5,
+                                                    sufficient=elapsed["sample_sufficient"]))
+            lines.append(f"用时中位数 {elapsed['median_ms']/1000:.1f} 秒 · "
+                         f"P25 {elapsed['p25_ms']/1000:.1f} · P75 {elapsed['p75_ms']/1000:.1f} · {timing_sample}")
+        else:
+            lines.append("有效用时：缺数据（无实测记录）")
+
+        lines.append("")
+        lines.append("【方法掌握：只计用户实际选定解法】")
+        if methods["entries"]:
+            for row in methods["entries"][:4]:
+                lines.append(f"{row['title']}（{row['strategy_id']}）：提交 {row['submitted']} · 正确 {row['correct']} · "
+                             f"独立正确 {row['independent']} · 用过提示 {row['hinted']} · {self._sample_label(row['sample'])}")
+        else:
+            lines.append("暂无用户选定解法的作答；题目关联一个方法不算掌握证据。")
+        lines.append(f"旧记录无法判定是否用了套路：{methods['legacy_unknown_attempts']} 条（unknown，不补事件）")
+
+        lines.append("")
+        lines.append("【辨型与错因】")
+        if recognition["entries"]:
+            for row in recognition["entries"]:
+                lines.append(f"{row['verification']}：辨型命中 {row['correct']}/{row['events']} · "
+                             f"解题正确 {row['answer_correct']}/{row['answered']} · {self._sample_label(row['sample'])}")
+        else:
+            lines.append("辨型：缺数据（未提交辨型不计失败）")
+        lines.append("错因：" + ("；".join(f"{row['reason_code']} {row['count']}" for row in reasons["reasons"][:4])
+                                or "缺数据") + f" · 未记录 {reasons['unknown_attempts']} 条")
+        lines.append(f"题集：{drills['sets_count']} 组 · {drills['answered']} 题已答 / {drills['skipped']} 题跳过")
+
+        lines.append("")
+        lines.append("【学习建议：仅事实与规则，不生成预测分数】")
+        for item in advice["items"][:6]:
+            lines.append(f"· [{item['kind']}] {item['title']}：{' / '.join(item['evidence'])}"
+                         f"（{self._sample_label(item['sample'])}）")
+        lines.append("历史频率只作学习参考；样本不足显示事实，不调用 AI 或生成预测。")
+        self.analytics_view.setPlainText("\n".join(lines))
 
     def _selected_node_ids(self):
         category_id = self.history_category.currentData()
