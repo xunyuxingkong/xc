@@ -1,23 +1,58 @@
 """Answer-safe projections shared by the index, the client and the training services.
 
 The index stores complete records. Everything that leaves the repository for
-display must pass through one of these projections so that answers, grading
+display must pass through one of these projections, so that answers, grading
 rules, explanations and per-paper answer mappings never reach a preview.
+
+The projections are allow-lists: a field that is not named here is dropped even
+if a future schema adds it. A deny-list would silently pass new fields through
+the first time someone extends the schema.
 """
 
-HIDDEN_QUESTION_FIELDS = frozenset({"correct_answer", "solutions", "grading", "pitfalls", "explanation_status"})
-HIDDEN_OCCURRENCE_FIELDS = frozenset({"answer_in_paper", "option_key_map"})
+# Fields a reader may see while practising. Deliberately absent:
+#   correct_answer, solutions, grading, pitfalls  -- the answer itself
+#   explanation_status                            -- hints that an explanation exists
+#   answer_dispute_reason                         -- free text that often quotes the answer
+#   content_hash                                  -- internal cache key, no display value
+PUBLIC_QUESTION_FIELDS = frozenset({
+    "id", "schema_version", "module", "source", "stem", "options", "question_type",
+    "primary_node_id", "related_node_ids", "method_ids", "difficulty",
+    "target_time_seconds", "assets", "status", "revision", "group_id", "material_ids",
+    "paper_refs", "source_ref", "answer_status", "node_links",
+    # Runtime-only field written into attempt snapshots, not part of the schema.
+    "materials",
+})
+PUBLIC_OCCURRENCE_FIELDS = frozenset({
+    "schema_version", "id", "paper_id", "slot_key", "ordinal", "source_number",
+    "number_basis", "module", "module_basis", "question_id", "question_revision",
+    "completeness", "reason", "material_ids", "group_id", "source_locator",
+    "source_ref", "status", "revision",
+})
+PUBLIC_ANALYSIS_FIELDS = frozenset({
+    "schema_version", "id", "question_id", "question_revision", "solution_key", "role",
+    "origin", "status", "revision", "source_ref",
+})
 GRADABLE_ANSWER_STATUS = "provided"
+ANSWER_STATUS_LABELS = {
+    "provided": "答案已提供",
+    "unknown": "答案待补",
+    "disputed": "答案有争议",
+    "ambiguous": "答案不唯一",
+}
+
+
+def _allowlisted(record, fields):
+    return {key: value for key, value in record.items() if key in fields}
 
 
 def public_question(question):
     """A question without its answer, grading rule or explanation."""
-    return {key: value for key, value in question.items() if key not in HIDDEN_QUESTION_FIELDS}
+    return _allowlisted(question, PUBLIC_QUESTION_FIELDS)
 
 
 def public_occurrence(occurrence):
     """A paper slot without the answer printed in that paper or its option mapping."""
-    return {key: value for key, value in occurrence.items() if key not in HIDDEN_OCCURRENCE_FIELDS}
+    return _allowlisted(occurrence, PUBLIC_OCCURRENCE_FIELDS)
 
 
 def public_paper_question(question, occurrence):
@@ -40,10 +75,18 @@ def public_paper_question(question, occurrence):
 
 
 def analysis_outline(analysis):
-    """Analysis metadata with the layer names but without any solution text."""
-    outline = {key: value for key, value in analysis.items() if key != "layers"}
+    """Analysis metadata without solution layers, references or evidence."""
+    outline = _allowlisted(analysis, PUBLIC_ANALYSIS_FIELDS)
     outline["layers"] = sorted(analysis.get("layers", {}))
     return outline
+
+
+def answer_status_label(question):
+    """Chinese label for a question that cannot be scored, or None when it can."""
+    status = question.get("answer_status", GRADABLE_ANSWER_STATUS)
+    if status == GRADABLE_ANSWER_STATUS:
+        return None
+    return ANSWER_STATUS_LABELS.get(status, f"答案状态 {status}")
 
 
 def is_gradable(question):

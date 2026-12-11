@@ -191,7 +191,9 @@ def question_notes(repository, drafts, links=None):
         lines += ["", "## 出处", ""]
         rows = repository.question_occurrences(question["id"], drafts=drafts)
         if rows:
-            lines += [f"- [[{paper_label(row['paper'])}|{row['paper']['id']}]] 第 "
+            # Obsidian resolves a link by file name; the readable label goes after
+            # the pipe, otherwise the link would create an empty note.
+            lines += [f"- [[{row['paper']['id']}|{paper_label(row['paper'])}]] 第 "
                       f"{row['slot'].get('source_number') or row['slot'].get('slot_key')} 题"
                       for row in rows]
         else:

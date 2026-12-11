@@ -79,9 +79,15 @@ class Workbench(QWidget):
             self.reading_status.setText("")
             return
         try:
-            state, changed = self.progress.state(node)
-            self.reading_status.setText(({None: "未标记", "read": "已读", "review": "需复习"}[state]) +
-                                        (" · 内容已更新" if changed else ""))
+            record = self.progress.progress(node)
+            label = {None: "未标记", "read": "已读", "review": "需复习"}[record["state"]]
+            if record["content_changed"]:
+                label += " · 内容已更新"
+            elif record["content_changed"] is None:
+                label += " · 内容修订未校验（旧记录）"
+            if record["status_changed"]:
+                label += " · 发布状态已变更"
+            self.reading_status.setText(label)
             self.progress.save_resume(self.handbook.current, self.handbook.module(), self.handbook.scope.chapter_id,
                                       self.settings.value(f"learning/anchors/{self.handbook.current}", ""))
         except (OSError, sqlite3.Error, ValueError) as error:

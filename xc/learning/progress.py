@@ -1,4 +1,16 @@
-"""Explicit reading events stored alongside the existing learning records."""
+"""Explicit reading events stored alongside the existing learning records.
+
+Two independent facts are kept apart on purpose:
+
+* whether the text a reader actually read has changed (content revision), and
+* whether the node has been re-published or moved back to draft (publish state).
+
+Only the first one may invalidate a reading record. Backlinks such as
+``question_ids`` and navigation fields such as ``related_nodes`` change without
+the text changing, so they are excluded from the revision. A revision written by
+the previous algorithm cannot be compared with the current one; those rows are
+reported as *unchecked* instead of being silently treated as stale.
+"""
 import hashlib
 import json
 import sqlite3
@@ -6,10 +18,32 @@ from contextlib import closing
 
 from ..schema_migration import backup_before_schema_change
 
+# Bump when the set of fields below changes; stored revisions carry the tag so
+# rows written by an older algorithm are recognisable.
+REVISION_ALGORITHM = "v2"
+# Meta fields a reader actually sees. Everything else (status, question_ids,
+# methods, prerequisites, related_nodes, aliases, keywords, source_refs,
+# version) is navigation, provenance or publish state and must not invalidate a
+# reading record.
+READING_CONTENT_FIELDS = (
+    "title", "kind", "difficulty", "target_time_seconds", "formulas", "rules", "learning",
+)
+
 
 def content_revision(node):
-    content = json.dumps({'body': node['body'], 'meta': node['meta']}, ensure_ascii=False, sort_keys=True)
-    return hashlib.sha256(content.encode('utf-8')).hexdigest()
+    meta = node.get("meta", {})
+    content = {
+        "algorithm": REVISION_ALGORITHM,
+        "body": node.get("body", ""),
+        "meta": {key: meta[key] for key in READING_CONTENT_FIELDS if key in meta},
+    }
+    digest = hashlib.sha256(
+        json.dumps(content, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+    return f"{REVISION_ALGORITHM}:{digest}"
+
+
+def is_legacy_revision(value):
+    return not isinstance(value, str) or not value.startswith(f"{REVISION_ALGORITHM}:")
 
 
 class ReadingProgress:
@@ -52,11 +86,26 @@ class ReadingProgress:
                 state=excluded.state, content_revision=excluded.content_revision,
                 content_status=excluded.content_status, updated_at=CURRENT_TIMESTAMP''', values)
 
-    def state(self, node):
+    def progress(self, node):
+        """Reading record split into content drift and publish-state drift."""
         with closing(sqlite3.connect(self.database)) as conn:
-            row = conn.execute('SELECT state,content_revision FROM reading_state WHERE node_id=?',
+            row = conn.execute('SELECT state,content_revision,content_status FROM reading_state WHERE node_id=?',
                                (node['meta']['id'],)).fetchone()
-        return (row[0], row[1] != content_revision(node)) if row else (None, False)
+        if not row:
+            return {'state': None, 'content_changed': False, 'status_changed': False,
+                    'revision_kind': 'current', 'recorded_status': None}
+        state, stored, status = row
+        legacy = is_legacy_revision(stored)
+        return {'state': state,
+                'content_changed': None if legacy else stored != content_revision(node),
+                'status_changed': status != node['meta']['status'],
+                'revision_kind': 'legacy' if legacy else 'current',
+                'recorded_status': status}
+
+    def state(self, node):
+        """``(state, content_changed)``; ``content_changed`` is None for legacy rows."""
+        record = self.progress(node)
+        return record['state'], record['content_changed']
 
     def save_resume(self, node_id, module, chapter_id=None, anchor=None):
         with closing(sqlite3.connect(self.database)) as conn, conn:

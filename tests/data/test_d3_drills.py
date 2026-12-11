@@ -139,7 +139,7 @@ class PaperDrillTests(DrillFixture):
         drill = self.drills.create_from_paper("PAPER-D1-DEMO-004", drafts=True)
         item = drill["items"][0]
         self.assertEqual(item["gradable"], 0)
-        self.assertIn("unknown", item["skip_reason"])
+        self.assertEqual(item["skip_reason"], "答案待补，不可计分")
         self.assertEqual(drill["items"][0]["state"], "skipped")
         with self.assertRaises(ValueError):
             self.drills.record(drill["id"], 1, "attempt-x", True)

@@ -1,0 +1,326 @@
+# 图形题素材清单：真题原图，只供本地学习使用
+# 每条记录含 sha256、来源卷与题号、授权状态、核图状态；
+# 由 tools/publish_figures.py 生成，勿手工改 id 与 file。
+schema_version: 1
+updated_at: '2026-12-11'
+figures:
+- id: FIG-615d683069b8
+  file: assets/figures/FIG-615d683069b8.png
+  sha256: 615d683069b8d34377e080887b8090e3bbe6e625f5f854fc461fdd41800dacce
+  bytes: 75003
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 题干五个方格依次为：圆内粗十字、圆内音符、圆内横线、圆内箭头、圆内问号；选项 A 圆内一条斜线，B 圆内十字，C 圆内一个直角折线，D 空白圆
+  occurrences:
+  - paper: STAGE-PAPER-CN-2008-TONGKAO
+    title_display: 2008 年国家公务员考试《行测》（未标回忆版）
+    number: 63
+    kaodian: 数量规律-面
+  used_by:
+  - LR-FIG-01-001
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true
+- id: FIG-748ede3ccf16
+  file: assets/figures/FIG-748ede3ccf16.png
+  sha256: 748ede3ccf1619e7bc66f21ff6e953730257427ca93b953d56af62f2ab6ca5d2
+  bytes: 18683
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 六幅图编号①至⑥，均为多边形内部被直线分割：①方块内阶梯折线，②三角形内斜线，③梯形内竖线与斜线，④八边形与内接八边形，⑤方块内凸字形折线，⑥方块内两条斜线；无选项图
+  occurrences:
+  - paper: STAGE-PAPER-CN-2019-DISHIJI
+    title_display: 2019 年国家公务员考试《行测》（地市级·网友回忆版）
+    number: 80
+    kaodian: 数量规律-面
+  used_by:
+  - LR-FIG-01-001
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true
+- id: FIG-c04b2f60e0dd
+  file: assets/figures/FIG-c04b2f60e0dd.png
+  sha256: c04b2f60e0ddd830f18ccbfc53e8182fd1967722dcd698899bb7b3e67ef9371a
+  bytes: 74362
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 题干五个方格为曲线构成图形：①两个半圆加中间竖条，②涡卷形，③十字加四个小圆，④沙漏形双弧，⑤两个小圆加两条弧，第六格为问号；选项 A 三个同心圆，B 菱形套菱形，C 扇形加内弧，D 十字加外圆
+  occurrences:
+  - paper: STAGE-PAPER-CN-2013-TONGKAO
+    title_display: 2013 年国家公务员考试《行测》（未标回忆版）
+    number: 76
+    kaodian: 数量规律-线
+  used_by:
+  - LR-FIG-01-002
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true
+- id: FIG-5687491208b6
+  file: assets/figures/FIG-5687491208b6.png
+  sha256: 5687491208b603a19bc1782ae3a6fe87703acc702589a3a014b3cf7d25e19ae4
+  bytes: 44926
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 三行三列九宫格，第八格后为问号：第一行月牙、菱形、圆加尾弧；第二行双圆环、D 形加横线、田字格；第三行圆加底座横线、圆内两条弧；选项 A 圆内十字，B 竖线加圆，C 十字加方框，D 船形
+  occurrences:
+  - paper: STAGE-PAPER-CN-2012-TONGKAO
+    title_display: 2012 年国家公务员考试《行测》（未标回忆版）
+    number: 83
+    kaodian: 数量规律-线
+  used_by:
+  - LR-FIG-01-002
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true
+- id: FIG-205fc6d75873
+  file: assets/figures/FIG-205fc6d75873.png
+  sha256: 205fc6d7587337e26da8798f86da9421f184ac72634b7f00365efc5fb2bc14db
+  bytes: 58163
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 六幅图编号①至⑥，均为圆内若干直线与弧线相交：①圆内三弧交于一点，②圆内两条交叉直线，③圆内接三角形，④圆内接三角形，⑤圆内椭圆加两条直线，⑥圆内两条短线段加一条斜线；无选项图
+  occurrences:
+  - paper: STAGE-PAPER-CN-2015-DISHIJI
+    title_display: 2015 年国家公务员考试《行测》（地市级）（未标回忆版）
+    number: 78
+    kaodian: 数量规律-线
+  used_by:
+  - LR-FIG-01-002
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true
+- id: FIG-9cb3c3cda171
+  file: assets/figures/FIG-9cb3c3cda171.png
+  sha256: 9cb3c3cda1712797e9de7f976bc13f6f65e7b6c65155d691bd65aff68c8aa453
+  bytes: 17473
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 题干五个方格均为方框或网格，并有线段穿出框外：①方框加十字，②网格加多条穿出线，③方框上方一条竖线穿出、内部一条短竖线不穿出，④方框横线向左右穿出，⑤方框内十字不穿出；选项 A 竖线上下穿出，B 网格加三条竖线穿出，C 十字四向穿出，D 空白方框
+  occurrences:
+  - paper: STAGE-PAPER-CN-2008-TONGKAO
+    title_display: 2008 年国家公务员考试《行测》（未标回忆版）
+    number: 64
+    kaodian: 数量规律-线
+  used_by:
+  - LR-FIG-01-002
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true
+- id: FIG-007e47ff5ede
+  file: assets/figures/FIG-007e47ff5ede.png
+  sha256: 007e47ff5ede18f8f4ddd6cec1f2812ef56873ccd7a19fc0a6f441903d232115
+  bytes: 33093
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 题干五个方格为简笔图形：①气球，②卡车（车厢加两个轮），③三支蜡烛的烛台，④画框内多元素，⑤太阳加五个小三角，第六格为问号；选项 A 手机（屏幕加按键），B 闪电，C 水瓶，D 打开的书
+  occurrences:
+  - paper: STAGE-PAPER-CN-2011-TONGKAO
+    title_display: 2011 年国家公务员考试《行测》（未标回忆版）
+    number: 83
+    kaodian: 数量规律-素
+  used_by:
+  - LR-FIG-01-003
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true
+- id: FIG-e689755fe231
+  file: assets/figures/FIG-e689755fe231.png
+  sha256: e689755fe231c3fbc4ce5fc81e693eb6c153cafc02a71b0c28e58c4a568b5982
+  bytes: 56619
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 题干五个方格由圆圈与五角星组成：①四个圆，②两个圆加一个星，③两个星，④四个圆加一个星（上排一圆一星、下排三圆），⑤两个圆加两个星，第六格为问号；选项 A 三个圆，B 一个星加一个圆，C 三个星，D 四个星
+  occurrences:
+  - paper: STAGE-PAPER-CN-2009-TONGKAO
+    title_display: 2009 年国家公务员考试《行测》（未标回忆版）
+    number: 67
+    kaodian: 数量规律-素
+  used_by:
+  - LR-FIG-01-003
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true
+- id: FIG-dfb8bc108ef1
+  file: assets/figures/FIG-dfb8bc108ef1.png
+  sha256: dfb8bc108ef17f0eb81384712ccd0a57ba3402d44e3358e3f5961bc10e391f15
+  bytes: 56815
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 题干五个方格为三角形组合：①五边形内两条线分成三个三角形，②树形（两个三角加竖杆），③大三角内套倒小三角，④交叉三角，⑤漏斗内三角，第六格为问号；选项 A 矩形加两条对角线，B 交叉斜线，C 方框内三角，D 风车形
+  occurrences:
+  - paper: STAGE-PAPER-CN-2010-TONGKAO
+    title_display: 2010 年国家公务员考试《行测》（未标回忆版）
+    number: 56
+    kaodian: 数量规律-素
+  used_by:
+  - LR-FIG-01-003
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true
+- id: FIG-37c97738df31
+  file: assets/figures/FIG-37c97738df31.png
+  sha256: 37c97738df310fe6e06c2698d682c0ea3a3fd9479adb836a4dfe3a6fa52a0cac
+  bytes: 38444
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 六幅图编号①至⑥，均为一个圆配其它元素：①圆加穿出左侧的横线与底部竖线，②圆加底部横线与竖线，③圆加三角形与穿过的竖线，④三角形内小圆，⑤大圆内小方块接左边，⑥方框右上内接小圆；无选项图
+  occurrences:
+  - paper: STAGE-PAPER-CN-2016-DISHIJI
+    title_display: 2016 年国家公务员考试《行测》（地市级）（未标回忆版）
+    number: 76
+    kaodian: 数量规律-点
+  used_by:
+  - LR-FIG-01-004
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true
+- id: FIG-379b80aafb7a
+  file: assets/figures/FIG-379b80aafb7a.png
+  sha256: 379b80aafb7a8d16824f74ffe93d400e9d0f39c41a7b24ec324bfd26f5bbd188
+  bytes: 73003
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 题干五个方格均为圆与直线相交：①圆加内部竖线与外部斜条，②圆加穿过圆的正方形，③圆加 P 形折线，④圆加穿过圆的正方形与斜线，⑤圆加交叉三角，第六格为问号；选项 A 圆内星形交叉，B 圆加两条横线，C 圆加斜线与竖线，D 圆加斜交叉线
+  occurrences:
+  - paper: STAGE-PAPER-CN-2018-DISHIJI
+    title_display: 2018 年国家公务员考试《行测》（地市级·网友回忆版）
+    number: 71
+    kaodian: 数量规律-点
+  used_by:
+  - LR-FIG-01-004
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true
+- id: FIG-7a2b040f9cd4
+  file: assets/figures/FIG-7a2b040f9cd4.png
+  sha256: 7a2b040f9cd44f75056c12692f24f235b0700b866a417441a03731225583f74c
+  bytes: 19198
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 两组黑块图形：第一组三个（鱼尾状、风车状、第三块），第二组两个加问号；选项 A 直角钩形块，B 方块加斜切角，C 双尖角块，D 箭头块
+  occurrences:
+  - paper: STAGE-PAPER-CN-2022-DISHIJI
+    title_display: 2022 年国家公务员考试《行测》（地市级·网友回忆版）
+    number: 73
+    kaodian: 数量规律-角
+  used_by:
+  - LR-FIG-01-004
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true
+- id: FIG-04b7962c0b62
+  file: assets/figures/FIG-04b7962c0b62.png
+  sha256: 04b7962c0b628b7d37aecb62d2132676d1e6e54ed90b5ccc1268063dfd4531e2
+  bytes: 35113
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 六幅图编号①至⑥，均为两个三角形拼成的四边形：①三角形加中线，②平行四边形加对角线，③三角形加侧边窄三角，④矩形加对角线，⑤平行四边形加对角线，⑥三角形加内部一条斜线；无选项图
+  occurrences:
+  - paper: STAGE-PAPER-CN-2013-TONGKAO
+    title_display: 2013 年国家公务员考试《行测》（未标回忆版）
+    number: 81
+    kaodian: 数量规律-角
+  used_by:
+  - LR-FIG-01-004
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true
+- id: FIG-83170de2813b
+  file: assets/figures/FIG-83170de2813b.png
+  sha256: 83170de2813bb452ad7e6547f85087acc0bcc12240ff1c637ae41fda02cbd892
+  bytes: 39776
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 六幅图编号①至⑥：①圆内竖直短框，②平行四边形内交叉线，③正方形一条对角线，④两个圆以曲线相连，⑤弧边图形内分割为四块，⑥四角星内十字分割；下方无选项图
+  occurrences:
+  - paper: STAGE-PAPER-CN-2021-DISHIJI
+    title_display: 2021 年国家公务员考试《行测》（地市级·网友回忆版）
+    number: 78
+    kaodian: 数量规律-面
+  used_by:
+  - LR-FIG-01-001
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true
+- id: FIG-f86aa3e84bed
+  file: assets/figures/FIG-f86aa3e84bed.png
+  sha256: f86aa3e84bedf0f95043501150165d4f0f6834155fdddeee3a420b4f249f7546
+  bytes: 25878
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 题干五个方格为几何块咬合图形：①横向矩形内切角，②三角顶盖加梯形底座，③L 形块加斜切角，④矩形与斜块叠压，⑤梯形块加矩形块，第六格为问号；选项 A 不规则块内斜线，B 矩形内直角分割，C 立起的楔形块，D 梯形块加顶部折块
+  occurrences:
+  - paper: STAGE-PAPER-CN-2025-DISHIJI
+    title_display: 2025 年国家公务员考试《行测》（地市级·网友回忆版）
+    number: 76
+    kaodian: 数量规律-面
+  used_by:
+  - LR-FIG-01-001
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true
+- id: FIG-f923ca4c7a5b
+  file: assets/figures/FIG-f923ca4c7a5b.png
+  sha256: f923ca4c7a5b42fffd9795cb46bbe2735f8273eb80c067307091ad37191649bc
+  bytes: 61798
+  format: png
+  role: stem
+  rights_scope: local-study-only-pending-confirmation
+  verified: checked-text-image
+  verified_at: '2026-12-11'
+  alt: 题干五个方格各含四个小元素：①三角、竖线、叉、圆，②矩形、叉、竖线、圆，③矩形、叉、三角、竖线，④圆、竖线、三角、叉，⑤矩形、竖线、三角、圆，第六格为问号；选项 A 三角、圆、圆、叉，B 圆、竖线、叉、竖线，C 叉、竖线、叉、圆，D 竖线、矩形、叉、圆
+  occurrences:
+  - paper: STAGE-PAPER-CN-2012-TONGKAO
+    title_display: 2012 年国家公务员考试《行测》（未标回忆版）
+    number: 81
+    kaodian: 数量规律-素
+  used_by:
+  - LR-FIG-01-003
+  verified_by: Agent B 机器核图
+  verified_level: machine
+  pending_human_review: true

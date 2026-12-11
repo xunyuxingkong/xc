@@ -18,21 +18,21 @@
     "group": 1,
     "material": 1,
     "methods": 14,
-    "nodes": 29,
+    "nodes": 92,
     "occurrence": 0,
     "paper": 1,
     "profile": 1,
     "question": 12,
-    "references": 33,
+    "references": 286,
     "source": 3,
     "strategy_link": 0
   },
   "files": {
-    "README.md": "614beb864525163d744f352a0873ba5875183c151cae25102e21de1d763ca0f7",
+    "README.md": "23f61d5468869a248df99d58e4b851aaba931fb4478da910e9a4fa822e40c701",
     "ids/methods.json": "e6a940243209943393e5bc2ae2fa5fbd7b087f03bee4a0c30058b3067e468600",
-    "ids/nodes.json": "c75a3a5b31b41ab9be6550cffd9cc868a5709c3c54485ded702a0156e399f38b",
+    "ids/nodes.json": "4d342f48c30a16d415979dd0ce9cb6869d9a8db355e2dc42ee331c622a4cfa20",
     "ids/records.json": "b9c26d3b1ff1e9a110f99276e055f88ae5ebc76a1a53d8d4f707d17ba88d392b",
-    "ids/references.json": "1d54898f71fdc499fd98f530a9b433ef20dc0ddd0c098449155e8f07f4a26bf9",
+    "ids/references.json": "e083504c723a623801240a95d7c3cbcf5599ea01e79823945531df4c4771e0b5",
     "samples/rejected/analysis-source-origin-without-source.json": "a505e766d2062801a874e86449e22ea59074afd8681c3ab499c039aeb68e14c8",
     "samples/rejected/analysis-unknown-reference.json": "f44e7ea0f031f5b0a15ddac72472220f7b53342cc6d9c159dd62eda050575a1b",
     "samples/rejected/expectations.json": "ce2da9f1cdd0318e17adc54edcf3f447861c50068f40b6fd7c3b1241d8e3badc",
@@ -74,9 +74,9 @@
     "schemas/strategy_link.schema.json": "79c0cca906879d07b714755385bce651b0f3b9618e427828c93e5428e9e14f5d",
     "schemas/taxonomy.schema.json": "4cb04de20daaf71b552d68042a31c42fd2f6d3b6b827cb04cee47986b896cfb2",
     "schemas/variation.schema.json": "17656e4b3e01b1bd63401b8fd98d0d0f68c22c87186a2ff61b730a3f9c0a8f4f",
-    "taxonomy.yaml": "a767f9aa07b3dfe2d71fd89964ca3dd84690e71cb1ef0a491d33f411eb8b660c"
+    "taxonomy.yaml": "37c4ed5ee64dbf44acfd77603421674a77cc74520bc3b29c2c836533c58a8ff7"
   },
-  "git_head": "7bfbe247d4c7fb00a325f9501fb866c3546ab494",
+  "git_head": "516331f11f11f25bf6838da016d7192fff95d264",
   "modules": [
     "political_theory",
     "general_knowledge",

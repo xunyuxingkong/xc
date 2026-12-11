@@ -1,6 +1,6 @@
 # 行测研习室
 
-项目按 [v2.0 架构](docs/decisions/xc_architecture_v2.0.md) 迁移为全行测独立桌面客户端。目前六模块共有 29 个知识草稿、12 道题目草稿及一份原创模拟样卷，其中 16 个数量关系草稿由两份 PDF 讲义整理而来。在桌面端开启「查看待审核内容」可体验这些内容。迁移期的离线网页与草稿服务已按设计废弃并移除，正式形态只有 Qt 客户端。[v1.1](xingce_project_design_v1.1.md) 和 HTML 原型是历史设计参考。
+项目当前以 [v4.0.1 统一架构](docs/roadmap/xc_architecture_v4.0.1_unified.md) 为唯一实施依据，形态为全行测独立桌面客户端。[v2.0 架构](docs/decisions/xc_architecture_v2.0.md)、[v1.1](xingce_project_design_v1.1.md) 和 HTML 原型是历史设计参考，与 v4.0.1 冲突时以 v4.0.1 为准。目前六模块共有 29 个知识草稿、12 道题目草稿及一份原创模拟样卷，其中 16 个数量关系草稿由两份 PDF 讲义整理而来。在桌面端开启「查看待审核内容」可体验这些内容。迁移期的离线网页与草稿服务已按设计废弃并移除，正式形态只有 Qt 客户端。
 
 ## 启动桌面客户端
 
@@ -96,4 +96,4 @@ Xournal++ 路径按 `XOURNALPP_EXE` 环境变量、`tools/xournalpp/bin/`、常�
 4. 方法可参考 `templates/method.md` 编写。数学特殊公式需增加独立枚举或推导测试，并覆盖不适用情形。
 5. 运行上面的校验、数学测试和报告；检查输出后再人工审核。校验通过不自动发布。
 
-校验核对结构和引用，题目来源与知识发布仍由人工审核。已实现范围与待验收项见[桌面迁移记录](docs/decisions/0004-v2-desktop.md)，后续阶段任务与验收标准见 [v2.1 实施计划](docs/roadmap/v2.1-implementation.md)。
+校验核对结构和引用，题目来源与知识发布仍由人工审核。已实现范围与待验收项见[桌面迁移记录](docs/decisions/0004-v2-desktop.md)。当前阶段任务、验收标准与进度以 [v4.0.1 统一架构](docs/roadmap/xc_architecture_v4.0.1_unified.md) 第 14 节（D0–D4）为准；旧的 [v2.1 实施计划](docs/roadmap/v2.1-implementation.md) 仅作历史参考。D1–D3 的阶段决策记录依次见 `docs/decisions/0023` 至 `0029`。

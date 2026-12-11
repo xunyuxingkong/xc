@@ -13,6 +13,7 @@ path escape rejects the entire batch.
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path, PurePosixPath
 
 import yaml
@@ -28,12 +29,38 @@ else:
 
 FORMAT = "xc-staging-batch-v1"
 IMPORTABLE_STATUS = {"draft", "verified"}
+# New questions may hang off any knowledge node that is still in use. The batch
+# only appends the reverse link; it never rewrites a node's body or status.
+LINKABLE_NODE_STATUS = {"draft", "verified", "published"}
 # Schema name -> folder under questions/. The catalogue's record type is the
 # folder name, which is not always the schema name.
 JSONL_FOLDERS = {"question": "imported", **{record_schema(name): name for name in RECORD_TYPES}}
 # Schema name -> folder under knowledge/learning/, one declaration per file.
 YAML_FOLDERS = {"strategy": "strategies", "variation": "variations"}
 SOURCE_REGISTRY = "knowledge/sources.yaml"
+# Knowledge files are edited on Windows too, so front matter is matched with
+# either line ending and rewritten in the style the file already uses.
+FRONT_MATTER = re.compile(r"^(?:\ufeff)?---\r?\n(.*?)\r?\n---\r?\n", re.S)
+
+
+def _split_front_matter(raw):
+    """Return ``(meta, body, newline)``; the body is copied through untouched."""
+    text = raw.decode("utf-8")
+    match = FRONT_MATTER.match(text)
+    if not match:
+        raise ValueError("知识节点缺少可解析的 front matter")
+    meta = yaml.safe_load(match.group(1))
+    if not isinstance(meta, dict):
+        raise ValueError("知识节点 front matter 不是对象")
+    newline = "\r\n" if "\r\n" in match.group(0) else "\n"
+    return meta, text[match.end():], newline
+
+
+def _join_front_matter(meta, body, newline):
+    dump = yaml.safe_dump(meta, sort_keys=False, allow_unicode=True)
+    if newline == "\r\n":
+        dump = dump.replace("\n", "\r\n")
+    return ("---" + newline + dump + "---" + newline + body).encode("utf-8")
 
 
 def _digest(data):
@@ -174,8 +201,9 @@ def prepare(root, directory):
                     node = current.nodes.get(nid)
                     if not node:
                         raise ValueError(f"{where}：知识节点不存在 {nid}")
-                    if node["meta"]["status"] != "draft":
-                        raise ValueError(f"{where}：只能关联草稿知识节点 {nid}")
+                    if node["meta"]["status"] not in LINKABLE_NODE_STATUS:
+                        raise ValueError(
+                            f"{where}：知识节点状态不可关联 {nid}（{node['meta']['status']}）")
                     references.setdefault(nid, []).append(item["id"])
             elif kind == "source":
                 sources.append(item)
@@ -200,11 +228,14 @@ def prepare(root, directory):
         if relative in changes:
             raise ValueError(f"知识节点文件与批次目标冲突：{relative}")
         original = (root / relative).read_bytes()
-        header, body = original.decode("utf-8")[4:].split("\n---\n", 1)
-        meta = yaml.safe_load(header)
-        meta["question_ids"] = list(dict.fromkeys([*meta["question_ids"], *ids]))
-        changes[relative] = ("---\n" + yaml.safe_dump(meta, sort_keys=False, allow_unicode=True)
-                             + "---\n" + body).encode("utf-8")
+        meta, body, newline = _split_front_matter(original)
+        # Only the reverse link changes. Body and publish status are copied
+        # through untouched, so a published node is not re-published or edited.
+        status = meta["status"]
+        meta["question_ids"] = list(dict.fromkeys([*meta.get("question_ids", []), *ids]))
+        if meta["status"] != status:
+            raise ValueError(f"导入不得修改知识节点发布状态：{nid}")
+        changes[relative] = _join_front_matter(meta, body, newline)
         originals[relative] = original
 
     for entry in assets:

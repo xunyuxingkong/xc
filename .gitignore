@@ -12,3 +12,10 @@ previews/
 /knowledge/.obsidian/
 /knowledge/.trash/
 /knowledge/private/
+
+# 真题图形素材：rights_scope 为 local-study-only-pending-confirmation，
+# 未确认可对外分发前不进版本库。清单 figures.yaml 保留，用于追溯 sha256 与来源。
+/knowledge/assets/figures/*.png
+/knowledge/assets/figures/*.jpg
+/knowledge/assets/figures/*.jpeg
+

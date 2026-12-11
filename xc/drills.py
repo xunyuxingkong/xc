@@ -15,7 +15,8 @@ What this module refuses to do:
 """
 from uuid import uuid4
 
-from .projections import is_gradable, public_occurrence, public_question
+from .learning.browse import COMPLETENESS_LABELS
+from .projections import answer_status_label, is_gradable, public_occurrence, public_question
 
 SOURCE_KINDS = ("paper", "paper_excerpt", "occurrence", "node", "strategy")
 ITEM_STATES = ("pending", "skipped", "answered")
@@ -46,9 +47,9 @@ class DrillService:
             if not question:
                 reason = slot.get("reason") or "本卷没有这道题的记录"
             elif slot.get("completeness") != "present":
-                reason = slot.get("reason") or f"题位{slot.get('completeness')}，不可计分"
+                reason = slot.get("reason") or f"题位{COMPLETENESS_LABELS.get(slot.get('completeness'), slot.get('completeness'))}，不可计分"
             elif not is_gradable(public_question(question)):
-                reason = f"答案状态为 {question.get('answer_status')}，不可计分"
+                reason = f"{answer_status_label(question)}，不可计分"
             items.append({
                 "question_id": (question or {}).get("id"),
                 "question_revision": (question or {}).get("revision"),
@@ -71,9 +72,9 @@ class DrillService:
             raise ValueError("这个题位没有题目记录，无法单独组成题集。")
         reason = None
         if slot.get("completeness") != "present":
-            reason = slot.get("reason") or f"题位{slot.get('completeness')}，不可计分"
+            reason = slot.get("reason") or f"题位{COMPLETENESS_LABELS.get(slot.get('completeness'), slot.get('completeness'))}，不可计分"
         elif not is_gradable(public_question(question)):
-            reason = f"答案状态为 {question.get('answer_status')}，不可计分"
+            reason = f"{answer_status_label(question)}，不可计分"
         items = [{
             "question_id": question["id"], "question_revision": question.get("revision"),
             "occurrence_id": occurrence_id,
@@ -104,7 +105,7 @@ class DrillService:
             raise ValueError("这个知识节点下没有可用题目，暂不能组成题集。")
         items = []
         for question in questions:
-            reason = None if is_gradable(question) else f"答案状态为 {question.get('answer_status')}，不可计分"
+            reason = None if is_gradable(question) else f"{answer_status_label(question)}，不可计分"
             items.append({
                 "question_id": question["id"], "question_revision": question.get("revision"),
                 "occurrence_id": None, "source_number": None,
@@ -128,7 +129,7 @@ class DrillService:
                 continue
             seen.add(question["id"])
             full = self.repo.get("question", question["id"], drafts=drafts) or question
-            reason = None if is_gradable(full) else f"答案状态为 {full.get('answer_status')}，不可计分"
+            reason = None if is_gradable(full) else f"{answer_status_label(full)}，不可计分"
             items.append({
                 "question_id": full["id"], "question_revision": full.get("revision"),
                 "occurrence_id": None, "source_number": None,

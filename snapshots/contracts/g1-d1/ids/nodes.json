@@ -1,4 +1,84 @@
 {
+  "DA-AMT-01-001": {
+    "category_id": "DA-AMT",
+    "kind": "math_model",
+    "model_id": "DA-AMT-01",
+    "module": "data_analysis",
+    "path": "knowledge/data_analysis/DA-AMT/DA-AMT-01/DA-AMT-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "由基期与现期求增长量"
+  },
+  "DA-AMT-01-002": {
+    "category_id": "DA-AMT",
+    "kind": "indicator",
+    "model_id": "DA-AMT-01",
+    "module": "data_analysis",
+    "path": "knowledge/data_analysis/DA-AMT/DA-AMT-01/DA-AMT-01-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "增长量比较与排序"
+  },
+  "DA-AVG-01-001": {
+    "category_id": "DA-AVG",
+    "kind": "indicator",
+    "model_id": "DA-AVG-01",
+    "module": "data_analysis",
+    "path": "knowledge/data_analysis/DA-AVG/DA-AVG-01/DA-AVG-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "分组汇总的加权平均"
+  },
+  "DA-AVG-02-001": {
+    "category_id": "DA-AVG",
+    "kind": "indicator",
+    "model_id": "DA-AVG-02",
+    "module": "data_analysis",
+    "path": "knowledge/data_analysis/DA-AVG/DA-AVG-02/DA-AVG-02-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "平均数的增长率"
+  },
+  "DA-BASE-01-001": {
+    "category_id": "DA-BASE",
+    "kind": "indicator",
+    "model_id": "DA-BASE-01",
+    "module": "data_analysis",
+    "path": "knowledge/data_analysis/DA-BASE/DA-BASE-01/DA-BASE-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "由现期量与增长率反推基期量"
+  },
+  "DA-BASE-02-001": {
+    "category_id": "DA-BASE",
+    "kind": "indicator",
+    "model_id": "DA-BASE-02",
+    "module": "data_analysis",
+    "path": "knowledge/data_analysis/DA-BASE/DA-BASE-02/DA-BASE-02-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "基期和差与交叉相乘定值"
+  },
+  "DA-MAT-02-001": {
+    "category_id": "DA-MAT",
+    "kind": "strategy",
+    "model_id": "DA-MAT-02",
+    "module": "data_analysis",
+    "path": "knowledge/data_analysis/DA-MAT/DA-MAT-02/DA-MAT-02-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "综合分析题的逐项可推性判定"
+  },
+  "DA-MUL-01-001": {
+    "category_id": "DA-MUL",
+    "kind": "indicator",
+    "model_id": "DA-MUL-01",
+    "module": "data_analysis",
+    "path": "knowledge/data_analysis/DA-MUL/DA-MUL-01/DA-MUL-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "是几倍与增长几倍"
+  },
   "DA-RATE-01-001": {
     "category_id": "DA-RATE",
     "kind": "indicator",
@@ -11,6 +91,136 @@
     "status": "draft",
     "title": "用基期量计算增长率"
   },
+  "DA-SHR-01-001": {
+    "category_id": "DA-SHR",
+    "kind": "math_model",
+    "model_id": "DA-SHR-01",
+    "module": "data_analysis",
+    "path": "knowledge/data_analysis/DA-SHR/DA-SHR-01/DA-SHR-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "两期比重变化方向与差值"
+  },
+  "DA-SHR-02-001": {
+    "category_id": "DA-SHR",
+    "kind": "math_model",
+    "model_id": "DA-SHR-02",
+    "module": "data_analysis",
+    "path": "knowledge/data_analysis/DA-SHR/DA-SHR-02/DA-SHR-02-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "现期比重"
+  },
+  "DA-SHR-03-001": {
+    "category_id": "DA-SHR",
+    "kind": "indicator",
+    "model_id": "DA-SHR-03",
+    "module": "data_analysis",
+    "path": "knowledge/data_analysis/DA-SHR/DA-SHR-03/DA-SHR-03-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "基期比重与增速修正因子"
+  },
+  "GK-ECO-01-001": {
+    "category_id": "GK-ECO",
+    "kind": "rule",
+    "model_id": "GK-ECO-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-ECO/GK-ECO-01/GK-ECO-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "经济常识"
+  },
+  "GK-GEO-01-001": {
+    "category_id": "GK-GEO",
+    "kind": "rule",
+    "model_id": "GK-GEO-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-GEO/GK-GEO-01/GK-GEO-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "自然地理"
+  },
+  "GK-GEO-01-002": {
+    "category_id": "GK-GEO",
+    "kind": "rule",
+    "model_id": "GK-GEO-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-GEO/GK-GEO-01/GK-GEO-01-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "中国与世界地理"
+  },
+  "GK-HUM-01-001": {
+    "category_id": "GK-HUM",
+    "kind": "rule",
+    "model_id": "GK-HUM-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-HUM/GK-HUM-01/GK-HUM-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "文化常识"
+  },
+  "GK-HUM-01-002": {
+    "category_id": "GK-HUM",
+    "kind": "rule",
+    "model_id": "GK-HUM-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-HUM/GK-HUM-01/GK-HUM-01-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "文学常识"
+  },
+  "GK-HUM-01-003": {
+    "category_id": "GK-HUM",
+    "kind": "rule",
+    "model_id": "GK-HUM-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-HUM/GK-HUM-01/GK-HUM-01-003.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "中外历史"
+  },
+  "GK-LAW-01-001": {
+    "category_id": "GK-LAW",
+    "kind": "rule",
+    "model_id": "GK-LAW-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-LAW/GK-LAW-01/GK-LAW-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "单行法与商事法"
+  },
+  "GK-LAW-01-002": {
+    "category_id": "GK-LAW",
+    "kind": "rule",
+    "model_id": "GK-LAW-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-LAW/GK-LAW-01/GK-LAW-01-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "宪法与行政法"
+  },
+  "GK-LAW-01-003": {
+    "category_id": "GK-LAW",
+    "kind": "rule",
+    "model_id": "GK-LAW-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-LAW/GK-LAW-01/GK-LAW-01-003.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "民法典"
+  },
+  "GK-LAW-01-004": {
+    "category_id": "GK-LAW",
+    "kind": "rule",
+    "model_id": "GK-LAW-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-LAW/GK-LAW-01/GK-LAW-01-004.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "刑法"
+  },
   "GK-SCI-01-001": {
     "category_id": "GK-SCI",
     "kind": "concept",
@@ -20,8 +230,158 @@
     "question_ids": [
       "Q-ORIGINAL-NA-000007"
     ],
-    "status": "draft",
+    "status": "deprecated",
     "title": "单位与物理量"
+  },
+  "GK-SCI-01-002": {
+    "category_id": "GK-SCI",
+    "kind": "rule",
+    "model_id": "GK-SCI-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-SCI/GK-SCI-01/GK-SCI-01-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "物理常识"
+  },
+  "GK-SCI-01-003": {
+    "category_id": "GK-SCI",
+    "kind": "rule",
+    "model_id": "GK-SCI-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-SCI/GK-SCI-01/GK-SCI-01-003.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "化学常识"
+  },
+  "GK-SCI-01-004": {
+    "category_id": "GK-SCI",
+    "kind": "rule",
+    "model_id": "GK-SCI-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-SCI/GK-SCI-01/GK-SCI-01-004.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "生物常识"
+  },
+  "GK-SCI-01-005": {
+    "category_id": "GK-SCI",
+    "kind": "rule",
+    "model_id": "GK-SCI-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-SCI/GK-SCI-01/GK-SCI-01-005.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "生活与医学常识"
+  },
+  "GK-SCI-01-006": {
+    "category_id": "GK-SCI",
+    "kind": "rule",
+    "model_id": "GK-SCI-01",
+    "module": "general_knowledge",
+    "path": "knowledge/general_knowledge/GK-SCI/GK-SCI-01/GK-SCI-01-006.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "科技成就与前沿"
+  },
+  "LR-ANA-01-001": {
+    "category_id": "LR-ANA",
+    "kind": "logic_model",
+    "model_id": "LR-ANA-01",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-ANA/LR-ANA-01/LR-ANA-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "种属与组成关系"
+  },
+  "LR-ANA-02-001": {
+    "category_id": "LR-ANA",
+    "kind": "logic_model",
+    "model_id": "LR-ANA-02",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-ANA/LR-ANA-02/LR-ANA-02-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "对应关系与做事顺序"
+  },
+  "LR-DEF-01-001": {
+    "category_id": "LR-DEF",
+    "kind": "rule",
+    "model_id": "LR-DEF-01",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-DEF/LR-DEF-01/LR-DEF-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "逐项匹配定义要件"
+  },
+  "LR-DEF-01-002": {
+    "category_id": "LR-DEF",
+    "kind": "rule",
+    "model_id": "LR-DEF-01",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-DEF/LR-DEF-01/LR-DEF-01-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "方式目的型定义"
+  },
+  "LR-DEF-01-003": {
+    "category_id": "LR-DEF",
+    "kind": "rule",
+    "model_id": "LR-DEF-01",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-DEF/LR-DEF-01/LR-DEF-01-003.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "原因结果型定义"
+  },
+  "LR-DEF-01-004": {
+    "category_id": "LR-DEF",
+    "kind": "rule",
+    "model_id": "LR-DEF-01",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-DEF/LR-DEF-01/LR-DEF-01-004.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "主客体型定义"
+  },
+  "LR-FIG-01-001": {
+    "category_id": "LR-FIG",
+    "kind": "logic_model",
+    "model_id": "LR-FIG-01",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-FIG/LR-FIG-01/LR-FIG-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "面的数量与特殊面"
+  },
+  "LR-FIG-01-002": {
+    "category_id": "LR-FIG",
+    "kind": "logic_model",
+    "model_id": "LR-FIG-01",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-FIG/LR-FIG-01/LR-FIG-01-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "线条数与笔画数"
+  },
+  "LR-FIG-01-003": {
+    "category_id": "LR-FIG",
+    "kind": "logic_model",
+    "model_id": "LR-FIG-01",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-FIG/LR-FIG-01/LR-FIG-01-003.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "元素种类与部分数"
+  },
+  "LR-FIG-01-004": {
+    "category_id": "LR-FIG",
+    "kind": "logic_model",
+    "model_id": "LR-FIG-01",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-FIG/LR-FIG-01/LR-FIG-01-004.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "交点与角"
   },
   "LR-LOG-01-001": {
     "category_id": "LR-LOG",
@@ -45,6 +405,116 @@
     "status": "draft",
     "title": "命题推理的综合应用"
   },
+  "LR-LOG-01-003": {
+    "category_id": "LR-LOG",
+    "kind": "logic_model",
+    "model_id": "LR-LOG-01",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-LOG/LR-LOG-01/LR-LOG-01-003.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "翻译推理的句式与换位"
+  },
+  "LR-LOG-02-001": {
+    "category_id": "LR-LOG",
+    "kind": "logic_model",
+    "model_id": "LR-LOG-02",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-LOG/LR-LOG-02/LR-LOG-02-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "搭桥"
+  },
+  "LR-LOG-02-002": {
+    "category_id": "LR-LOG",
+    "kind": "logic_model",
+    "model_id": "LR-LOG-02",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-LOG/LR-LOG-02/LR-LOG-02-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "补充论据"
+  },
+  "LR-LOG-02-003": {
+    "category_id": "LR-LOG",
+    "kind": "logic_model",
+    "model_id": "LR-LOG-02",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-LOG/LR-LOG-02/LR-LOG-02-003.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "前提假设的否定代入"
+  },
+  "LR-LOG-02-004": {
+    "category_id": "LR-LOG",
+    "kind": "logic_model",
+    "model_id": "LR-LOG-02",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-LOG/LR-LOG-02/LR-LOG-02-004.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "论证题的反向问法（选非）"
+  },
+  "LR-LOG-03-001": {
+    "category_id": "LR-LOG",
+    "kind": "logic_model",
+    "model_id": "LR-LOG-03",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-LOG/LR-LOG-03/LR-LOG-03-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "拆桥"
+  },
+  "LR-LOG-03-002": {
+    "category_id": "LR-LOG",
+    "kind": "logic_model",
+    "model_id": "LR-LOG-03",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-LOG/LR-LOG-03/LR-LOG-03-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "削弱论点与削弱论据"
+  },
+  "LR-LOG-04-001": {
+    "category_id": "LR-LOG",
+    "kind": "logic_model",
+    "model_id": "LR-LOG-04",
+    "module": "logical_reasoning",
+    "path": "knowledge/logical_reasoning/LR-LOG/LR-LOG-04/LR-LOG-04-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "日常结论的可推出边界"
+  },
+  "PT-HIS-01-001": {
+    "category_id": "PT-HIS",
+    "kind": "rule",
+    "model_id": "PT-HIS-01",
+    "module": "political_theory",
+    "path": "knowledge/political_theory/PT-HIS/PT-HIS-01/PT-HIS-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "历史事件与同期文件"
+  },
+  "PT-INS-01-001": {
+    "category_id": "PT-INS",
+    "kind": "rule",
+    "model_id": "PT-INS-01",
+    "module": "political_theory",
+    "path": "knowledge/political_theory/PT-INS/PT-INS-01/PT-INS-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "制度规定与政策举措"
+  },
+  "PT-MAR-01-001": {
+    "category_id": "PT-MAR",
+    "kind": "rule",
+    "model_id": "PT-MAR-01",
+    "module": "political_theory",
+    "path": "knowledge/political_theory/PT-MAR/PT-MAR-01/PT-MAR-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "实践与认识的关系"
+  },
   "PT-READ-01-001": {
     "category_id": "PT-READ",
     "kind": "rule",
@@ -56,6 +526,36 @@
     ],
     "status": "draft",
     "title": "区分原则与落实措施"
+  },
+  "PT-READ-01-002": {
+    "category_id": "PT-READ",
+    "kind": "rule",
+    "model_id": "PT-READ-01",
+    "module": "political_theory",
+    "path": "knowledge/political_theory/PT-READ/PT-READ-01/PT-READ-01-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "读懂题设表述的综合应用"
+  },
+  "PT-THE-01-001": {
+    "category_id": "PT-THE",
+    "kind": "rule",
+    "model_id": "PT-THE-01",
+    "module": "political_theory",
+    "path": "knowledge/political_theory/PT-THE/PT-THE-01/PT-THE-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "理论观点与材料出处"
+  },
+  "QR-CAL-02-001": {
+    "category_id": "CAL",
+    "kind": "math_model",
+    "model_id": "CAL-02",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/CAL/CAL-02/QR-CAL-02-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "时分针夹角"
   },
   "QR-CMB-01-002": {
     "category_id": "CMB",
@@ -126,6 +626,16 @@
     "status": "draft",
     "title": "两人合作"
   },
+  "QR-ENG-02-002": {
+    "category_id": "ENG",
+    "kind": "math_model",
+    "model_id": "ENG-02",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/ENG/ENG-02/QR-ENG-02-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "效率变化"
+  },
   "QR-EQN-01-001": {
     "category_id": "EQN",
     "kind": "math_model",
@@ -176,6 +686,56 @@
     "status": "draft",
     "title": "整除约束"
   },
+  "QR-EXT-01-001": {
+    "category_id": "EXT",
+    "kind": "math_model",
+    "model_id": "EXT-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/EXT/EXT-01/QR-EXT-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "最不利原则"
+  },
+  "QR-GEO-01-001": {
+    "category_id": "GEO",
+    "kind": "math_model",
+    "model_id": "GEO-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/GEO/GEO-01/QR-GEO-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "三角形面积"
+  },
+  "QR-GEO-01-003": {
+    "category_id": "GEO",
+    "kind": "math_model",
+    "model_id": "GEO-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/GEO/GEO-01/QR-GEO-01-003.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "相似三角形"
+  },
+  "QR-GEO-02-001": {
+    "category_id": "GEO",
+    "kind": "math_model",
+    "model_id": "GEO-02",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/GEO/GEO-02/QR-GEO-02-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "长方体"
+  },
+  "QR-MIX-02-001": {
+    "category_id": "MIX",
+    "kind": "math_model",
+    "model_id": "MIX-02",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/MIX/MIX-02/QR-MIX-02-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "等量取出再补水"
+  },
   "QR-NUM-01-002": {
     "category_id": "NUM",
     "kind": "math_model",
@@ -215,6 +775,16 @@
     "question_ids": [],
     "status": "draft",
     "title": "同余"
+  },
+  "QR-PRB-01-001": {
+    "category_id": "PRB",
+    "kind": "math_model",
+    "model_id": "PRB-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/PRB/PRB-01/QR-PRB-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "古典概率"
   },
   "QR-RAT-01-001": {
     "category_id": "RAT",
@@ -266,6 +836,16 @@
     "status": "draft",
     "title": "比例变化"
   },
+  "QR-RAT-01-007": {
+    "category_id": "RAT",
+    "kind": "math_model",
+    "model_id": "RAT-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/RAT/RAT-01/QR-RAT-01-007.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "和差倍比"
+  },
   "QR-SET-01-001": {
     "category_id": "SET",
     "kind": "math_model",
@@ -275,6 +855,16 @@
     "question_ids": [],
     "status": "draft",
     "title": "标准容斥"
+  },
+  "QR-SET-02-002": {
+    "category_id": "SET",
+    "kind": "math_model",
+    "model_id": "SET-02",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/SET/SET-02/QR-SET-02-002.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "恰好满足两项"
   },
   "QR-TRV-01-002": {
     "category_id": "TRV",
@@ -287,6 +877,16 @@
     ],
     "status": "draft",
     "title": "相向相遇"
+  },
+  "QR-TRV-01-005": {
+    "category_id": "TRV",
+    "kind": "math_model",
+    "model_id": "TRV-01",
+    "module": "quantitative",
+    "path": "knowledge/quantitative/TRV/TRV-01/QR-TRV-01-005.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "分段变速"
   },
   "QR-TRV-03-001": {
     "category_id": "TRV",
@@ -311,5 +911,35 @@
     ],
     "status": "draft",
     "title": "词义轻重与语境匹配"
+  },
+  "VR-LEX-02-001": {
+    "category_id": "VR-LEX",
+    "kind": "rule",
+    "model_id": "VR-LEX-02",
+    "module": "verbal_reasoning",
+    "path": "knowledge/verbal_reasoning/VR-LEX/VR-LEX-02/VR-LEX-02-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "前后呼应与多空破题顺序"
+  },
+  "VR-PAS-01-001": {
+    "category_id": "VR-PAS",
+    "kind": "rule",
+    "model_id": "VR-PAS-01",
+    "module": "verbal_reasoning",
+    "path": "knowledge/verbal_reasoning/VR-PAS/VR-PAS-01/VR-PAS-01-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "转折关系中的重点定位"
+  },
+  "VR-PAS-02-001": {
+    "category_id": "VR-PAS",
+    "kind": "rule",
+    "model_id": "VR-PAS-02",
+    "module": "verbal_reasoning",
+    "path": "knowledge/verbal_reasoning/VR-PAS/VR-PAS-02/VR-PAS-02-001.md",
+    "question_ids": [],
+    "status": "draft",
+    "title": "细节判断的定位与比对"
   }
 }

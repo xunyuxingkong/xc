@@ -8,7 +8,7 @@ from pathlib import Path
 import yaml
 
 from scripts.catalog import ROOT
-from scripts.import_batch import FORMAT, prepare
+from scripts.import_batch import FORMAT, _split_front_matter, prepare
 from scripts.validation import ValidationService
 
 BATCH = "K6-TEST-001"
@@ -115,8 +115,8 @@ class BatchImportTests(unittest.TestCase):
         return {path.relative_to(self.root).as_posix(): path.read_bytes()
                 for path in sorted(self.root.rglob("*")) if path.is_file()}
 
-    def publish_node(self, node_id):
-        """把一个知识节点连同分类表一起改成已发布，用于验证引用门槛。"""
+    def set_node_status(self, node_id, status):
+        """分类表与知识文件必须同时改，结构校验才不会报状态不一致。"""
         taxonomy_path = self.root / "knowledge/taxonomy.yaml"
         taxonomy = yaml.safe_load(taxonomy_path.read_text(encoding="utf-8"))
         for module in taxonomy["modules"]:
@@ -124,15 +124,18 @@ class BatchImportTests(unittest.TestCase):
                 for model in category["models"]:
                     for node in model["nodes"]:
                         if node["id"] == node_id:
-                            node["status"] = "published"
+                            node["status"] = status
         taxonomy_path.write_text(yaml.safe_dump(taxonomy, allow_unicode=True, sort_keys=False), encoding="utf-8")
         for path in sorted((self.root / "knowledge").rglob(f"{node_id}.md")):
             text = path.read_text(encoding="utf-8")
             header, body = text[4:].split("\n---\n", 1)
             meta = yaml.safe_load(header)
-            meta["status"] = "published"
+            meta["status"] = status
             path.write_text("---\n" + yaml.safe_dump(meta, allow_unicode=True, sort_keys=False)
                             + "---\n" + body, encoding="utf-8")
+
+    def publish_node(self, node_id):
+        self.set_node_status(node_id, "published")
 
     # ---------- 正常批次 ----------
 
@@ -223,12 +226,39 @@ class BatchImportTests(unittest.TestCase):
             prepare(self.root, self.batch)
         self.assertIn("知识节点不存在", str(caught.exception))
 
-    def test_rejects_reference_to_published_knowledge(self):
+    def test_links_published_knowledge_without_editing_it(self):
+        """已发布节点可以挂新题，但正文与发布状态保持原样。"""
         self.publish_node("QR-ECO-01-001")
+        self.seed(questions=[question(primary_node_id="QR-ECO-01-001")])
+        changes, originals, _ = prepare(self.root, self.batch)
+        relative = "knowledge/quantitative/ECO/ECO-01/QR-ECO-01-001.md"
+        self.assertIn(relative, changes)
+        before_meta, before_body, _ = _split_front_matter(originals[relative])
+        after_meta, after_body, _ = _split_front_matter(changes[relative])
+        self.assertEqual(after_meta["status"], "published")
+        self.assertEqual(after_body, before_body)
+        self.assertIn("Q-BATCH-NA-000001", after_meta["question_ids"])
+        self.assertEqual(after_meta["question_ids"][:len(before_meta["question_ids"])],
+                         before_meta["question_ids"])
+
+    def test_crlf_knowledge_file_is_linked_and_stays_crlf(self):
+        """Windows 编辑过的节点文件是 CRLF，导入不能因此失败或改行尾。"""
+        path = self.root / "knowledge/quantitative/ECO/ECO-01/QR-ECO-01-001.md"
+        meta, body, _ = _split_front_matter(path.read_bytes())
+        lf = "---\n" + yaml.safe_dump(meta, sort_keys=False, allow_unicode=True) + "---\n" + body
+        path.write_bytes(lf.replace("\n", "\r\n").encode("utf-8"))
+        self.seed(questions=[question(primary_node_id="QR-ECO-01-001")])
+        changes, _, _ = prepare(self.root, self.batch)
+        written = changes["knowledge/quantitative/ECO/ECO-01/QR-ECO-01-001.md"]
+        self.assertIn(b"\r\n---\r\n", written)
+        self.assertNotIn(b"\n\n", written.replace(b"\r\n\r\n", b""))
+
+    def test_rejects_reference_to_deprecated_knowledge(self):
+        self.set_node_status("QR-ECO-01-001", "deprecated")
         self.seed(questions=[question(primary_node_id="QR-ECO-01-001")])
         with self.assertRaises(ValueError) as caught:
             prepare(self.root, self.batch)
-        self.assertIn("草稿知识节点", str(caught.exception))
+        self.assertIn("知识节点状态不可关联", str(caught.exception))
 
     def test_rejects_published_record(self):
         self.seed(papers=[paper(status="published")])

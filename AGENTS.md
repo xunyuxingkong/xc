@@ -1,6 +1,6 @@
 # 项目维护约定
 
-- 先阅读 `docs/decisions/xc_architecture_v2.0.md`、`README.md` 和分类定义。v2.0 优先于 v1.1。只实施当前明确授权的阶段，修改前检查 Git 状态并保留用户改动。
+- 唯一当前实施依据是 `docs/roadmap/xc_architecture_v4.0.1_unified.md`（v4.0.1）。开工前先阅读该文档、`README.md` 和分类定义；`docs/decisions/xc_architecture_v2.0.md`、v1.1 及更早设计仅为历史参考，与 v4.0.1 冲突时一律以 v4.0.1 为准。只实施当前明确授权的阶段，修改前检查 Git 状态并保留用户改动。
 - 修复代码时不要自动优化无关代码；重试生成仅重写相关部分；未经请求不添加新功能。
 - SSH 远程操作时不得擅自修改项目外无关文件、系统配置或系统参数。
 - 分类及知识源为 YAML/Markdown，题库源为 JSONL；不重复维护公式，不改变稳定 ID。

@@ -14,7 +14,7 @@ modules:
         status: draft
       - id: PT-READ-01-002
         name: 读懂题设表述的综合应用
-        status: candidate
+        status: draft
   - id: PT-MAR
     name: 马克思主义基本原理
     models:
@@ -23,7 +23,7 @@ modules:
       nodes:
       - id: PT-MAR-01-001
         name: 实践与认识的关系
-        status: candidate
+        status: draft
   - id: PT-THE
     name: 中国化时代化理论
     models:
@@ -32,7 +32,7 @@ modules:
       nodes:
       - id: PT-THE-01-001
         name: 理论观点与材料出处
-        status: candidate
+        status: draft
   - id: PT-HIS
     name: 党的理论与历史
     models:
@@ -41,7 +41,7 @@ modules:
       nodes:
       - id: PT-HIS-01-001
         name: 历史事件与同期文件
-        status: candidate
+        status: draft
   - id: PT-INS
     name: 国家制度与政策
     models:
@@ -50,7 +50,7 @@ modules:
       nodes:
       - id: PT-INS-01-001
         name: 制度规定与政策举措
-        status: candidate
+        status: draft
 - id: general_knowledge
   name: 常识判断
   categories:
@@ -58,50 +58,80 @@ modules:
     name: 科技常识
     models:
     - id: GK-SCI-01
-      name: 物理现象
+      name: 自然科学
       nodes:
       - id: GK-SCI-01-001
         name: 单位与物理量
-        status: draft
+        status: deprecated
       - id: GK-SCI-01-002
-        name: 物理现象的综合应用
-        status: candidate
+        name: 物理常识
+        status: draft
+      - id: GK-SCI-01-005
+        name: 生活与医学常识
+        status: draft
+      - id: GK-SCI-01-004
+        name: 生物常识
+        status: draft
+      - id: GK-SCI-01-003
+        name: 化学常识
+        status: draft
+      - id: GK-SCI-01-006
+        name: 科技成就与前沿
+        status: draft
   - id: GK-LAW
     name: 法律常识
     models:
     - id: GK-LAW-01
-      name: 规范效力
+      name: 法律部门
       nodes:
       - id: GK-LAW-01-001
-        name: 法律位阶与适用范围
-        status: candidate
+        name: 单行法与商事法
+        status: draft
+      - id: GK-LAW-01-002
+        name: 宪法与行政法
+        status: draft
+      - id: GK-LAW-01-003
+        name: 民法典
+        status: draft
+      - id: GK-LAW-01-004
+        name: 刑法
+        status: draft
   - id: GK-ECO
     name: 经济常识
     models:
     - id: GK-ECO-01
-      name: 价格水平
+      name: 经济基础
       nodes:
       - id: GK-ECO-01-001
-        name: 通货膨胀与价格水平
-        status: candidate
+        name: 经济常识
+        status: draft
   - id: GK-HUM
     name: 历史人文
     models:
     - id: GK-HUM-01
-      name: 史实和背景
+      name: 文化文学历史
       nodes:
       - id: GK-HUM-01-001
-        name: 事件的时间与空间定位
-        status: candidate
+        name: 文化常识
+        status: draft
+      - id: GK-HUM-01-002
+        name: 文学常识
+        status: draft
+      - id: GK-HUM-01-003
+        name: 中外历史
+        status: draft
   - id: GK-GEO
-    name: 地理与生活
+    name: 地理常识
     models:
     - id: GK-GEO-01
-      name: 大气现象
+      name: 地理
       nodes:
       - id: GK-GEO-01-001
-        name: 天气与气候的区分
-        status: candidate
+        name: 自然地理
+        status: draft
+      - id: GK-GEO-01-002
+        name: 中国与世界地理
+        status: draft
 - id: verbal_reasoning
   name: 言语理解与表达
   categories:
@@ -117,6 +147,12 @@ modules:
       - id: VR-LEX-01-002
         name: 词义辨析的综合应用
         status: candidate
+    - id: VR-LEX-02
+      name: 前后呼应
+      nodes:
+      - id: VR-LEX-02-001
+        name: 前后呼应与多空破题顺序
+        status: draft
   - id: VR-PAS
     name: 片段阅读
     models:
@@ -125,7 +161,13 @@ modules:
       nodes:
       - id: VR-PAS-01-001
         name: 转折关系中的重点定位
-        status: candidate
+        status: draft
+    - id: VR-PAS-02
+      name: 细节判断
+      nodes:
+      - id: VR-PAS-02-001
+        name: 细节判断的定位与比对
+        status: draft
   - id: VR-SEN
     name: 语句表达
     models:
@@ -176,7 +218,7 @@ modules:
         status: candidate
       - id: QR-ENG-02-002
         name: 效率变化
-        status: candidate
+        status: draft
       - id: QR-ENG-02-003
         name: 轮流施工
         status: candidate
@@ -218,7 +260,7 @@ modules:
         status: candidate
       - id: QR-TRV-01-005
         name: 分段变速
-        status: candidate
+        status: draft
     - id: TRV-02
       name: 折返与环形
       nodes:
@@ -431,7 +473,7 @@ modules:
       nodes:
       - id: QR-PRB-01-001
         name: 古典概率
-        status: candidate
+        status: draft
       - id: QR-PRB-01-002
         name: 对立事件
         status: candidate
@@ -491,7 +533,7 @@ modules:
         status: candidate
       - id: QR-SET-02-002
         name: 恰好满足两项
-        status: candidate
+        status: draft
       - id: QR-SET-02-003
         name: 恰好满足三项
         status: candidate
@@ -509,13 +551,13 @@ modules:
       nodes:
       - id: QR-GEO-01-001
         name: 三角形面积
-        status: candidate
+        status: draft
       - id: QR-GEO-01-002
         name: 勾股定理
         status: candidate
       - id: QR-GEO-01-003
         name: 相似三角形
-        status: candidate
+        status: draft
       - id: QR-GEO-01-004
         name: 圆与扇形
         status: candidate
@@ -533,7 +575,7 @@ modules:
       nodes:
       - id: QR-GEO-02-001
         name: 长方体
-        status: candidate
+        status: draft
       - id: QR-GEO-02-002
         name: 圆柱体
         status: candidate
@@ -617,7 +659,7 @@ modules:
       nodes:
       - id: QR-EXT-01-001
         name: 最不利原则
-        status: candidate
+        status: draft
       - id: QR-EXT-01-002
         name: 抽屉原理
         status: candidate
@@ -669,6 +711,9 @@ modules:
       - id: QR-RAT-01-006
         name: 交叉比例
         status: candidate
+      - id: QR-RAT-01-007
+        name: 和差倍比
+        status: draft
   - id: AGE
     name: 年龄问题
     models:
@@ -719,7 +764,7 @@ modules:
       nodes:
       - id: QR-MIX-02-001
         name: 等量取出再补水
-        status: candidate
+        status: draft
       - id: QR-MIX-02-002
         name: 多次稀释
         status: candidate
@@ -755,7 +800,7 @@ modules:
       nodes:
       - id: QR-CAL-02-001
         name: 时分针夹角
-        status: candidate
+        status: draft
       - id: QR-CAL-02-002
         name: 重合
         status: candidate
@@ -1041,14 +1086,77 @@ modules:
       - id: LR-LOG-01-002
         name: 命题推理的综合应用
         status: draft
+      - id: LR-LOG-01-003
+        name: 翻译推理的句式与换位
+        status: draft
+    - id: LR-LOG-02
+      name: 论证加强
+      nodes:
+      - id: LR-LOG-02-001
+        name: 搭桥
+        status: draft
+      - id: LR-LOG-02-002
+        name: 补充论据
+        status: draft
+      - id: LR-LOG-02-003
+        name: 前提假设的否定代入
+        status: draft
+      - id: LR-LOG-02-004
+        name: 论证题的反向问法（选非）
+        status: draft
+    - id: LR-LOG-03
+      name: 论证削弱
+      nodes:
+      - id: LR-LOG-03-001
+        name: 拆桥
+        status: draft
+      - id: LR-LOG-03-002
+        name: 削弱论点与削弱论据
+        status: draft
+    - id: LR-LOG-04
+      name: 日常结论
+      nodes:
+      - id: LR-LOG-04-001
+        name: 日常结论的可推出边界
+        status: draft
   - id: LR-FIG
     name: 图形推理
     models:
     - id: LR-FIG-01
-      name: 图形属性与数量
+      name: 数量规律
       nodes:
       - id: LR-FIG-01-001
-        name: 封闭区域数
+        name: 面的数量与特殊面
+        status: draft
+      - id: LR-FIG-01-002
+        name: 线条数与笔画数
+        status: draft
+      - id: LR-FIG-01-003
+        name: 元素种类与部分数
+        status: draft
+      - id: LR-FIG-01-004
+        name: 交点与角
+        status: draft
+    - id: LR-FIG-02
+      name: 属性规律
+      nodes:
+      - id: LR-FIG-02-001
+        name: 对称性与开闭性
+        status: candidate
+    - id: LR-FIG-03
+      name: 空间类
+      nodes:
+      - id: LR-FIG-03-001
+        name: 六面体折叠与相邻面
+        status: candidate
+      - id: LR-FIG-03-002
+        name: 立体拼合
+        status: candidate
+      - id: LR-FIG-03-003
+        name: 截面
+        status: candidate
+      - id: LR-FIG-03-004
+        name: 三视图
         status: candidate
   - id: LR-DEF
     name: 定义判断
@@ -1058,7 +1166,16 @@ modules:
       nodes:
       - id: LR-DEF-01-001
         name: 逐项匹配定义要件
-        status: candidate
+        status: draft
+      - id: LR-DEF-01-002
+        name: 方式目的型定义
+        status: draft
+      - id: LR-DEF-01-003
+        name: 原因结果型定义
+        status: draft
+      - id: LR-DEF-01-004
+        name: 主客体型定义
+        status: draft
   - id: LR-ANA
     name: 类比推理
     models:
@@ -1067,7 +1184,13 @@ modules:
       nodes:
       - id: LR-ANA-01-001
         name: 种属与组成关系
-        status: candidate
+        status: draft
+    - id: LR-ANA-02
+      name: 对应关系
+      nodes:
+      - id: LR-ANA-02-001
+        name: 对应关系与做事顺序
+        status: draft
 - id: data_analysis
   name: 资料分析
   categories:
@@ -1090,8 +1213,14 @@ modules:
       name: 基期量反推
       nodes:
       - id: DA-BASE-01-001
-        name: 根据现期量与增长率反推基期量
-        status: candidate
+        name: 由现期量与增长率反推基期量
+        status: draft
+    - id: DA-BASE-02
+      name: 基期和差
+      nodes:
+      - id: DA-BASE-02-001
+        name: 基期和差与交叉相乘定值
+        status: draft
   - id: DA-AMT
     name: 增长量
     models:
@@ -1100,7 +1229,10 @@ modules:
       nodes:
       - id: DA-AMT-01-001
         name: 由基期与现期求增长量
-        status: candidate
+        status: draft
+      - id: DA-AMT-01-002
+        name: 增长量比较与排序
+        status: draft
   - id: DA-SHR
     name: 比重
     models:
@@ -1109,7 +1241,19 @@ modules:
       nodes:
       - id: DA-SHR-01-001
         name: 两期比重变化方向与差值
-        status: candidate
+        status: draft
+    - id: DA-SHR-02
+      name: 现期比重
+      nodes:
+      - id: DA-SHR-02-001
+        name: 现期比重
+        status: draft
+    - id: DA-SHR-03
+      name: 基期比重
+      nodes:
+      - id: DA-SHR-03-001
+        name: 基期比重与增速修正因子
+        status: draft
   - id: DA-AVG
     name: 平均数
     models:
@@ -1118,7 +1262,13 @@ modules:
       nodes:
       - id: DA-AVG-01-001
         name: 分组汇总的加权平均
-        status: candidate
+        status: draft
+    - id: DA-AVG-02
+      name: 平均数增长率
+      nodes:
+      - id: DA-AVG-02-001
+        name: 平均数的增长率
+        status: draft
   - id: DA-MUL
     name: 倍数
     models:
@@ -1127,7 +1277,7 @@ modules:
       nodes:
       - id: DA-MUL-01-001
         name: 是几倍与增长几倍
-        status: candidate
+        status: draft
   - id: DA-MAT
     name: 材料读取与综合比较
     models:
@@ -1137,3 +1287,9 @@ modules:
       - id: DA-MAT-01-001
         name: 表头、单位与时期定位
         status: candidate
+    - id: DA-MAT-02
+      name: 综合分析
+      nodes:
+      - id: DA-MAT-02-001
+        name: 综合分析题的逐项可推性判定
+        status: draft

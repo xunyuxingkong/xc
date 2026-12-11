@@ -54,9 +54,20 @@ class AnswerIsolationTests(unittest.TestCase):
 
     def test_public_question_never_carries_answer_fields(self):
         preview = public_question(DISPUTED)
-        for field in ("correct_answer", "solutions", "grading", "pitfalls", "explanation_status"):
+        for field in ("correct_answer", "solutions", "grading", "pitfalls", "explanation_status",
+                      "answer_dispute_reason"):
             self.assertNotIn(field, preview)
         self.assertEqual(preview["answer_status"], "disputed")
+
+    def test_public_question_is_an_allow_list(self):
+        """A field added to the schema later must not leak by default."""
+        leaky = dict(DISPUTED, future_answer_key=["A"], model_notes="官方答案 A")
+        preview = public_question(leaky)
+        self.assertNotIn("future_answer_key", preview)
+        self.assertNotIn("model_notes", preview)
+        self.assertEqual(preview["id"], DISPUTED["id"])
+        self.assertEqual(preview["stem"], DISPUTED["stem"])
+        self.assertEqual(preview["options"], DISPUTED["options"])
 
     def test_public_occurrence_never_carries_paper_answer(self):
         slot = public_occurrence({"id": "OCC-1", "slot_key": "S001", "answer_in_paper": ["C"],

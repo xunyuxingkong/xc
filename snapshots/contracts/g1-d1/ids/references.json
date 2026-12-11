@@ -7,9 +7,101 @@
     "field": "formulas",
     "node_id": "QR-CMB-02-001"
   },
+  "F-DA-AMT-01-001-01": {
+    "field": "formulas",
+    "node_id": "DA-AMT-01-001"
+  },
+  "F-DA-AMT-01-001-02": {
+    "field": "formulas",
+    "node_id": "DA-AMT-01-001"
+  },
+  "F-DA-AMT-01-002-01": {
+    "field": "formulas",
+    "node_id": "DA-AMT-01-002"
+  },
+  "F-DA-AMT-01-002-02": {
+    "field": "formulas",
+    "node_id": "DA-AMT-01-002"
+  },
+  "F-DA-AVG-01-001-01": {
+    "field": "formulas",
+    "node_id": "DA-AVG-01-001"
+  },
+  "F-DA-AVG-01-001-02": {
+    "field": "formulas",
+    "node_id": "DA-AVG-01-001"
+  },
+  "F-DA-AVG-02-001-01": {
+    "field": "formulas",
+    "node_id": "DA-AVG-02-001"
+  },
+  "F-DA-AVG-02-001-02": {
+    "field": "formulas",
+    "node_id": "DA-AVG-02-001"
+  },
+  "F-DA-BASE-01-001-01": {
+    "field": "formulas",
+    "node_id": "DA-BASE-01-001"
+  },
+  "F-DA-BASE-01-001-02": {
+    "field": "formulas",
+    "node_id": "DA-BASE-01-001"
+  },
+  "F-DA-BASE-02-001-01": {
+    "field": "formulas",
+    "node_id": "DA-BASE-02-001"
+  },
+  "F-DA-BASE-02-001-02": {
+    "field": "formulas",
+    "node_id": "DA-BASE-02-001"
+  },
+  "F-DA-BASE-02-001-03": {
+    "field": "formulas",
+    "node_id": "DA-BASE-02-001"
+  },
+  "F-DA-BASE-02-001-04": {
+    "field": "formulas",
+    "node_id": "DA-BASE-02-001"
+  },
+  "F-DA-MUL-01-001-01": {
+    "field": "formulas",
+    "node_id": "DA-MUL-01-001"
+  },
+  "F-DA-MUL-01-001-02": {
+    "field": "formulas",
+    "node_id": "DA-MUL-01-001"
+  },
   "F-DA-RATE-01-001-01": {
     "field": "formulas",
     "node_id": "DA-RATE-01-001"
+  },
+  "F-DA-SHR-01-001-01": {
+    "field": "formulas",
+    "node_id": "DA-SHR-01-001"
+  },
+  "F-DA-SHR-01-001-02": {
+    "field": "formulas",
+    "node_id": "DA-SHR-01-001"
+  },
+  "F-DA-SHR-02-001-01": {
+    "field": "formulas",
+    "node_id": "DA-SHR-02-001"
+  },
+  "F-DA-SHR-02-001-02": {
+    "field": "formulas",
+    "node_id": "DA-SHR-02-001"
+  },
+  "F-DA-SHR-03-001-01": {
+    "field": "formulas",
+    "node_id": "DA-SHR-03-001"
+  },
+  "F-DA-SHR-03-001-02": {
+    "field": "formulas",
+    "node_id": "DA-SHR-03-001"
+  },
+  "F-DA-SHR-03-001-03": {
+    "field": "formulas",
+    "node_id": "DA-SHR-03-001"
   },
   "F-ENG-01-001-01": {
     "field": "formulas",
@@ -18,6 +110,18 @@
   "F-ENG-01-002-01": {
     "field": "formulas",
     "node_id": "QR-ENG-01-002"
+  },
+  "F-QR-CAL-02-001-01": {
+    "field": "formulas",
+    "node_id": "QR-CAL-02-001"
+  },
+  "F-QR-CAL-02-001-02": {
+    "field": "formulas",
+    "node_id": "QR-CAL-02-001"
+  },
+  "F-QR-CAL-02-001-03": {
+    "field": "formulas",
+    "node_id": "QR-CAL-02-001"
   },
   "F-QR-ECO-01-001-01": {
     "field": "formulas",
@@ -30,6 +134,14 @@
   "F-QR-ECO-01-002-01": {
     "field": "formulas",
     "node_id": "QR-ECO-01-002"
+  },
+  "F-QR-ENG-02-002-01": {
+    "field": "formulas",
+    "node_id": "QR-ENG-02-002"
+  },
+  "F-QR-ENG-02-002-02": {
+    "field": "formulas",
+    "node_id": "QR-ENG-02-002"
   },
   "F-QR-EQN-01-001-01": {
     "field": "formulas",
@@ -50,6 +162,46 @@
   "F-QR-EQN-02-003-01": {
     "field": "formulas",
     "node_id": "QR-EQN-02-003"
+  },
+  "F-QR-EXT-01-001-01": {
+    "field": "formulas",
+    "node_id": "QR-EXT-01-001"
+  },
+  "F-QR-GEO-01-001-01": {
+    "field": "formulas",
+    "node_id": "QR-GEO-01-001"
+  },
+  "F-QR-GEO-01-001-02": {
+    "field": "formulas",
+    "node_id": "QR-GEO-01-001"
+  },
+  "F-QR-GEO-01-003-01": {
+    "field": "formulas",
+    "node_id": "QR-GEO-01-003"
+  },
+  "F-QR-GEO-01-003-02": {
+    "field": "formulas",
+    "node_id": "QR-GEO-01-003"
+  },
+  "F-QR-GEO-02-001-01": {
+    "field": "formulas",
+    "node_id": "QR-GEO-02-001"
+  },
+  "F-QR-GEO-02-001-02": {
+    "field": "formulas",
+    "node_id": "QR-GEO-02-001"
+  },
+  "F-QR-GEO-02-001-03": {
+    "field": "formulas",
+    "node_id": "QR-GEO-02-001"
+  },
+  "F-QR-MIX-02-001-01": {
+    "field": "formulas",
+    "node_id": "QR-MIX-02-001"
+  },
+  "F-QR-MIX-02-001-02": {
+    "field": "formulas",
+    "node_id": "QR-MIX-02-001"
   },
   "F-QR-NUM-01-002-01": {
     "field": "formulas",
@@ -74,6 +226,14 @@
   "F-QR-NUM-01-006-03": {
     "field": "formulas",
     "node_id": "QR-NUM-01-006"
+  },
+  "F-QR-PRB-01-001-01": {
+    "field": "formulas",
+    "node_id": "QR-PRB-01-001"
+  },
+  "F-QR-PRB-01-001-02": {
+    "field": "formulas",
+    "node_id": "QR-PRB-01-001"
   },
   "F-QR-RAT-01-001-01": {
     "field": "formulas",
@@ -103,9 +263,29 @@
     "field": "formulas",
     "node_id": "QR-RAT-01-005"
   },
+  "F-QR-RAT-01-007-01": {
+    "field": "formulas",
+    "node_id": "QR-RAT-01-007"
+  },
   "F-QR-SET-01-001-01": {
     "field": "formulas",
     "node_id": "QR-SET-01-001"
+  },
+  "F-QR-SET-02-002-01": {
+    "field": "formulas",
+    "node_id": "QR-SET-02-002"
+  },
+  "F-QR-SET-02-002-02": {
+    "field": "formulas",
+    "node_id": "QR-SET-02-002"
+  },
+  "F-QR-TRV-01-005-01": {
+    "field": "formulas",
+    "node_id": "QR-TRV-01-005"
+  },
+  "F-QR-TRV-01-005-02": {
+    "field": "formulas",
+    "node_id": "QR-TRV-01-005"
   },
   "F-TRV-01-002-01": {
     "field": "formulas",
@@ -115,6 +295,578 @@
     "field": "formulas",
     "node_id": "QR-TRV-03-001"
   },
+  "R-DA-AMT-01-002-01": {
+    "field": "rules",
+    "node_id": "DA-AMT-01-002"
+  },
+  "R-DA-AMT-01-002-02": {
+    "field": "rules",
+    "node_id": "DA-AMT-01-002"
+  },
+  "R-DA-AMT-01-002-03": {
+    "field": "rules",
+    "node_id": "DA-AMT-01-002"
+  },
+  "R-DA-AVG-01-001-01": {
+    "field": "rules",
+    "node_id": "DA-AVG-01-001"
+  },
+  "R-DA-AVG-01-001-02": {
+    "field": "rules",
+    "node_id": "DA-AVG-01-001"
+  },
+  "R-DA-AVG-01-001-03": {
+    "field": "rules",
+    "node_id": "DA-AVG-01-001"
+  },
+  "R-DA-AVG-02-001-01": {
+    "field": "rules",
+    "node_id": "DA-AVG-02-001"
+  },
+  "R-DA-AVG-02-001-02": {
+    "field": "rules",
+    "node_id": "DA-AVG-02-001"
+  },
+  "R-DA-AVG-02-001-03": {
+    "field": "rules",
+    "node_id": "DA-AVG-02-001"
+  },
+  "R-DA-AVG-02-001-04": {
+    "field": "rules",
+    "node_id": "DA-AVG-02-001"
+  },
+  "R-DA-BASE-01-001-01": {
+    "field": "rules",
+    "node_id": "DA-BASE-01-001"
+  },
+  "R-DA-BASE-01-001-02": {
+    "field": "rules",
+    "node_id": "DA-BASE-01-001"
+  },
+  "R-DA-BASE-01-001-03": {
+    "field": "rules",
+    "node_id": "DA-BASE-01-001"
+  },
+  "R-DA-BASE-02-001-01": {
+    "field": "rules",
+    "node_id": "DA-BASE-02-001"
+  },
+  "R-DA-BASE-02-001-02": {
+    "field": "rules",
+    "node_id": "DA-BASE-02-001"
+  },
+  "R-DA-BASE-02-001-03": {
+    "field": "rules",
+    "node_id": "DA-BASE-02-001"
+  },
+  "R-DA-BASE-02-001-04": {
+    "field": "rules",
+    "node_id": "DA-BASE-02-001"
+  },
+  "R-DA-MAT-02-001-01": {
+    "field": "rules",
+    "node_id": "DA-MAT-02-001"
+  },
+  "R-DA-MAT-02-001-02": {
+    "field": "rules",
+    "node_id": "DA-MAT-02-001"
+  },
+  "R-DA-MAT-02-001-03": {
+    "field": "rules",
+    "node_id": "DA-MAT-02-001"
+  },
+  "R-DA-MAT-02-001-04": {
+    "field": "rules",
+    "node_id": "DA-MAT-02-001"
+  },
+  "R-DA-MAT-02-001-05": {
+    "field": "rules",
+    "node_id": "DA-MAT-02-001"
+  },
+  "R-DA-MUL-01-001-01": {
+    "field": "rules",
+    "node_id": "DA-MUL-01-001"
+  },
+  "R-DA-MUL-01-001-02": {
+    "field": "rules",
+    "node_id": "DA-MUL-01-001"
+  },
+  "R-DA-MUL-01-001-03": {
+    "field": "rules",
+    "node_id": "DA-MUL-01-001"
+  },
+  "R-DA-SHR-03-001-01": {
+    "field": "rules",
+    "node_id": "DA-SHR-03-001"
+  },
+  "R-DA-SHR-03-001-02": {
+    "field": "rules",
+    "node_id": "DA-SHR-03-001"
+  },
+  "R-DA-SHR-03-001-03": {
+    "field": "rules",
+    "node_id": "DA-SHR-03-001"
+  },
+  "R-DA-SHR-03-001-04": {
+    "field": "rules",
+    "node_id": "DA-SHR-03-001"
+  },
+  "R-GK-ECO-01-001-01": {
+    "field": "rules",
+    "node_id": "GK-ECO-01-001"
+  },
+  "R-GK-ECO-01-001-02": {
+    "field": "rules",
+    "node_id": "GK-ECO-01-001"
+  },
+  "R-GK-ECO-01-001-03": {
+    "field": "rules",
+    "node_id": "GK-ECO-01-001"
+  },
+  "R-GK-ECO-01-001-04": {
+    "field": "rules",
+    "node_id": "GK-ECO-01-001"
+  },
+  "R-GK-ECO-01-001-05": {
+    "field": "rules",
+    "node_id": "GK-ECO-01-001"
+  },
+  "R-GK-ECO-01-001-06": {
+    "field": "rules",
+    "node_id": "GK-ECO-01-001"
+  },
+  "R-GK-GEO-01-001-01": {
+    "field": "rules",
+    "node_id": "GK-GEO-01-001"
+  },
+  "R-GK-GEO-01-001-02": {
+    "field": "rules",
+    "node_id": "GK-GEO-01-001"
+  },
+  "R-GK-GEO-01-001-03": {
+    "field": "rules",
+    "node_id": "GK-GEO-01-001"
+  },
+  "R-GK-GEO-01-001-04": {
+    "field": "rules",
+    "node_id": "GK-GEO-01-001"
+  },
+  "R-GK-GEO-01-001-05": {
+    "field": "rules",
+    "node_id": "GK-GEO-01-001"
+  },
+  "R-GK-GEO-01-002-01": {
+    "field": "rules",
+    "node_id": "GK-GEO-01-002"
+  },
+  "R-GK-GEO-01-002-02": {
+    "field": "rules",
+    "node_id": "GK-GEO-01-002"
+  },
+  "R-GK-GEO-01-002-03": {
+    "field": "rules",
+    "node_id": "GK-GEO-01-002"
+  },
+  "R-GK-HUM-01-001-01": {
+    "field": "rules",
+    "node_id": "GK-HUM-01-001"
+  },
+  "R-GK-HUM-01-001-02": {
+    "field": "rules",
+    "node_id": "GK-HUM-01-001"
+  },
+  "R-GK-HUM-01-001-03": {
+    "field": "rules",
+    "node_id": "GK-HUM-01-001"
+  },
+  "R-GK-HUM-01-001-04": {
+    "field": "rules",
+    "node_id": "GK-HUM-01-001"
+  },
+  "R-GK-HUM-01-002-01": {
+    "field": "rules",
+    "node_id": "GK-HUM-01-002"
+  },
+  "R-GK-HUM-01-002-02": {
+    "field": "rules",
+    "node_id": "GK-HUM-01-002"
+  },
+  "R-GK-HUM-01-002-03": {
+    "field": "rules",
+    "node_id": "GK-HUM-01-002"
+  },
+  "R-GK-HUM-01-002-04": {
+    "field": "rules",
+    "node_id": "GK-HUM-01-002"
+  },
+  "R-GK-HUM-01-003-01": {
+    "field": "rules",
+    "node_id": "GK-HUM-01-003"
+  },
+  "R-GK-HUM-01-003-02": {
+    "field": "rules",
+    "node_id": "GK-HUM-01-003"
+  },
+  "R-GK-HUM-01-003-03": {
+    "field": "rules",
+    "node_id": "GK-HUM-01-003"
+  },
+  "R-GK-HUM-01-003-04": {
+    "field": "rules",
+    "node_id": "GK-HUM-01-003"
+  },
+  "R-GK-HUM-01-003-05": {
+    "field": "rules",
+    "node_id": "GK-HUM-01-003"
+  },
+  "R-GK-HUM-01-003-06": {
+    "field": "rules",
+    "node_id": "GK-HUM-01-003"
+  },
+  "R-GK-HUM-01-003-07": {
+    "field": "rules",
+    "node_id": "GK-HUM-01-003"
+  },
+  "R-GK-LAW-01-001-01": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-001"
+  },
+  "R-GK-LAW-01-001-02": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-001"
+  },
+  "R-GK-LAW-01-001-03": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-001"
+  },
+  "R-GK-LAW-01-001-04": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-001"
+  },
+  "R-GK-LAW-01-002-01": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-002"
+  },
+  "R-GK-LAW-01-002-02": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-002"
+  },
+  "R-GK-LAW-01-002-03": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-002"
+  },
+  "R-GK-LAW-01-002-04": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-002"
+  },
+  "R-GK-LAW-01-003-01": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-003"
+  },
+  "R-GK-LAW-01-003-02": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-003"
+  },
+  "R-GK-LAW-01-003-03": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-003"
+  },
+  "R-GK-LAW-01-003-04": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-003"
+  },
+  "R-GK-LAW-01-003-05": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-003"
+  },
+  "R-GK-LAW-01-003-06": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-003"
+  },
+  "R-GK-LAW-01-004-01": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-004"
+  },
+  "R-GK-LAW-01-004-02": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-004"
+  },
+  "R-GK-LAW-01-004-03": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-004"
+  },
+  "R-GK-LAW-01-004-04": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-004"
+  },
+  "R-GK-LAW-01-004-05": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-004"
+  },
+  "R-GK-LAW-01-004-06": {
+    "field": "rules",
+    "node_id": "GK-LAW-01-004"
+  },
+  "R-GK-SCI-01-002-01": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-002"
+  },
+  "R-GK-SCI-01-002-02": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-002"
+  },
+  "R-GK-SCI-01-002-03": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-002"
+  },
+  "R-GK-SCI-01-002-04": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-002"
+  },
+  "R-GK-SCI-01-002-05": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-002"
+  },
+  "R-GK-SCI-01-002-06": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-002"
+  },
+  "R-GK-SCI-01-003-01": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-003"
+  },
+  "R-GK-SCI-01-003-02": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-003"
+  },
+  "R-GK-SCI-01-003-03": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-003"
+  },
+  "R-GK-SCI-01-003-04": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-003"
+  },
+  "R-GK-SCI-01-003-05": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-003"
+  },
+  "R-GK-SCI-01-003-06": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-003"
+  },
+  "R-GK-SCI-01-004-01": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-004"
+  },
+  "R-GK-SCI-01-004-02": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-004"
+  },
+  "R-GK-SCI-01-004-03": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-004"
+  },
+  "R-GK-SCI-01-005-01": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-005"
+  },
+  "R-GK-SCI-01-005-02": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-005"
+  },
+  "R-GK-SCI-01-005-03": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-005"
+  },
+  "R-GK-SCI-01-005-04": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-005"
+  },
+  "R-GK-SCI-01-006-01": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-006"
+  },
+  "R-GK-SCI-01-006-02": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-006"
+  },
+  "R-GK-SCI-01-006-03": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-006"
+  },
+  "R-GK-SCI-01-006-04": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-006"
+  },
+  "R-GK-SCI-01-006-05": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-006"
+  },
+  "R-GK-SCI-01-006-06": {
+    "field": "rules",
+    "node_id": "GK-SCI-01-006"
+  },
+  "R-LR-ANA-01-001-01": {
+    "field": "rules",
+    "node_id": "LR-ANA-01-001"
+  },
+  "R-LR-ANA-01-001-02": {
+    "field": "rules",
+    "node_id": "LR-ANA-01-001"
+  },
+  "R-LR-ANA-01-001-03": {
+    "field": "rules",
+    "node_id": "LR-ANA-01-001"
+  },
+  "R-LR-ANA-02-001-01": {
+    "field": "rules",
+    "node_id": "LR-ANA-02-001"
+  },
+  "R-LR-ANA-02-001-02": {
+    "field": "rules",
+    "node_id": "LR-ANA-02-001"
+  },
+  "R-LR-ANA-02-001-03": {
+    "field": "rules",
+    "node_id": "LR-ANA-02-001"
+  },
+  "R-LR-ANA-02-001-04": {
+    "field": "rules",
+    "node_id": "LR-ANA-02-001"
+  },
+  "R-LR-ANA-02-001-05": {
+    "field": "rules",
+    "node_id": "LR-ANA-02-001"
+  },
+  "R-LR-DEF-01-001-01": {
+    "field": "rules",
+    "node_id": "LR-DEF-01-001"
+  },
+  "R-LR-DEF-01-001-02": {
+    "field": "rules",
+    "node_id": "LR-DEF-01-001"
+  },
+  "R-LR-DEF-01-001-03": {
+    "field": "rules",
+    "node_id": "LR-DEF-01-001"
+  },
+  "R-LR-DEF-01-002-01": {
+    "field": "rules",
+    "node_id": "LR-DEF-01-002"
+  },
+  "R-LR-DEF-01-002-02": {
+    "field": "rules",
+    "node_id": "LR-DEF-01-002"
+  },
+  "R-LR-DEF-01-002-03": {
+    "field": "rules",
+    "node_id": "LR-DEF-01-002"
+  },
+  "R-LR-DEF-01-003-01": {
+    "field": "rules",
+    "node_id": "LR-DEF-01-003"
+  },
+  "R-LR-DEF-01-003-02": {
+    "field": "rules",
+    "node_id": "LR-DEF-01-003"
+  },
+  "R-LR-DEF-01-003-03": {
+    "field": "rules",
+    "node_id": "LR-DEF-01-003"
+  },
+  "R-LR-DEF-01-004-01": {
+    "field": "rules",
+    "node_id": "LR-DEF-01-004"
+  },
+  "R-LR-DEF-01-004-02": {
+    "field": "rules",
+    "node_id": "LR-DEF-01-004"
+  },
+  "R-LR-DEF-01-004-03": {
+    "field": "rules",
+    "node_id": "LR-DEF-01-004"
+  },
+  "R-LR-FIG-01-001-01": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-001"
+  },
+  "R-LR-FIG-01-001-02": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-001"
+  },
+  "R-LR-FIG-01-001-03": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-001"
+  },
+  "R-LR-FIG-01-001-04": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-001"
+  },
+  "R-LR-FIG-01-002-01": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-002"
+  },
+  "R-LR-FIG-01-002-02": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-002"
+  },
+  "R-LR-FIG-01-002-03": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-002"
+  },
+  "R-LR-FIG-01-002-04": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-002"
+  },
+  "R-LR-FIG-01-002-05": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-002"
+  },
+  "R-LR-FIG-01-003-01": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-003"
+  },
+  "R-LR-FIG-01-003-02": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-003"
+  },
+  "R-LR-FIG-01-003-03": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-003"
+  },
+  "R-LR-FIG-01-003-04": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-003"
+  },
+  "R-LR-FIG-01-003-05": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-003"
+  },
+  "R-LR-FIG-01-003-06": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-003"
+  },
+  "R-LR-FIG-01-004-01": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-004"
+  },
+  "R-LR-FIG-01-004-02": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-004"
+  },
+  "R-LR-FIG-01-004-03": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-004"
+  },
+  "R-LR-FIG-01-004-04": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-004"
+  },
+  "R-LR-FIG-01-004-05": {
+    "field": "rules",
+    "node_id": "LR-FIG-01-004"
+  },
   "R-LR-LOG-01-001-01": {
     "field": "rules",
     "node_id": "LR-LOG-01-001"
@@ -123,12 +875,272 @@
     "field": "rules",
     "node_id": "LR-LOG-01-002"
   },
+  "R-LR-LOG-01-003-01": {
+    "field": "rules",
+    "node_id": "LR-LOG-01-003"
+  },
+  "R-LR-LOG-01-003-02": {
+    "field": "rules",
+    "node_id": "LR-LOG-01-003"
+  },
+  "R-LR-LOG-01-003-03": {
+    "field": "rules",
+    "node_id": "LR-LOG-01-003"
+  },
+  "R-LR-LOG-01-003-04": {
+    "field": "rules",
+    "node_id": "LR-LOG-01-003"
+  },
+  "R-LR-LOG-02-001-01": {
+    "field": "rules",
+    "node_id": "LR-LOG-02-001"
+  },
+  "R-LR-LOG-02-001-02": {
+    "field": "rules",
+    "node_id": "LR-LOG-02-001"
+  },
+  "R-LR-LOG-02-001-03": {
+    "field": "rules",
+    "node_id": "LR-LOG-02-001"
+  },
+  "R-LR-LOG-02-002-01": {
+    "field": "rules",
+    "node_id": "LR-LOG-02-002"
+  },
+  "R-LR-LOG-02-002-02": {
+    "field": "rules",
+    "node_id": "LR-LOG-02-002"
+  },
+  "R-LR-LOG-02-002-03": {
+    "field": "rules",
+    "node_id": "LR-LOG-02-002"
+  },
+  "R-LR-LOG-02-003-01": {
+    "field": "rules",
+    "node_id": "LR-LOG-02-003"
+  },
+  "R-LR-LOG-02-003-02": {
+    "field": "rules",
+    "node_id": "LR-LOG-02-003"
+  },
+  "R-LR-LOG-02-003-03": {
+    "field": "rules",
+    "node_id": "LR-LOG-02-003"
+  },
+  "R-LR-LOG-02-003-04": {
+    "field": "rules",
+    "node_id": "LR-LOG-02-003"
+  },
+  "R-LR-LOG-02-004-01": {
+    "field": "rules",
+    "node_id": "LR-LOG-02-004"
+  },
+  "R-LR-LOG-02-004-02": {
+    "field": "rules",
+    "node_id": "LR-LOG-02-004"
+  },
+  "R-LR-LOG-02-004-03": {
+    "field": "rules",
+    "node_id": "LR-LOG-02-004"
+  },
+  "R-LR-LOG-02-004-04": {
+    "field": "rules",
+    "node_id": "LR-LOG-02-004"
+  },
+  "R-LR-LOG-03-001-01": {
+    "field": "rules",
+    "node_id": "LR-LOG-03-001"
+  },
+  "R-LR-LOG-03-001-02": {
+    "field": "rules",
+    "node_id": "LR-LOG-03-001"
+  },
+  "R-LR-LOG-03-001-03": {
+    "field": "rules",
+    "node_id": "LR-LOG-03-001"
+  },
+  "R-LR-LOG-03-002-01": {
+    "field": "rules",
+    "node_id": "LR-LOG-03-002"
+  },
+  "R-LR-LOG-03-002-02": {
+    "field": "rules",
+    "node_id": "LR-LOG-03-002"
+  },
+  "R-LR-LOG-03-002-03": {
+    "field": "rules",
+    "node_id": "LR-LOG-03-002"
+  },
+  "R-LR-LOG-04-001-01": {
+    "field": "rules",
+    "node_id": "LR-LOG-04-001"
+  },
+  "R-LR-LOG-04-001-02": {
+    "field": "rules",
+    "node_id": "LR-LOG-04-001"
+  },
+  "R-LR-LOG-04-001-03": {
+    "field": "rules",
+    "node_id": "LR-LOG-04-001"
+  },
+  "R-LR-LOG-04-001-04": {
+    "field": "rules",
+    "node_id": "LR-LOG-04-001"
+  },
+  "R-LR-LOG-04-001-05": {
+    "field": "rules",
+    "node_id": "LR-LOG-04-001"
+  },
+  "R-PT-HIS-01-001-01": {
+    "field": "rules",
+    "node_id": "PT-HIS-01-001"
+  },
+  "R-PT-HIS-01-001-02": {
+    "field": "rules",
+    "node_id": "PT-HIS-01-001"
+  },
+  "R-PT-HIS-01-001-03": {
+    "field": "rules",
+    "node_id": "PT-HIS-01-001"
+  },
+  "R-PT-INS-01-001-01": {
+    "field": "rules",
+    "node_id": "PT-INS-01-001"
+  },
+  "R-PT-INS-01-001-02": {
+    "field": "rules",
+    "node_id": "PT-INS-01-001"
+  },
+  "R-PT-INS-01-001-03": {
+    "field": "rules",
+    "node_id": "PT-INS-01-001"
+  },
+  "R-PT-MAR-01-001-01": {
+    "field": "rules",
+    "node_id": "PT-MAR-01-001"
+  },
+  "R-PT-MAR-01-001-02": {
+    "field": "rules",
+    "node_id": "PT-MAR-01-001"
+  },
+  "R-PT-MAR-01-001-03": {
+    "field": "rules",
+    "node_id": "PT-MAR-01-001"
+  },
   "R-PT-READ-01-001-01": {
     "field": "rules",
     "node_id": "PT-READ-01-001"
   },
+  "R-PT-READ-01-002-01": {
+    "field": "rules",
+    "node_id": "PT-READ-01-002"
+  },
+  "R-PT-READ-01-002-02": {
+    "field": "rules",
+    "node_id": "PT-READ-01-002"
+  },
+  "R-PT-READ-01-002-03": {
+    "field": "rules",
+    "node_id": "PT-READ-01-002"
+  },
+  "R-PT-THE-01-001-01": {
+    "field": "rules",
+    "node_id": "PT-THE-01-001"
+  },
+  "R-PT-THE-01-001-02": {
+    "field": "rules",
+    "node_id": "PT-THE-01-001"
+  },
+  "R-PT-THE-01-001-03": {
+    "field": "rules",
+    "node_id": "PT-THE-01-001"
+  },
+  "R-QR-CAL-02-001-01": {
+    "field": "rules",
+    "node_id": "QR-CAL-02-001"
+  },
+  "R-QR-CAL-02-001-02": {
+    "field": "rules",
+    "node_id": "QR-CAL-02-001"
+  },
+  "R-QR-CAL-02-001-03": {
+    "field": "rules",
+    "node_id": "QR-CAL-02-001"
+  },
+  "R-QR-ENG-02-002-01": {
+    "field": "rules",
+    "node_id": "QR-ENG-02-002"
+  },
+  "R-QR-ENG-02-002-02": {
+    "field": "rules",
+    "node_id": "QR-ENG-02-002"
+  },
+  "R-QR-ENG-02-002-03": {
+    "field": "rules",
+    "node_id": "QR-ENG-02-002"
+  },
+  "R-QR-GEO-02-001-01": {
+    "field": "rules",
+    "node_id": "QR-GEO-02-001"
+  },
+  "R-QR-GEO-02-001-02": {
+    "field": "rules",
+    "node_id": "QR-GEO-02-001"
+  },
+  "R-QR-GEO-02-001-03": {
+    "field": "rules",
+    "node_id": "QR-GEO-02-001"
+  },
+  "R-QR-SET-02-002-01": {
+    "field": "rules",
+    "node_id": "QR-SET-02-002"
+  },
+  "R-QR-SET-02-002-02": {
+    "field": "rules",
+    "node_id": "QR-SET-02-002"
+  },
+  "R-QR-SET-02-002-03": {
+    "field": "rules",
+    "node_id": "QR-SET-02-002"
+  },
   "R-VR-LEX-01-001-01": {
     "field": "rules",
     "node_id": "VR-LEX-01-001"
+  },
+  "R-VR-LEX-02-001-01": {
+    "field": "rules",
+    "node_id": "VR-LEX-02-001"
+  },
+  "R-VR-LEX-02-001-02": {
+    "field": "rules",
+    "node_id": "VR-LEX-02-001"
+  },
+  "R-VR-LEX-02-001-03": {
+    "field": "rules",
+    "node_id": "VR-LEX-02-001"
+  },
+  "R-VR-PAS-01-001-01": {
+    "field": "rules",
+    "node_id": "VR-PAS-01-001"
+  },
+  "R-VR-PAS-01-001-02": {
+    "field": "rules",
+    "node_id": "VR-PAS-01-001"
+  },
+  "R-VR-PAS-01-001-03": {
+    "field": "rules",
+    "node_id": "VR-PAS-01-001"
+  },
+  "R-VR-PAS-02-001-01": {
+    "field": "rules",
+    "node_id": "VR-PAS-02-001"
+  },
+  "R-VR-PAS-02-001-02": {
+    "field": "rules",
+    "node_id": "VR-PAS-02-001"
+  },
+  "R-VR-PAS-02-001-03": {
+    "field": "rules",
+    "node_id": "VR-PAS-02-001"
   }
 }
