@@ -160,6 +160,8 @@ class ProgressTests(DrillFixture):
 
     def test_recording_an_attempt_advances_and_finishes(self):
         attempt = self.training.start(self.repo.get("question", "Q-ORIGINAL-NA-000011", drafts=True))
+        self.training.save_answer(attempt, "C", 100)
+        self.assertTrue(self.training.submit(attempt)["correct"])
         state = self.drills.record(self.set_id, 1, attempt, True)
         self.assertEqual((state["answered"], state["correct"], state["position"]), (1, 1, None))
         self.assertTrue(state["finished"])

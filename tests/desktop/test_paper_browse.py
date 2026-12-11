@@ -12,8 +12,10 @@ from PySide6.QtGui import QShortcut
 from PySide6.QtWidgets import QApplication
 
 from scripts.catalog import ROOT
+from scripts.export_obsidian_views import apply, build, plan
 from xc.desktop import MainWindow
 from xc.learning.browse import BrowseScope
+from xc.repository import Repository
 from xc.ui_common import ROLE
 
 PAPER = {
@@ -206,6 +208,41 @@ class PaperBrowseTests(unittest.TestCase):
         self.assertNotIn('正确答案', text)
         self.assertNotIn('answer_in_paper', text)
         self.assertNotIn('option_key_map', text)
+
+    def test_active_exam_blocks_paper_analysis_until_submission(self):
+        self.open_paper()
+        exam = self.window.exam.service
+        session = exam.start('PAPER-ORIGINAL-000001', drafts=True)
+        self.assertTrue(exam.active_question('Q-ORIGINAL-NA-000001'))
+        self.paper.show_slot(0)
+        self.assertFalse(self.paper.reveal.isEnabled())
+        self.paper.toggle_reveal(True)
+        self.assertNotIn('总量除以效率得 6 小时', self.paper.detail.source)
+        exam.state(session, submit=True)
+        self.paper.show_slot(0)
+        self.assertTrue(self.paper.reveal.isEnabled())
+        self.paper.reveal.click()
+        self.assertIn('总量除以效率得 6 小时', self.paper.detail.source)
+
+    def test_projection_banner_tracks_source_content_across_two_indexes(self):
+        exporter = Repository(self.root, self.root / 'test-data/export-index.sqlite3')
+        self.assertFalse(exporter.refresh().errors)
+        files, _ = build(exporter, axes=('paper',), drafts=True)
+        target = self.root / 'knowledge/private/generated'
+        apply(target, files, plan(target, files))
+        self.window.refresh_projection_notice()
+        self.assertTrue(self.window.projection_warning.isHidden())
+
+        changed = dict(ANALYSIS, revision=2)
+        self.write(self.root, 'questions/analyses/d2-qt.jsonl', [changed])
+        self.window.refresh(full=True)
+        self.await_index()
+        self.assertIn('投影已过期', self.window.projection_warning.text())
+        self.assertFalse(exporter.refresh().errors)
+        files, _ = build(exporter, axes=('paper',), drafts=True)
+        apply(target, files, plan(target, files))
+        self.window.refresh_projection_notice()
+        self.assertTrue(self.window.projection_warning.isHidden())
 
     def test_question_list_jumps_to_the_paper_slot(self):
         self.bank.axes.setCurrentIndex(0)

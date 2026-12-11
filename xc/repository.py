@@ -10,7 +10,7 @@ from scripts.catalog import (MAX_KNOWLEDGE_ASSET, RECORD_TYPES, knowledge_assets
                              learning_paths, module_tree, record_paths)
 from scripts.validation import ValidationService
 from .knowledge_links import index_links
-from .projections import analysis_outline, public_occurrence, public_question
+from .projections import analysis_outline, public_occurrence, public_paper_question, public_question
 
 
 def canonical(value):
@@ -273,6 +273,12 @@ class Repository:
         with closing(self._connect()) as conn:
             return self._meta(conn, "revision", 0)
 
+    def index_stamp(self):
+        """Read the revision and content fingerprint of one committed index."""
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN")
+            return self._meta(conn, "revision", 0), self._meta(conn, "fingerprint")
+
     def get(self, kind, identifier, *, drafts=False):
         with closing(self._connect()) as conn:
             if kind == "node":
@@ -342,9 +348,12 @@ class Repository:
                     ORDER BY o.ordinal, o.occurrence_id"""
                 + (" LIMIT ? OFFSET ?" if limit is not None else ""),
                 (*statuses, paper_id, *statuses, *( (limit, offset) if limit is not None else () ))).fetchall()
-            slots = [{"slot": public_occurrence(json.loads(row["slot"])),
-                      "question": public_question(json.loads(row["question"])) if row["question"] else None}
-                     for row in rows]
+            slots = []
+            for row in rows:
+                occurrence = json.loads(row["slot"])
+                question = json.loads(row["question"]) if row["question"] else None
+                slots.append({"slot": public_occurrence(occurrence),
+                              "question": public_paper_question(question, occurrence) if question else None})
             return {"revision": revision, "total": total, "slots": slots,
                     "slot_count": total,
                     "question_count": len({item["slot"]["question_id"] for item in slots if item["slot"]["question_id"]})}

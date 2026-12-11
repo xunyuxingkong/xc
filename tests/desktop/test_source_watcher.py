@@ -122,6 +122,7 @@ class SourceWatcherTests(unittest.TestCase):
                                  repo=object(), statusBar=lambda: SimpleNamespace(showMessage=lambda *_: None))
         window.refresh = lambda: MainWindow.refresh(window)
         window.switch_view = MagicMock()
+        window.refresh_projection_notice = MagicMock()
         MainWindow.refresh(window, full=True)
         self.assertTrue(window.refresh_pending)
         job = SimpleNamespace(signals=SimpleNamespace(result=SimpleNamespace(connect=MagicMock())))
@@ -131,6 +132,7 @@ class SourceWatcherTests(unittest.TestCase):
             factory.assert_called_once_with(window.repo, True)
             pool.globalInstance.return_value.start.assert_called_once_with(job)
         self.assertFalse(window.refresh_pending)
+        window.refresh_projection_notice.assert_called_once_with()
 
 
 if __name__ == '__main__':

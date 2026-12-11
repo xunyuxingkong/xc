@@ -180,6 +180,9 @@ class PracticePanel(QWidget):
         self.return_learning = QPushButton('返回教材')
         self.return_learning.setEnabled(False)
         controls.addWidget(self.return_learning)
+        self.return_recognition = QPushButton('返回辨型')
+        self.return_recognition.hide()
+        controls.addWidget(self.return_recognition)
         controls.addStretch()
         controls.addWidget(self.clock)
         answer = QWidget()
@@ -337,6 +340,7 @@ class PracticePanel(QWidget):
     def reload(self, *_):
         if self.question and self.question["status"] != "published" and not self.drafts() and self.save():
             self.attempt = self.question = None
+            self.return_recognition.hide()
             self.started = self.elapsed = 0
             self.paused = False
             self.pause_button.setEnabled(False)
@@ -407,7 +411,7 @@ class PracticePanel(QWidget):
         self.next_page.setEnabled(has_next)
         self.page_label.setText(f'第 {self.page_index + 1} 页')
 
-    def open_question(self, item, *, retry=False):
+    def open_question(self, item, *, retry=False, drill=None, recognition=None):
         if not item or not self.save():
             return
         question = self.repo.get("question", item.data(ROLE), drafts=self.drafts())
@@ -426,12 +430,13 @@ class PracticePanel(QWidget):
             self.status.setText("材料不可用，请检查资料状态。")
             return
         try:
-            attempt = self.training.start(question, retry=retry, materials=materials)
+            attempt = self.training.start(question, retry=retry, materials=materials, drill=drill,
+                                          recognition=recognition)
             state = self.training.resume(attempt)
             favorite = question['id'] in self.training.favorite_question_ids()
             previous_revision = state["question"].get("revision", 1)
             current_revision = question.get("revision", 1)
-            if not retry and previous_revision != current_revision:
+            if drill is None and recognition is None and not retry and previous_revision != current_revision:
                 prompt = (f"已有作答使用题目版本 {previous_revision}，当前题库为版本 {current_revision}。\n"
                           "选择“是”按当前版本新开练习；选择“否”继续查看原作答快照。")
                 if QMessageBox.question(self, "题目已更新", prompt) == QMessageBox.StandardButton.Yes:
@@ -441,6 +446,7 @@ class PracticePanel(QWidget):
             self.status.setText(f"作答记录无法打开：{exc}")
             return
         self.attempt = attempt
+        self.return_recognition.setVisible(recognition is not None)
         self.question = state["question"]
         self.elapsed = state["elapsed_ms"]
         self.started = 0 if state["submitted"] else monotonic()

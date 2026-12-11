@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from scripts.catalog import MODULES
+from scripts.export_obsidian_views import desktop_status
 from . import theme
 from .render import mathml
 from .katex_renderer import document as katex_document
@@ -19,6 +20,8 @@ from .repository import IndexStatus, Repository
 from .source_watcher import SourceWatcher
 from .drills import DrillService
 from .drill_panel import DrillPanel
+from .learning.recognition import RecognitionService
+from .recognition_panel import RecognitionPanel
 
 from .ui_common import ROLE, placeholder
 from .learning.catalog import LearningCatalog
@@ -155,6 +158,9 @@ class MainWindow(QMainWindow):
         toolbar.setLayout(controls)
         self.recovery_warning = QLabel()
         self.recovery_warning.setWordWrap(True)
+        self.projection_warning = QLabel()
+        self.projection_warning.setWordWrap(True)
+        self.projection_warning.hide()
         self.tabs = QTabWidget()
         self.tabs.setObjectName("MainTabs")
         self.tabs.setDocumentMode(True)
@@ -164,15 +170,16 @@ class MainWindow(QMainWindow):
         from .learning.progress import ReadingProgress
         self.reading_progress = ReadingProgress(self.practice.training.database)
         self.drills = DrillService(self.practice.training, self.repo)
+        self.exam = ExamPanel(self.practice, self.repo, self.drafts.isChecked)
+        self.practice.can_practice = lambda identifier: not self.exam.service.active_question(identifier)
         self.question_bank = QuestionBankPanel(self.repo, self.practice.training, self.module.currentData,
                                                self.drafts.isChecked, self.open_training,
                                                open_knowledge=self.open_knowledge,
-                                               open_drill=self.open_drill)
+                                               open_drill=self.open_drill,
+                                               can_reveal=self.practice.can_practice)
         self.reference = ReferencePanel(self.repo, self.module.currentData, self.drafts.isChecked,
                                         self.open_knowledge, self.practice.training)
         self.graph = GraphPanel(self.repo, self.module.currentData, self.drafts.isChecked, self.open_knowledge)
-        self.exam = ExamPanel(self.practice, self.repo, self.drafts.isChecked)
-        self.practice.can_practice = lambda identifier: not self.exam.service.active_question(identifier)
         self.active_drill = None
         self.drill_notice = None
         self.practice.submitted.connect(self.record_drill)
@@ -208,6 +215,11 @@ class MainWindow(QMainWindow):
         self.drill_panel = DrillPanel(self.repo, self.drills, self.drafts.isChecked,
                                       self.open_training, open_knowledge=self.open_knowledge)
         self.tabs.addTab(self.drill_panel, "题集")
+        recognition = RecognitionService(self.repo, self.practice.training, self.practice.can_practice)
+        self.recognition_panel = RecognitionPanel(recognition, self.module.currentData,
+                                                   self.drafts.isChecked, self.open_training)
+        self.practice.return_recognition.clicked.connect(lambda: self.tabs.setCurrentWidget(self.recognition_panel))
+        self.tabs.addTab(self.recognition_panel, "辨型练习")
         self.tabs.addTab(self.practice, "专项训练")
         self.tabs.addTab(self.exam, "模拟考试")
         self.tabs.addTab(self.learning, "复习与分析")
@@ -222,6 +234,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(10)
         layout.addWidget(toolbar)
         layout.addWidget(self.recovery_warning)
+        layout.addWidget(self.projection_warning)
         layout.addWidget(self.tabs)
         self.setCentralWidget(host)
         self.last_module_index = self.module.currentIndex()
@@ -401,6 +414,8 @@ class MainWindow(QMainWindow):
         self.exam.reload()
         self.learning.reload()
         self.home.reload()
+        if self.recognition_panel.isVisible():
+            self.recognition_panel.reload()
 
     def tab_changed(self, index):
         previous = self.tabs.widget(self.active_tab)
@@ -421,6 +436,7 @@ class MainWindow(QMainWindow):
             self.practice.return_learning.setEnabled(False)
             self.practice.reload()
         self.refresh_recovery_notice()
+        self.refresh_projection_notice()
         if self.tabs.currentWidget() is self.home:
             self.home.reload()
         if self.tabs.currentWidget() is self.workbench:
@@ -445,6 +461,11 @@ class MainWindow(QMainWindow):
         self.recovery_warning.setText(
             f"发现{'、'.join(notices)}，请在「内容审核」中检查。" if notices else '')
         self.recovery_warning.setVisible(bool(notices))
+
+    def refresh_projection_notice(self):
+        message = desktop_status(self.repo)
+        self.projection_warning.setText(message)
+        self.projection_warning.setVisible(bool(message))
 
     def open_review(self):
         self.tabs.setCurrentWidget(self.learning)
@@ -473,15 +494,17 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"已组成题集：{state['title']}（{state['total']} 个题位）", 8000)
 
     def record_drill(self, question_id, correct):
-        """Tie a submitted attempt to its drill position; the attempt stays authoritative."""
+        """Refresh the UI after the attempt and its position were saved together."""
         if not self.active_drill:
             return
-        set_id, position = self.active_drill
+        set_id, position, attempt = self.active_drill
+        if attempt != self.practice.attempt:
+            return
         self.active_drill = None
         try:
-            state = self.drills.record(set_id, position, self.practice.attempt, correct)
-        except (KeyError, ValueError) as error:
-            self.statusBar().showMessage(f"题集进度未记录：{error}", 10000)
+            state = self.drills.state(set_id)
+        except (KeyError, ValueError, sqlite3.Error) as error:
+            self.statusBar().showMessage(f"暂时无法读取题集进度：{error}", 10000)
             return
         self.drill_panel.set_id = set_id
         self.drill_panel.reload()
@@ -489,8 +512,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f"第 {position} 题已记入题集，剩余 {left} 个题位。", 8000)
 
-    def open_training(self, identifier, *, retry=False, drill=None):
-        self.active_drill = drill
+    def open_training(self, identifier, *, retry=False, drill=None, recognition=None):
         if not self.practice.can_practice(identifier):
             self.statusBar().showMessage('这道题属于尚未交卷的模考。', 8000)
             return
@@ -523,10 +545,11 @@ class MainWindow(QMainWindow):
         for row in range(self.practice.questions.count()):
             item = self.practice.questions.item(row)
             if item.data(ROLE) == identifier:
-                if self.practice.open_question(item, retry=retry):
+                if self.practice.open_question(item, retry=retry, drill=drill, recognition=recognition):
                     self.practice.questions.setCurrentRow(row)
                     self.tabs.setCurrentWidget(self.practice)
                     if self.tabs.currentWidget() is self.practice:
+                        self.active_drill = (*drill, self.practice.attempt) if drill else None
                         self.training_origin = origin
                         self.practice.return_learning.setEnabled(bool(origin))
                         if origin:
@@ -644,6 +667,7 @@ class MainWindow(QMainWindow):
         if status.revision != self.revision:
             self.revision = status.revision
             self.switch_view()
+        self.refresh_projection_notice()
         if self.refresh_pending:
             self.refresh()
 

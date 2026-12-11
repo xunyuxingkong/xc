@@ -159,8 +159,8 @@ class DrillPanel(QWidget):
         entry = next((item for item in self.state['items'] if item['position'] == position), None)
         if entry is None:
             return
-        if entry['state'] == 'answered':
-            self.summary.setText(self.summary.text().split('\n')[0] + '\n这个题位已经作答，可用「重新作答」在专项训练里重做。')
+        if entry['state'] != 'pending':
+            self.summary.setText(self.summary.text().split('\n')[0] + '\n这个题位已经处理过。')
             return
         if not entry['question_id']:
             self.summary.setText(self.summary.text().split('\n')[0] + '\n这个题位没有题目记录，无法作答。')

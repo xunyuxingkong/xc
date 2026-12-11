@@ -115,6 +115,7 @@ class ExportTests(unittest.TestCase):
     def test_marker_outside_front_matter_is_not_ours(self):
         self.assertFalse(is_generated("# 标题\n\nxc_generated: true\n"))
         self.assertTrue(is_generated("---\nxc_generated: true\n---\n\n正文\n"))
+        self.assertTrue(is_generated("---\r\nxc_generated: true\r\n---\r\n"))
 
     def test_identifier_cannot_escape_the_output_directory(self):
         for value in ("../secret", "a/b", "", ".hidden"):
@@ -256,6 +257,27 @@ class ProjectionDetailTests(unittest.TestCase):
         status = self.repo.refresh()
         self.assertTrue(status.updated)
         self.assertIn("原卷/PAPER-D1-DEMO-001.md", outdated(self.output, status.revision))
+
+    def test_second_replacement_failure_rolls_back_first_file(self):
+        from os import replace
+
+        files, _ = self.build()
+        apply(self.output, files, plan(self.output, files))
+        before = {name: (self.output / name).read_bytes() for name in files}
+        newer = {name: body + "\n变更\n" for name, body in files.items()}
+        changes = plan(self.output, newer)
+        denied = self.output / changes["updated"][1]
+
+        def fail_second(source, target):
+            if target == denied:
+                raise PermissionError("第二个文件被占用")
+            replace(source, target)
+
+        with mock.patch("scripts.export_obsidian_views.os.replace", side_effect=fail_second):
+            with self.assertRaises(PermissionError):
+                apply(self.output, newer, changes)
+        self.assertEqual({name: (self.output / name).read_bytes() for name in files}, before)
+        self.assertEqual(list(self.output.rglob("*.xc-tmp")), [])
 
 
 if __name__ == "__main__":

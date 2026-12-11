@@ -214,6 +214,10 @@ class D1FixtureTests(unittest.TestCase):
         # 公开投影不暴露本卷答案与映射。
         self.assertNotIn("answer_in_paper", slot)
         self.assertNotIn("option_key_map", slot)
+        canonical = self.repo.get("question", REORDERED, drafts=True)
+        reordered = self.repo.paper_slots(PAPER_B, drafts=True)["slots"][0]["question"]
+        self.assertEqual(reordered["options"][0], dict(canonical["options"][-1], key="A"))
+        self.assertNotIn("correct_answer", reordered)
 
     def test_shared_material_slot_points_at_the_group(self):
         slot = self.repo.paper_slots(PAPER_A, drafts=True)["slots"][5]["slot"]

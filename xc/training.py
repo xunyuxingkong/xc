@@ -55,7 +55,7 @@ class TrainingService:
                                                                  'review_states', 'legacy_answers', 'favorite_questions',
                                                                  'favorite_references', 'learning_plan', 'memory_cards',
                                                                  'memory_card_events', 'xc_schema_migrations',
-                                                                 'drill_sets', 'drill_items'}, existed=existed)
+                                                                 'drill_sets', 'drill_items', 'recognition_events'}, existed=existed)
             conn.execute("PRAGMA journal_mode=WAL")
             quoted_backup = conn.execute('SELECT quote(?)', (str(backup) if backup else None,)).fetchone()[0]
             script = """
@@ -126,10 +126,23 @@ class TrainingService:
                     PRIMARY KEY (set_id, position)
                 );
                 CREATE INDEX IF NOT EXISTS drill_items_question ON drill_items(question_id);
+                CREATE INDEX IF NOT EXISTS drill_items_attempt ON drill_items(attempt_id);
+                CREATE TABLE IF NOT EXISTS recognition_events (
+                    id TEXT PRIMARY KEY, question_id TEXT NOT NULL, question_revision INTEGER NOT NULL,
+                    module TEXT NOT NULL, candidate_nodes TEXT NOT NULL,
+                    selected_node_id TEXT NOT NULL, reference_node_id TEXT NOT NULL,
+                    reference_title TEXT NOT NULL, verification TEXT NOT NULL, source_status TEXT NOT NULL,
+                    rationale TEXT NOT NULL, correct INTEGER NOT NULL CHECK(correct IN (0,1)),
+                    elapsed_ms INTEGER NOT NULL CHECK(elapsed_ms >= 0),
+                    attempt_id TEXT UNIQUE REFERENCES attempts(id),
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS recognition_module ON recognition_events(module, created_at);
                 -- MIGRATION_LOG
                 COMMIT;
             """
-            log = f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('training',3,{quoted_backup});"
+            log = (f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('training',3,{quoted_backup});"
+                   f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('recognition',1,{quoted_backup});")
             conn.executescript(script.replace('-- MIGRATION_LOG', log))
             conn.execute("UPDATE xc_schema_migrations SET version=max(version,3), backup_file=COALESCE(backup_file,?) "
                          "WHERE component='training'", (str(backup) if backup else None,))
@@ -144,20 +157,52 @@ class TrainingService:
             conn.execute("PRAGMA foreign_keys=ON")
             yield conn
 
-    def start(self, question, *, retry=False, materials=()):
+    def start(self, question, *, retry=False, materials=(), drill=None, recognition=None):
         if not is_gradable(question):
             raise ValueError(f"题目答案状态为 {question.get('answer_status')}，不能进入自动计分练习：{question['id']}")
         with self._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            previous = None if retry else conn.execute(
-                "SELECT id FROM attempts WHERE question_id=? ORDER BY rowid DESC LIMIT 1",
-                (question["id"],)).fetchone()
+            if recognition is not None:
+                if drill is not None:
+                    raise ValueError("不能同时绑定辨型记录和题集。")
+                event = conn.execute("SELECT * FROM recognition_events WHERE id=?", (recognition,)).fetchone()
+                if not event or event["question_id"] != question["id"]:
+                    raise ValueError("请先提交这道题的辨型判断。")
+                if event["attempt_id"]:
+                    return event["attempt_id"]
+                if (event["question_revision"] != question.get("revision", 1)
+                        or event["reference_node_id"] != question.get("primary_node_id")):
+                    raise ValueError("题库已更新，请对新版本重新辨型。")
+                previous = None
+            elif drill is not None:
+                item = conn.execute("SELECT * FROM drill_items WHERE set_id=? AND position=?", drill).fetchone()
+                if not item or item["state"] != "pending" or item["gradable"] != 1:
+                    raise ValueError("这个题位不可作答。")
+                if item["question_id"] != question["id"]:
+                    raise ValueError("题目与题集绑定的题位不一致。")
+                if item["attempt_id"]:
+                    return item["attempt_id"]
+                if item["question_revision"] != question.get("revision", 1):
+                    raise ValueError("题库已更新，无法开始此版本的题位。可跳过本题或重新组题集。")
+                previous = None
+            else:
+                previous = None if retry else conn.execute(
+                    """SELECT id FROM attempts WHERE question_id=? AND NOT EXISTS (
+                        SELECT 1 FROM drill_items WHERE drill_items.attempt_id=attempts.id
+                    ) AND NOT EXISTS (
+                        SELECT 1 FROM recognition_events WHERE recognition_events.attempt_id=attempts.id
+                    ) ORDER BY rowid DESC LIMIT 1""", (question["id"],)).fetchone()
             if previous:
                 return previous["id"]
             attempt_id = uuid4().hex
             snapshot = dict(question, materials=list(materials))
             conn.execute("INSERT INTO attempts(id, question_id, revision, snapshot) VALUES (?,?,?,?)",
                          (attempt_id, question["id"], question.get("revision", 1), canonical(snapshot)))
+            if drill is not None:
+                conn.execute("UPDATE drill_items SET attempt_id=? WHERE set_id=? AND position=?",
+                             (attempt_id, *drill))
+            if recognition is not None:
+                conn.execute("UPDATE recognition_events SET attempt_id=? WHERE id=?", (attempt_id, recognition))
             return attempt_id
 
     def resume(self, attempt_id):
@@ -188,14 +233,26 @@ class TrainingService:
                 raise ValueError("请先作答")
             correct = bool(row["correct"]) if row["submitted_at"] else grade(question, answer)
             if not row["submitted_at"]:
+                item = conn.execute("SELECT set_id,state FROM drill_items WHERE attempt_id=?", (attempt_id,)).fetchone()
+                if item and item["state"] != "pending":
+                    raise ValueError("这个题位已经处理过。")
                 conn.execute("UPDATE attempts SET correct=?, submitted_at=CURRENT_TIMESTAMP WHERE id=?",
                              (correct, attempt_id))
                 if not correct:
                     first_interval = self._review_intervals(conn)[0]
                     conn.execute("INSERT INTO review(attempt_id,due,interval_days) VALUES (?,date('now','localtime',?),?)",
                                  (attempt_id, f"+{first_interval} days", first_interval))
+                if item:
+                    conn.execute("""UPDATE drill_items SET state='answered',correct=?,updated_at=CURRENT_TIMESTAMP
+                                    WHERE attempt_id=?""", (correct, attempt_id))
+                    self.finish_drill(conn, item["set_id"])
             return {"correct": correct, "answers": question["correct_answer"],
                     "grading": question.get("grading"), "solutions": question["solutions"]}
+
+    @staticmethod
+    def finish_drill(conn, set_id):
+        conn.execute("""UPDATE drill_sets SET status='finished' WHERE id=? AND NOT EXISTS (
+                       SELECT 1 FROM drill_items WHERE set_id=drill_sets.id AND state='pending')""", (set_id,))
 
     def history(self):
         with self._connection() as conn:
@@ -276,7 +333,9 @@ class TrainingService:
             result = []
             for row in conn.execute('SELECT id,question_id,snapshot,elapsed_ms FROM attempts a '
                                     'WHERE submitted_at IS NULL AND rowid=(SELECT max(b.rowid) FROM attempts b '
-                                    'WHERE b.question_id=a.question_id) ORDER BY rowid DESC'):
+                                    'WHERE b.question_id=a.question_id AND NOT EXISTS ('
+                                    'SELECT 1 FROM drill_items i WHERE i.attempt_id=b.id) AND NOT EXISTS ('
+                                    'SELECT 1 FROM recognition_events r WHERE r.attempt_id=b.id)) ORDER BY rowid DESC'):
                 question = json.loads(row['snapshot'])
                 if (module is None or question['module'] == module) and (drafts or question['status'] == 'published'):
                     result.append(dict(id=row['id'], question_id=row['question_id'], module=question['module'],

@@ -221,9 +221,12 @@ class DrillService:
         if item["state"] != "pending":
             raise ValueError("这个题位已经处理过。")
         with self.training._connection() as conn:
-            conn.execute("UPDATE drill_items SET state='skipped', skip_reason=?, "
-                         "updated_at=CURRENT_TIMESTAMP WHERE set_id=? AND position=?",
+            updated = conn.execute("UPDATE drill_items SET state='skipped', skip_reason=?, "
+                         "updated_at=CURRENT_TIMESTAMP WHERE set_id=? AND position=? AND state='pending'",
                          (reason or item["skip_reason"] or "用户跳过", set_id, position))
+            if not updated.rowcount:
+                raise ValueError("这个题位已经处理过。")
+            self.training.finish_drill(conn, set_id)
         return self.state(set_id)
 
     def record(self, set_id, position, attempt_id, correct):
@@ -235,13 +238,21 @@ class DrillService:
             raise ValueError("这个题位不可计分。")
         with self.training._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            conn.execute("UPDATE drill_items SET state='answered', attempt_id=?, correct=?, "
-                         "updated_at=CURRENT_TIMESTAMP WHERE set_id=? AND position=?",
-                         (attempt_id, 1 if correct else 0, set_id, position))
-            left = conn.execute("SELECT COUNT(*) FROM drill_items WHERE set_id=? AND state='pending'",
-                                (set_id,)).fetchone()[0]
-            if not left:
-                conn.execute("UPDATE drill_sets SET status='finished' WHERE id=?", (set_id,))
+            attempt = conn.execute("SELECT * FROM attempts WHERE id=? AND submitted_at IS NOT NULL",
+                                   (attempt_id,)).fetchone()
+            if (not attempt or attempt["question_id"] != item["question_id"]
+                    or attempt["revision"] != item["question_revision"] or bool(attempt["correct"]) != correct):
+                raise ValueError("只能记录题目及修订一致的已提交作答。")
+            updated = conn.execute("""UPDATE drill_items SET state='answered',attempt_id=?,correct=?,
+                                      updated_at=CURRENT_TIMESTAMP WHERE set_id=? AND position=?
+                                      AND state='pending' AND (attempt_id IS NULL OR attempt_id=?)
+                                      AND NOT EXISTS (SELECT 1 FROM drill_items
+                                                      WHERE attempt_id=? AND (set_id!=? OR position!=?))""",
+                                   (attempt_id, attempt["correct"], set_id, position, attempt_id,
+                                    attempt_id, set_id, position))
+            if not updated.rowcount and (item["state"], item["attempt_id"]) != ("answered", attempt_id):
+                raise ValueError("作答已绑定到其他题位，或这个题位已处理。")
+            self.training.finish_drill(conn, set_id)
         return self.state(set_id)
 
     def back_to_study(self, set_id, position):

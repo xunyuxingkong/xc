@@ -101,6 +101,19 @@ class DrillPanelTests(unittest.TestCase):
         self.assertEqual(state['answered'], 1)
         self.assertEqual(state['correct'], 1)
         self.assertIsNone(self.window.active_drill)
+        first_attempt = state['items'][0]['attempt_id']
+        self.window.tabs.setCurrentWidget(self.panel)
+        self.panel.continue_button.click()
+        self.assertTrue(self.window.practice.submit_button.isEnabled())
+        second_attempt = self.window.practice.attempt
+        self.assertNotEqual(first_attempt, second_attempt)
+        self.window.practice.inputs[0].setText('6')
+        self.window.tabs.setCurrentWidget(self.panel)
+        self.panel.continue_button.click()
+        self.assertEqual(self.window.practice.attempt, second_attempt)
+        self.assertEqual(self.window.practice.inputs[0].text(), '6')
+        self.window.practice.submit()
+        self.assertEqual(self.window.drills.state(set_id)['answered'], 2)
 
     def test_skip_button_records_the_reason_and_keeps_the_set_open(self):
         set_id = self.make_paper_drill()

@@ -20,6 +20,25 @@ def public_occurrence(occurrence):
     return {key: value for key, value in occurrence.items() if key not in HIDDEN_OCCURRENCE_FIELDS}
 
 
+def public_paper_question(question, occurrence):
+    """Apply source option labels without exposing the mapping or answer."""
+    result = public_question(question)
+    mapping = occurrence.get("option_key_map")
+    if not mapping:
+        return result
+    options = {option["key"]: option for option in result.get("options", [])}
+    remaining = set(options) - set(mapping.values())
+    labels = dict(mapping)
+    # Legacy records sometimes record only identity mappings for known keys.
+    if all(source == canonical for source, canonical in mapping.items()):
+        labels.update({key: key for key in remaining})
+    result["options"] = [dict(options[canonical], key=source)
+                         for source, canonical in sorted(labels.items()) if canonical in options]
+    if len(result["options"]) != len(options):
+        result["paper_options_incomplete"] = True
+    return result
+
+
 def analysis_outline(analysis):
     """Analysis metadata with the layer names but without any solution text."""
     outline = {key: value for key, value in analysis.items() if key != "layers"}

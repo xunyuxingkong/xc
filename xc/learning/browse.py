@@ -275,6 +275,8 @@ def slot_markdown(slot, paper=None, question=None, materials=(), analyses=(), *,
             options.append(f"\n  ![选项 {option['key']} 附图](xc-asset:{aid})")
     if options:
         lines.append("### 选项\n\n" + "\n".join(options))
+    if question.get("paper_options_incomplete"):
+        lines.append("> 原卷选项映射不完整，仅显示已知选项。")
     if missing_images:
         lines.append("> **缺图**：" + "、".join(missing_images)
                      + " 无法读取。题干与选项文字照常显示，缺图不代表题目缺失。")

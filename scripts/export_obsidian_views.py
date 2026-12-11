@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import sys
+from tempfile import NamedTemporaryFile
 from pathlib import Path
 
 if __package__ in (None, ""):
@@ -27,12 +28,13 @@ from xc.repository import Repository
 GENERATOR = "export_obsidian_views"
 VERSION = 1
 MARKER = "xc_generated"
+STATUS_NOTE = "投影状态.md"
 AXES = ("paper", "module", "knowledge", "method", "question")
 # ``question`` stays opt-in: it multiplies the note count by the size of the bank.
 DEFAULT_AXES = ("paper", "module", "knowledge", "method")
 
 
-def header(revision, digest, axis):
+def header(revision, digest, axis, fingerprint=None):
     return "\n".join([
         "---",
         f"{MARKER}: true",
@@ -40,6 +42,7 @@ def header(revision, digest, axis):
         f"xc_version: {VERSION}",
         f"xc_axis: {axis}",
         f"xc_revision: {revision}",
+        *([f"xc_source_fingerprint: {fingerprint}"] if fingerprint else []),
         f"xc_sha256: {digest}",
         "---",
         "",
@@ -48,6 +51,7 @@ def header(revision, digest, axis):
 
 def front_matter(text):
     """The YAML block at the top of a note, or an empty string."""
+    text = text.replace("\r\n", "\n")
     if not text.startswith("---\n"):
         return ""
     end = text.find("\n---\n", 4)
@@ -70,6 +74,25 @@ def revision_of(text):
     return None
 
 
+def desktop_status(repository):
+    """Compare content across the exporter and desktop's independent indexes."""
+    output = repository.root / "knowledge/private/generated"
+    path = output / STATUS_NOTE
+    try:
+        if path.resolve() != path or not path.is_file():
+            return ""
+        with path.open(encoding="utf-8", errors="replace") as file:
+            text = file.read(2048)
+    except OSError:
+        return "无法读取 Obsidian 投影状态。"
+    if not is_generated(text):
+        return ""
+    _, fingerprint = repository.index_stamp()
+    if fingerprint and f"xc_source_fingerprint: {fingerprint}" not in front_matter(text).splitlines():
+        return "Obsidian 投影已过期，请重新生成。"
+    return ""
+
+
 def safe_name(identifier):
     """One path segment per identifier; refuse anything that could escape."""
     if not identifier or any(char in identifier for char in "/\\:") or identifier.startswith("."):
@@ -77,9 +100,9 @@ def safe_name(identifier):
     return identifier
 
 
-def note(body, revision, axis):
+def note(body, revision, axis, fingerprint=None):
     digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
-    return header(revision, digest, axis) + body
+    return header(revision, digest, axis, fingerprint) + body
 
 
 class Links:
@@ -264,7 +287,7 @@ def method_notes(repository, drafts, links=None):
 
 def build(repository, *, axes=DEFAULT_AXES, drafts=False, output=None, per_question=False):
     """All planned notes for the current index revision, built in memory."""
-    revision = repository.revision()
+    revision, fingerprint = repository.index_stamp()
     payload = {"paper": paper_notes, "module": node_notes,
                "knowledge": node_notes, "method": method_notes, "question": question_notes}
     produced_axes = {"module", "knowledge"}
@@ -287,6 +310,10 @@ def build(repository, *, axes=DEFAULT_AXES, drafts=False, output=None, per_quest
             seen.add(relative)
             files[relative] = note(body, revision, owner)
         warnings.extend(notes)
+    if repository.index_stamp() != (revision, fingerprint):
+        raise ValueError("生成期间索引已更新，请重试。")
+    files[STATUS_NOTE] = note("# Obsidian 投影状态\n\n此文件由导出工具维护。\n",
+                             revision, "status", fingerprint)
     return files, warnings
 
 
@@ -318,27 +345,84 @@ def plan(output, files):
 
 
 def apply(output, files, changes):
-    """Stage every note, then swap them in; a failure leaves the old set intact."""
-    output = Path(output)
-    staged = []
-    written = []
+    """Stage new notes and rollback copies before changing any visible file."""
+    output = Path(output).absolute()
+    staged, backups, applied = {}, {}, []
+    keep = set()
+
+    def stage(target, content):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(dir=target.parent, suffix=".xc-tmp", delete=False) as stream:
+            temporary = Path(stream.name)
+            try:
+                stream.write(content)
+                stream.flush()
+            except OSError:
+                stream.close()
+                temporary.unlink(missing_ok=True)
+                raise
+        return temporary
+
+    added = set(changes["added"])
+    removed = set(changes["removed"])
+    paths = changes["added"] + changes["updated"] + changes["removed"]
+    originals = {}
     try:
-        for relative in changes["added"] + changes["updated"]:
+        for relative in paths:
             target = output / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            temporary = target.with_name(target.name + ".xc-tmp")
-            temporary.write_text(files[relative], encoding="utf-8")
-            staged.append((temporary, target, relative))
-        for temporary, target, relative in staged:
-            os.replace(temporary, target)
-            written.append(relative)
-    except OSError:
-        for temporary, _, _ in staged:
-            temporary.unlink(missing_ok=True)
+            if target.resolve() != target or not target.is_relative_to(output):
+                raise OSError(f"投影路径越界或包含链接：{target}")
+            original = target.read_bytes() if target.exists() else None
+            if relative in added:
+                if original is not None:
+                    raise OSError(f"目标已出现新文件：{target}")
+            elif original is None or not is_generated(original.decode("utf-8", errors="replace")):
+                raise OSError(f"目标已变更或不是生成笔记：{target}")
+            originals[relative] = original
+            if original is not None:
+                backups[relative] = stage(target, original)
+            if relative not in removed:
+                staged[relative] = stage(target, files[relative].encode("utf-8"))
+        for relative in paths:
+            target = output / relative
+            current = target.read_bytes() if target.exists() else None
+            if target.resolve() != target or current != originals[relative]:
+                raise OSError(f"写入前目标已变更：{target}")
+            if relative in removed:
+                target.unlink()
+            else:
+                os.replace(staged[relative], target)
+            applied.append(relative)
+    except OSError as error:
+        failures = []
+        for relative in reversed(applied):
+            target = output / relative
+            backup = backups.get(relative)
+            try:
+                if target.resolve() != target:
+                    raise OSError("目标路径已变更")
+                if relative in removed:
+                    if target.exists():
+                        raise OSError("目标文件已被其他程序恢复")
+                elif target.read_bytes() != files[relative].encode("utf-8"):
+                    raise OSError("目标文件已被其他程序修改")
+                if backup:
+                    os.replace(backup, target)
+                else:
+                    target.unlink()
+            except OSError as rollback_error:
+                if backup:
+                    keep.add(backup)
+                location = f"，原件保存在 {backup}" if backup else ""
+                failures.append(f"{target}：{rollback_error}{location}")
+        if failures:
+            raise OSError(f"{error}；回滚未完成：{'；'.join(failures)}") from error
         raise
-    for relative in changes["removed"]:
-        (output / relative).unlink(missing_ok=True)
-    return written
+    finally:
+        for temporary in (*staged.values(), *backups.values()):
+            if temporary not in keep:
+                temporary.unlink(missing_ok=True)
+    return list(staged)
 
 
 def outdated(output, revision):
@@ -393,9 +477,13 @@ def main(argv=None):
     if status.errors:
         print(f"索引未通过校验，未生成任何文件：{status.errors[0]}", file=sys.stderr)
         return 1
-    files, warnings = build(repository, axes=tuple(arguments.axis or DEFAULT_AXES),
-                            drafts=arguments.drafts, output=output,
-                            per_question=arguments.per_question)
+    try:
+        files, warnings = build(repository, axes=tuple(arguments.axis or DEFAULT_AXES),
+                                drafts=arguments.drafts, output=output,
+                                per_question=arguments.per_question)
+    except (OSError, ValueError) as exc:
+        print(f"无法生成投影：{exc}", file=sys.stderr)
+        return 1
     changes = plan(output, files)
     stale = outdated(output, repository.revision())
     written, failure = [], None
@@ -411,7 +499,7 @@ def main(argv=None):
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 1 if failure else 0
     if failure:
-        print(f"生成失败，上一版保持原样：{failure}", file=sys.stderr)
+        print(f"生成失败：{failure}", file=sys.stderr)
         return 1
     print(f"目标目录：{output}")
     for key, label in (("added", "新增"), ("updated", "更新"), ("removed", "删除"),

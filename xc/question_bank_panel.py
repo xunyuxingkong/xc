@@ -20,7 +20,7 @@ class QuestionBankPanel(QWidget):
     PAGE_SIZE = 100
 
     def __init__(self, repository, training, module, drafts, open_training, *, open_knowledge=None,
-                 papers=True, open_drill=None):
+                 papers=True, open_drill=None, can_reveal=None):
         super().__init__()
         self.repo, self.training, self.module, self.drafts = repository, training, module, drafts
         self.open_training = open_training
@@ -109,7 +109,7 @@ class QuestionBankPanel(QWidget):
         if papers:
             self.paper_browse = PaperBrowsePanel(repository, drafts, open_training,
                                                  open_knowledge=open_knowledge,
-                                                 open_drill=open_drill)
+                                                 open_drill=open_drill, can_reveal=can_reveal)
             self.axes = QTabWidget()
             self.axes.setObjectName('InnerTabs')
             self.axes.addTab(split, '按题目')

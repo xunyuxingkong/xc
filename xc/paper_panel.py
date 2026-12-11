@@ -21,13 +21,14 @@ from .ui_common import ROLE, placeholder
 class PaperBrowsePanel(QWidget):
     """Read real papers in their own order, including the slots that are missing."""
 
-    def __init__(self, repository, drafts, open_training, *, open_knowledge=None, open_drill=None):
+    def __init__(self, repository, drafts, open_training, *, open_knowledge=None, open_drill=None, can_reveal=None):
         super().__init__()
         self.repo = repository
         self.open_drill = open_drill
         self.drafts = drafts
         self.open_training = open_training
         self.open_knowledge = open_knowledge
+        self.can_reveal = can_reveal or (lambda _: True)
         self.papers = {}
         self.slots = []
         self.slot_index = -1
@@ -298,9 +299,16 @@ class PaperBrowsePanel(QWidget):
         question = slot['question']
         self.current_question = question['id'] if question else None
         materials = self.materials(slot, question)
+        blocked = bool(question and not self.can_reveal(question['id']))
+        if blocked:
+            self.revealed = False
+            self.reveal.blockSignals(True)
+            self.reveal.setChecked(False)
+            self.reveal.blockSignals(False)
+            self.reveal.setText('展开解析')
         analyses = self.repo.analyses(question['id'], drafts=self.drafts(),
-                                      revealed=self.revealed) if question else []
-        strategies = self.repo.question_strategies(question['id'], drafts=self.drafts()) if question else []
+                                      revealed=self.revealed) if question and not blocked else []
+        strategies = self.repo.question_strategies(question['id'], drafts=self.drafts()) if question and not blocked else []
         chosen = self.layer.currentData()
         images = self.images(slot, question, materials)
         missing = [key.split(":", 1)[1] for key, picture in images.items() if picture is None]
@@ -309,16 +317,23 @@ class PaperBrowsePanel(QWidget):
                                revealed=self.revealed, strategies=strategies,
                                layers={chosen} if chosen else None,
                                missing_images=missing)
+        if blocked:
+            source += '\n\n> 本题属于尚未交卷的模考。'
         self.detail.markdown(source, images=images)
         self.fill_occurrences(slot['slot'], question)
         self.position.setText(f"第 {index + 1} / {len(self.slots)} 个题位")
         self.previous.setEnabled(index > 0)
         self.next.setEnabled(index < len(self.slots) - 1)
         self.reveal.setEnabled(bool(analyses))
+        self.reveal.setToolTip('交卷后可查看解析和套路。' if blocked else '')
         self.layer.setEnabled(bool(analyses) and self.revealed)
-        self.start_training.setEnabled(bool(question) and question.get('answer_status', 'provided') == 'provided')
+        self.start_training.setEnabled(bool(question) and not blocked
+                                       and slot['slot']['completeness'] == 'present'
+                                       and not question.get('paper_options_incomplete')
+                                       and question.get('answer_status', 'provided') == 'provided')
         self.start_training.setToolTip(
-            '' if self.start_training.isEnabled() else '本题答案未知或存在争议，不进入自动计分。')
+            '' if self.start_training.isEnabled() else
+            '交卷后可练习此题。' if blocked else '当前题位不适合自动计分。')
         self.drill.setEnabled(bool(self.open_drill and self.current_paper and len(self.slots) > 1))
         self.knowledge.setEnabled(bool(self.open_knowledge and question
                                        and self.repo.get('node', question.get('primary_node_id', ''),
@@ -376,6 +391,9 @@ class PaperBrowsePanel(QWidget):
         if not question:
             return {}
         _, materials = question_materials(self.repo, question, drafts=self.drafts())
+        _, source_materials = question_materials(self.repo, slot['slot'], drafts=self.drafts())
+        if source_materials:
+            return source_materials
         return materials
 
     def images(self, slot, question, materials):
