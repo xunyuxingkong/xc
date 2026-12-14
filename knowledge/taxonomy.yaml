@@ -78,6 +78,9 @@ modules:
       - id: GK-SCI-01-006
         name: 科技成就与前沿
         status: draft
+      - id: GK-SCI-01-007
+        name: 科学符号与数值等价
+        status: draft
   - id: GK-LAW
     name: 法律常识
     models:
@@ -311,7 +314,7 @@ modules:
         status: candidate
       - id: QR-TRV-02-002
         name: 两端折返
-        status: candidate
+        status: draft
       - id: QR-TRV-02-003
         name: 环形同向追及
         status: candidate
@@ -662,7 +665,7 @@ modules:
         status: candidate
       - id: QR-SEQ-01-002
         name: 等差求和
-        status: candidate
+        status: draft
       - id: QR-SEQ-01-003
         name: 等比通项
         status: candidate
@@ -824,7 +827,7 @@ modules:
       nodes:
       - id: QR-CAL-01-001
         name: 星期推算
-        status: candidate
+        status: draft
       - id: QR-CAL-01-002
         name: 闰年
         status: candidate
@@ -954,6 +957,12 @@ modules:
       - id: QR-OPT-01-005
         name: 装箱与装载
         status: candidate
+      - id: QR-OPT-01-006
+        name: 多工程分工
+        status: draft
+      - id: QR-OPT-01-007
+        name: 渡河与过河次数
+        status: draft
     - id: OPT-02
       name: 兑换与策略
       nodes:
@@ -1091,7 +1100,7 @@ modules:
         status: candidate
       - id: QR-CMP-01-004
         name: 平均增减补差
-        status: candidate
+        status: draft
     - id: CMP-02
       name: 速算模型
       nodes:
