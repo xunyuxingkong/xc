@@ -1380,6 +1380,12 @@ modules:
       - id: DA-BASE-02-001
         name: 基期和差与交叉相乘定值
         status: draft
+    - id: DA-BASE-03
+      name: 现期量正推
+      nodes:
+      - id: DA-BASE-03-001
+        name: 按增量或增速外推求末期量
+        status: draft
   - id: DA-AMT
     name: 增长量
     models:
@@ -1460,4 +1466,10 @@ modules:
         status: draft
       - id: DA-MAT-03-002
         name: 求和、组合量与累计量定位
+        status: draft
+    - id: DA-MAT-04
+      name: 比值计算与比较
+      nodes:
+      - id: DA-MAT-04-001
+        name: 比值的计算与分数大小比较
         status: draft
