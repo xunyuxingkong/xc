@@ -260,7 +260,10 @@ modules:
         status: candidate
       - id: QR-ENG-01-005
         name: 已知组合工期反求效率
-        status: candidate
+        status: draft
+      - id: QR-ENG-01-006
+        name: 给具体单位型：份数赋值与实际量换算
+        status: draft
     - id: ENG-02
       name: 分段与交替
       nodes:
@@ -341,7 +344,7 @@ modules:
         status: candidate
       - id: QR-TRV-03-003
         name: 流水行船
-        status: candidate
+        status: draft
       - id: QR-TRV-03-004
         name: 自动扶梯
         status: candidate
@@ -401,7 +404,7 @@ modules:
         status: candidate
       - id: QR-ECO-02-004
         name: 阶梯计价
-        status: candidate
+        status: draft
       - id: QR-ECO-02-005
         name: 分段销售
         status: candidate
@@ -461,10 +464,10 @@ modules:
       nodes:
       - id: QR-CMB-03-001
         name: 相邻捆绑
-        status: candidate
+        status: draft
       - id: QR-CMB-03-002
         name: 不相邻插空
-        status: candidate
+        status: draft
       - id: QR-CMB-03-003
         name: 定序排列
         status: candidate
@@ -482,7 +485,7 @@ modules:
       nodes:
       - id: QR-CMB-04-001
         name: 相同元素隔板
-        status: candidate
+        status: draft
       - id: QR-CMB-04-002
         name: 每组至少一个
         status: candidate
@@ -773,7 +776,7 @@ modules:
       nodes:
       - id: QR-AGE-01-001
         name: 年龄差不变
-        status: candidate
+        status: draft
       - id: QR-AGE-01-002
         name: 年龄倍数
         status: candidate
@@ -860,7 +863,7 @@ modules:
         status: candidate
       - id: QR-CAL-02-004
         name: 钟表快慢
-        status: candidate
+        status: draft
   - id: NUM
     name: 数字特性
     models:
@@ -1013,13 +1016,19 @@ modules:
       nodes:
       - id: QR-INT-02-001
         name: 封闭路线植树
-        status: candidate
+        status: draft
       - id: QR-INT-02-002
         name: 矩形周边布点
         status: candidate
       - id: QR-INT-02-003
         name: 周期布点
         status: candidate
+    - id: INT-03
+      name: 点阵与方阵
+      nodes:
+      - id: QR-INT-03-001
+        name: 实心点阵与最外层
+        status: draft
   - id: DYN
     name: 牛吃草与动态平衡
     models:
@@ -1082,7 +1091,7 @@ modules:
         status: candidate
       - id: QR-MAT-02-002
         name: 已知积分反求场次
-        status: candidate
+        status: draft
       - id: QR-MAT-02-003
         name: 出线最值
         status: candidate
@@ -1097,7 +1106,7 @@ modules:
       nodes:
       - id: QR-CMP-01-001
         name: 算术平均
-        status: candidate
+        status: draft
       - id: QR-CMP-01-002
         name: 加权平均
         status: candidate
