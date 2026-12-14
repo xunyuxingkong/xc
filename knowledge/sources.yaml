@@ -1,7 +1,7 @@
 - id: SRC-QR-GAOZHAO-2025
   title: 【高照·数量关系】2025数量关系拿分稳稳班讲义
   publisher: 公考高照讲数资（文件内署名）
-  reference: '用户提供的本地 PDF，184 页，SHA256 5d9f4682be39b9c064474c556e8e2c8e7f757a5a78a5d0d49e041cc0c8cf801d'
+  reference: 用户提供的本地 PDF，184 页，SHA256 5d9f4682be39b9c064474c556e8e2c8e7f757a5a78a5d0d49e041cc0c8cf801d
   locator: PDF 文件页序从 1 起，具体范围见各知识节点
   license: 用户提供供本地整理，原始文件的再分发权限未核实
   verified: false
@@ -10,7 +10,7 @@
 - id: SRC-QR-PS-NOTES
   title: P神丨数量关系总结笔记
   publisher: 文件名标记为 P神，正式出版者未核实
-  reference: '用户提供的本地 PDF，23 页，SHA256 312688150458f71ff58f4ca90471ac59b9ffdb9ac41c37f6137854faebaa0939'
+  reference: 用户提供的本地 PDF，23 页，SHA256 312688150458f71ff58f4ca90471ac59b9ffdb9ac41c37f6137854faebaa0939
   locator: PDF 文件页序从 1 起，本批通过页面图像核对第 1 至 2 页
   license: 用户提供供本地整理，原始文件的再分发权限未核实
   verified: false
@@ -22,6 +22,647 @@
   reference: https://www.bipm.org/en/measurement-units/si-base-units
   locator: Base quantity / Base unit 表中的 time、length、mass 行
   license: 仅引用事实及原始链接
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2008-TONGKAO
+  title: 2008年国家公务员录用考试《行测》题
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2008/行测-统考.md（sha256
+    58585bcbbb0f644e）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2009-TONGKAO
+  title: 2009年国家公务员录用考试《行测》题
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2009/行测-统考.md（sha256
+    b64584c0dae8134a）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2010-TONGKAO
+  title: 2010年国家公务员录用考试《行测》题
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2010/行测-统考.md（sha256
+    49b5973c36a2a49b）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2011-TONGKAO
+  title: 2011年国家公务员录用考试《行测》题
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2011/行测-统考.md（sha256
+    ea38b70312afc69b）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2012-TONGKAO
+  title: 2012年国家公务员录用考试《行测》题
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2012/行测-统考.md（sha256
+    44a3a45fea1d2ebe）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2013-TONGKAO
+  title: 2013年国家公务员录用考试《行测》题
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2013/行测-统考.md（sha256
+    55141fd1d2573040）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2014-TONGKAO
+  title: 2014年国家公务员录用考试《行测》题
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2014/行测-统考.md（sha256
+    3b526b5c1b25ac54）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2015-DISHIJI
+  title: 2015年国家公务员录用考试《行测》题（地市级）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2015/行测-地市级.md（sha256
+    e93688b282ac1e10）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2015-FUSHENGJI
+  title: 2015年国家公务员录用考试《行测》题（省部级）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2015/行测-副省级.md（sha256
+    a85282de49e22a6a）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2016-DISHIJI
+  title: 2016年国家公务员录用考试《行测》题（地市级）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2016/行测-地市级.md（sha256
+    62787958ec699cee）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2016-FUSHENGJI
+  title: 2016年国家公务员录用考试《行测》题（副省级）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2016/行测-副省级.md（sha256
+    833222019f3c8eed）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2017-DISHIJI
+  title: 2017年国家公务员录用考试《行测》题（地市级）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2017/行测-地市级.md（sha256
+    011a557d9b835a22）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2017-FUSHENGJI
+  title: 2017年国家公务员录用考试《行测》题（副省级）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2017/行测-副省级.md（sha256
+    34ddef8d6a86922e）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2018-DISHIJI
+  title: 2018年国家公务员录用考试《行测》题（地市级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2018/行测-地市级.md（sha256
+    5f18b942718a43ac）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2018-FUSHENGJI
+  title: 2018年国家公务员录用考试《行测》题（副省级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2018/行测-副省级.md（sha256
+    69cbc528f2b26b69）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2019-DISHIJI
+  title: 2019年国家公务员录用考试《行测》题（地市级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2019/行测-地市级.md（sha256
+    a11087f0e5a96d69）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2019-FUSHENGJI
+  title: 2019年国家公务员录用考试《行测》题（副省级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2019/行测-副省级.md（sha256
+    962e25488bf063d6）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2020-DISHIJI
+  title: 2020年国家公务员录用考试《行测》题（地市级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2020/行测-地市级.md（sha256
+    2597793695342fc8）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2020-FUSHENGJI
+  title: 2020年国家公务员录用考试《行测》题（副省级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2020/行测-副省级.md（sha256
+    6e3314edfe32abcb）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2021-DISHIJI
+  title: 2021年国家公务员录用考试《行测》题（地市级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2021/行测-地市级.md（sha256
+    f890052b4a2b7d5e）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2021-FUSHENGJI
+  title: 2021年国家公务员录用考试《行测》题（副省级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2021/行测-副省级.md（sha256
+    e38801b6b5e29409）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2022-DISHIJI
+  title: 2022年国家公务员录用考试《行测》题（地市级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2022/行测-地市级.md（sha256
+    eacfcf9e8cd3d291）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2022-FUSHENGJI
+  title: 2022年国家公务员录用考试《行测》题（副省级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2022/行测-副省级.md（sha256
+    da4dc92fba652f6c）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号待核；单题行号见 occurrence.source_locator；题号基准文本缺失，按
+    unknown 处理
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2022-XINGZHENG-ZHIFA
+  title: 2022年国家公务员录用考试《行测》题（行政执法卷网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2022/行测-行政执法.md（sha256
+    53eedd72805f9195）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2023-DISHIJI
+  title: 2023年国家公务员录用考试《行测》题（地市级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2023/行测-地市级.md（sha256
+    f959459b5ee63b82）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2023-FUSHENGJI
+  title: 2023年国家公务员录用考试《行测》题（副省级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2023/行测-副省级.md（sha256
+    6a6c9572774bdd2e）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2023-XINGZHENG-ZHIFA
+  title: 2023年国家公务员录用考试《行测》题（行政执法卷网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2023/行测-行政执法.md（sha256
+    f78f829e7c8cf3b1）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2024-DISHIJI
+  title: 2024年国家公务员录用考试《行测》题（地市级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2024/行测-地市级.md（sha256
+    de0067f64298aa42）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2024-FUSHENGJI
+  title: 2024年国家公务员录用考试《行测》题（副省级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2024/行测-副省级.md（sha256
+    8932cf3ffbe944eb）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2024-XINGZHENG-ZHIFA
+  title: 2024年国家公务员录用考试《行测》题（行政执法卷网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2024/行测-行政执法.md（sha256
+    238b8bf22660ba5d）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2025-DISHIJI
+  title: 2025年国家公务员录用考试《行测》题（地市级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2025/行测-地市级.md（sha256
+    b39ab8ca98ad5303）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2025-FUSHENGJI
+  title: 2025年国家公务员录用考试《行测》题（副省级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2025/行测-副省级.md（sha256
+    ecd05ec2eee5035e）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2025-XINGZHENG-ZHIFA
+  title: 2025年国家公务员录用考试《行测》题（行政执法卷网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2025/行测-行政执法.md（sha256
+    2bdb614217353fcb）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2026-DISHIJI
+  title: 2026年国家公务员录用考试《行测》题（地市级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2026/行测-地市级.md（sha256
+    4b7eef435febcd44）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2026-FUSHENGJI
+  title: 2026年国家公务员录用考试《行测》题（副省级网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2026/行测-副省级.md（sha256
+    eb64233d14fb0717）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CN-2026-XINGZHENG-ZHIFA
+  title: 2026年国家公务员录用考试《行测》题（行政执法卷网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:国考/2026/行测-行政执法.md（sha256
+    f7dd834bdc36cd5b）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2008-TONGKAO
+  title: 2008年四川省公务员录用考试《行测》题
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2008/行测-统考.md（sha256
+    7d3122f91b721d7f）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2009-TONGKAO-SHANG
+  title: 2009年四川省公务员录用考试《行测》题（上半年）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2009/行测-上半年.md（sha256
+    da18efab06fc0d64）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2009-TONGKAO-XIA
+  title: 2009年四川省公务员录用考试《行测》题（下半年）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2009/行测-下半年.md（sha256
+    638987746e31d574）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2010-TONGKAO
+  title: 2010年四川省公务员录用考试《行测》题（下半年）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2010/行测-统考.md（sha256
+    f83fd0138a72ec34）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2013-TONGKAO
+  title: 2013年四川公务员录用考试《行测》题（下半年）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2013/行测-统考.md（sha256
+    95f1491c7dac3bf0）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2014-TONGKAO
+  title: 2014年四川省公务员录用考试《行测》题（下半年）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2014/行测-统考.md（sha256
+    6bc82bbf4592510f）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2015-TONGKAO
+  title: 2015年四川省公务员录用考试《行测》题（上半年）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2015/行测-统考.md（sha256
+    31daae87b5af7fdc）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2015-UNKNOWN
+  title: 2015年3月四川省选调优秀大学生到基层工作考试行政职业能力测验试卷（精选）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2015/行测-选调.md（sha256
+    43c0a0f506c7e0e5）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2016-TONGKAO
+  title: 2016年423联考《行测》题（四川卷）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2016/行测-统考.md（sha256
+    0907a6617761b48f）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2016-XIA-BANNIAN-XIA
+  title: 2016年四川省公务员录用考试《行测》题（下半年）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2016/行测-下半年.md（sha256
+    dc7ae0e27bbe5545）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2016-XUANDIAOSHENG
+  title: 2016年3月四川省选调优秀大学生到基层工作考试 行政职业能力测验试卷（精选）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2016/行测-选调生.md（sha256
+    594edd116187a31b）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2017-DINGXIANG-XIANGZHEN
+  title: 2017年四川省公务员考试《行测》题（定向乡镇）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2017/行测-定向乡镇.md（sha256
+    743f8a92c4496f61）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2017-TONGKAO
+  title: 2017年422联考《行测》题（四川卷）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2017/行测-统考.md（sha256
+    e1c3c077033bbb34）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2017-XIA-BANNIAN-XIA
+  title: 2017年四川省公务员录用考试《行测》题（下半年）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2017/行测-下半年.md（sha256
+    ac9bbc5699ae59a3）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2018-TONGKAO
+  title: 2018年421联考《行测》题（四川卷）（网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2018/行测-统考.md（sha256
+    857c38b50cf191ea）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2018-XIA-BANNIAN-XIA
+  title: 2018年四川省公务员录用考试《行测》题（下半年）（网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2018/行测-下半年.md（sha256
+    318bd84954121448）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2019-TONGKAO
+  title: 2019年420联考《行测》题（四川卷）（网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2019/行测-统考.md（sha256
+    a18cee7ee9d7ae4f）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2019-XIA-BANNIAN-XIA
+  title: 2019年四川省公务员录用考试《行测》题（下半年）（网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2019/行测-下半年.md（sha256
+    734b0fbd80a562eb）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2020-TONGKAO
+  title: 2020年四川省公务员考试《行测》试题（网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2020/行测-统考.md（sha256
+    f0cd137a34403a8d）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2020-XIA-BANNIAN-XIA
+  title: 2020年四川下半年公务员录用考试《行测》试题（网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2020/行测-下半年.md（sha256
+    b86a7d7240de8bb4）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2021-TONGKAO
+  title: 2021年四川省公务员录用考试《行测》题（网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2021/行测-统考.md（sha256
+    51396e016ea5da7b）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2021-XIA-BANNIAN-XIA
+  title: 2021年四川下半年公务员录用考试《行测》试题（网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2021/行测-下半年.md（sha256
+    ebf22d511df97da7）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2022-TONGKAO
+  title: 2022年四川省公务员录用考试《行测》题（网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2022/行测-统考.md（sha256
+    f00f36ab869e1daf）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2022-XIA-BANNIAN-XIA
+  title: 2022年四川下半年公务员录用考试《行测》试题（网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2022/行测-下半年.md（sha256
+    9471e77cf409fe17）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2023-TONGKAO
+  title: 2023年四川省公务员录用考试《行测》试题（网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2023/行测-统考.md（sha256
+    a9d513831edfcea6）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2024-TONGKAO
+  title: 2024年四川省公务员录用考试《行测》试题（网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2024/行测-统考.md（sha256
+    0ba7a1df6661c4e3）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2025-TONGKAO
+  title: 2025年四川省考/选调公务员录用考试《行测》试题（网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2025/行测-选调生.md（sha256
+    dd36c608b77d2324）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
+  verified: false
+  verified_at: null
+  published_at: null
+- id: SRC-ZT-CNSC-2026-TONGKAO
+  title: 2026年四川省考/选调公务员录用考试《行测》试题（网友回忆版）
+  publisher: 粉笔题库整理版，经 gwy-zhenti 上游仓库转存（粉笔题库整理版本，未认证为官方原卷）
+  reference: https://github.com/ProfessorZhi/gwy-zhenti@9ebfb7ca9ec8:省考/四川/2026/行测-选调生.md（sha256
+    15ad4db5aba7a720）
+  locator: 上游连续序号「第 N 题」（source_order，非原卷题号）；原卷题号未收录；单题行号见 occurrence.source_locator
+  license: 仅本地学习使用；试题、答案、解析与图片著作权归原权利人，再分发权限未核实
   verified: false
   verified_at: null
   published_at: null
