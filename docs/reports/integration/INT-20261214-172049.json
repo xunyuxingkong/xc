@@ -1,0 +1,413 @@
+{
+  "version": {
+    "integration_run_id": "INT-20261214-172049",
+    "repository": "xunyuxingkong/xc",
+    "branch": "main",
+    "main_head_sha": "cd84af09a1aa45ad40ae5794deeba375b39d430c",
+    "agent_a_commit_sha": "cd84af09a1aa45ad40ae5794deeba375b39d430c",
+    "agent_b_commit_sha": "b0ada8c81ee7813fdaa867eceeaf2dfe87f24bb1",
+    "schema_version": 3,
+    "schema_fingerprint": "1cfb7b6d8e7dd04eb63ab07597c4e1aa2cc1c6deed8284a887db9588579d639a",
+    "question_snapshot_id": "repo-questions-ab2e2e9b5e83",
+    "question_snapshot_sha256": "ab2e2e9b5e835d338403feeb0b5655ca7aa5919a82c4b9fa3bca2c0ed47b82f2",
+    "taxonomy_sha256": "d392fd7171e5438a0aa69e55054ffb8c2d9905603ff4dea8223a71a1f673cd56",
+    "knowledge_manifest_sha256": "393784d95bc34898ac78e6fc956f86f5ca8af1f5a9c526cd9436b3342876543f",
+    "asset_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vault_snapshot_id": "isolated-test-vault",
+    "config_sha256": "e3b500bdd14d1527336ef4e80c707febc289a0bceddf82a9dc567da730ffe040",
+    "test_suite_sha256": "76602bead51a92880458338e7a42d6b54b08e253877560b6397aef67a5d02630",
+    "os_version": "Windows-11-10.0.26200-SP0",
+    "python_version": "3.13.14",
+    "pyside6_version": "6.8.3",
+    "qt_webengine": "not installed in this interpreter",
+    "sqlite_version": "3.53.1",
+    "started_at": "2026-12-14T17:20:50.342515+00:00",
+    "executed_by": "Agent A",
+    "fixture_only_repairs": [
+      "knowledge\\data_analysis\\DA-MAT\\DA-MAT-04\\DA-MAT-04-001.md",
+      "knowledge\\data_analysis\\DA-BASE\\DA-BASE-03\\DA-BASE-03-001.md"
+    ],
+    "finished_at": "2026-12-14T17:21:01.786329+00:00",
+    "duration_seconds": 11.444
+  },
+  "cases": [
+    {
+      "case_id": "INT-KB-001",
+      "module": "知识加载",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "taxonomy 6 模块"
+    },
+    {
+      "case_id": "INT-KB-002",
+      "module": "知识加载",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "157 节点"
+    },
+    {
+      "case_id": "INT-KB-003",
+      "module": "知识加载",
+      "status": "FAIL",
+      "duration_ms": 4.73,
+      "detail": "Traceback (most recent call last):\n  File \"C:\\Users\\XUGU\\AppData\\Local\\Temp\\xc-a-verify\\scripts\\joint_integration_run.py\", line 127, in case\n    detail = function() or ''\n             ~~~~~~~~^^\n  File \"C:\\Users\\XUGU\\AppData\\Local\\Temp\\xc-a-verify\\scripts\\joint_integration_run.py\", line 163, in <lambda>\n    lambda: (_ for _ in ()).throw(AssertionError('\\n'.join(errors[:3]))))\n            ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\XUGU\\AppData\\Local\\Temp\\xc-a-ve"
+    },
+    {
+      "case_id": "INT-KB-005",
+      "module": "知识加载",
+      "status": "FAIL",
+      "duration_ms": 0.37,
+      "detail": "Traceback (most recent call last):\n  File \"C:\\Users\\XUGU\\AppData\\Local\\Temp\\xc-a-verify\\scripts\\joint_integration_run.py\", line 127, in case\n    detail = function() or ''\n             ~~~~~~~~^^\n  File \"C:\\Users\\XUGU\\AppData\\Local\\Temp\\xc-a-verify\\scripts\\joint_integration_run.py\", line 165, in <lambda>\n    lambda: (_ for _ in ()).throw(AssertionError('来源引用校验随冻结快照失败')))\n            ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\XUGU\\AppData\\Local\\Temp\\xc-a-v"
+    },
+    {
+      "case_id": "INT-KB-006",
+      "module": "知识加载",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "12 题 / 20 节点已入索引"
+    },
+    {
+      "case_id": "INT-LEARN-001",
+      "module": "学习工作台",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "6/6 模块有节点"
+    },
+    {
+      "case_id": "INT-LEARN-002",
+      "module": "学习工作台",
+      "status": "PASS",
+      "duration_ms": 12.28,
+      "detail": "10 条检索结果"
+    },
+    {
+      "case_id": "INT-LEARN-005",
+      "module": "学习工作台",
+      "status": "PASS",
+      "duration_ms": 3.63,
+      "detail": "0 条已发布节点"
+    },
+    {
+      "case_id": "INT-PAPER-005",
+      "module": "真题检索",
+      "status": "PASS",
+      "duration_ms": 2.21,
+      "detail": "Q-ORIGINAL-NA-000001 -> None"
+    },
+    {
+      "case_id": "INT-PAPER-003",
+      "module": "真题检索",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "12 道题可检索"
+    },
+    {
+      "case_id": "INT-DRILL-002",
+      "module": "训练与错题",
+      "status": "PASS",
+      "duration_ms": 28.46,
+      "detail": "6bae07e3a4474c50b9dcf7ebbee642eb"
+    },
+    {
+      "case_id": "INT-DRILL-003",
+      "module": "训练与错题",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "公开题目无答案字段"
+    },
+    {
+      "case_id": "INT-EXAM-006",
+      "module": "模考与统计",
+      "status": "PASS",
+      "duration_ms": 11.55,
+      "detail": "1 条学习记录"
+    },
+    {
+      "case_id": "INT-EXAM-002",
+      "module": "模考与统计",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "新服务实例读到冻结快照与题位"
+    },
+    {
+      "case_id": "INT-EXAM-003",
+      "module": "模考与统计",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "交卷状态持久化并停止续做"
+    },
+    {
+      "case_id": "INT-EXAM-001",
+      "module": "模考与统计",
+      "status": "PASS",
+      "duration_ms": 74.53,
+      "detail": "63e5a35e7e334da0b269efe17ee6f11c"
+    },
+    {
+      "case_id": "INT-EXAM-004",
+      "module": "模考与统计",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "同一数据库新实例可续做"
+    },
+    {
+      "case_id": "INT-EXAM-005",
+      "module": "模考与统计",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "交卷通过显式 state(submit=True) 完成"
+    },
+    {
+      "case_id": "INT-OBS-001",
+      "module": "Obsidian",
+      "status": "PASS",
+      "duration_ms": 1482.33,
+      "detail": "168 个投影文件，重复导出无变更"
+    },
+    {
+      "case_id": "INT-OBS-004",
+      "module": "Obsidian",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "重复导出幂等"
+    },
+    {
+      "case_id": "INT-BR-002",
+      "module": "备份恢复",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "manifest SHA256 与解包逐文件复核一致"
+    },
+    {
+      "case_id": "INT-BR-003",
+      "module": "备份恢复",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "恢复到全新目录，原目录未覆盖"
+    },
+    {
+      "case_id": "INT-BR-004",
+      "module": "备份恢复",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "PRAGMA quick_check = ok"
+    },
+    {
+      "case_id": "INT-BR-005",
+      "module": "备份恢复",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "恢复后重建索引无错误"
+    },
+    {
+      "case_id": "INT-BR-001",
+      "module": "备份恢复",
+      "status": "PASS",
+      "duration_ms": 4070.25,
+      "detail": "222 个文件通过 SHA256 校验"
+    },
+    {
+      "case_id": "INT-BR-006",
+      "module": "备份恢复",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "损坏归档被拒绝且未发布目录"
+    },
+    {
+      "case_id": "INT-KB-004",
+      "module": "知识加载",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-KB-007",
+      "module": "知识加载",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-LEARN-003",
+      "module": "学习工作台",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-LEARN-004",
+      "module": "学习工作台",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-LEARN-006",
+      "module": "学习工作台",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-LEARN-007",
+      "module": "学习工作台",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-PAPER-001",
+      "module": "真题检索",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-PAPER-002",
+      "module": "真题检索",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-PAPER-004",
+      "module": "真题检索",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-PAPER-006",
+      "module": "真题检索",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-PAPER-007",
+      "module": "真题检索",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-DRILL-001",
+      "module": "训练与错题",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-DRILL-004",
+      "module": "训练与错题",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-DRILL-005",
+      "module": "训练与错题",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-DRILL-006",
+      "module": "训练与错题",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-EXAM-007",
+      "module": "模考与统计",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-OBS-002",
+      "module": "Obsidian",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-OBS-003",
+      "module": "Obsidian",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-OBS-005",
+      "module": "Obsidian",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-OBS-006",
+      "module": "Obsidian",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-OBS-007",
+      "module": "Obsidian",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-XJ-001",
+      "module": "Xournal++",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-XJ-002",
+      "module": "Xournal++",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-XJ-003",
+      "module": "Xournal++",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-XJ-004",
+      "module": "Xournal++",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    },
+    {
+      "case_id": "INT-XJ-005",
+      "module": "Xournal++",
+      "status": "NOT RUN",
+      "duration_ms": 0,
+      "detail": "本轮未执行真实 GUI / 人工核对用例，不做推断"
+    }
+  ],
+  "defects": [
+    {
+      "id": "B-JINT-001",
+      "severity": "P0",
+      "owner": "Agent B",
+      "cases": "INT-KB-003/005/006",
+      "expected": "冻结知识快照通过结构校验",
+      "actual": "C:\\Users\\XUGU\\AppData\\Local\\Temp\\xc-a-verify\\knowledge\\data_analysis\\DA-BASE\\DA-BASE-03\\DA-BASE-03-001.md: : 'source_refs' is a required property\nC:\\Users\\XUGU\\AppData\\Local\\Temp\\xc-a-verify\\knowledge\\data_analysis\\DA-MAT\\DA-MAT-04\\DA-MAT-04-001.md: : 'source_refs' is a required property\nDA-BASE-03-001: 非候选分类缺少知识文件\nDA-MAT-04-001: 非候选分类缺少知识文件",
+      "repro": "python scripts/validate.py",
+      "fix_commit": "",
+      "rerun_required": true
+    }
+  ],
+  "conclusion": "FAIL"
+}
