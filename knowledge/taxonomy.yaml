@@ -1293,3 +1293,12 @@ modules:
       - id: DA-MAT-02-001
         name: 综合分析题的逐项可推性判定
         status: draft
+    - id: DA-MAT-03
+      name: 读数与简单运算
+      nodes:
+      - id: DA-MAT-03-001
+        name: 直接读数与多指标同时满足
+        status: draft
+      - id: DA-MAT-03-002
+        name: 求和、组合量与累计量定位
+        status: draft
