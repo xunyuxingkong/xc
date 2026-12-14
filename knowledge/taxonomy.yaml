@@ -1179,6 +1179,9 @@ modules:
       - id: LR-LOG-03-002
         name: 削弱论点与削弱论据
         status: draft
+      - id: LR-LOG-03-003
+        name: 因果类论证的削弱：倒置与另有他因
+        status: draft
     - id: LR-LOG-04
       name: 日常结论
       nodes:
@@ -1202,6 +1205,12 @@ modules:
         status: draft
       - id: LR-LOG-06-003
         name: 代入排除法
+        status: draft
+    - id: LR-LOG-07
+      name: 原因解释
+      nodes:
+      - id: LR-LOG-07-001
+        name: 矛盾现象的解释与选非
         status: draft
   - id: LR-FIG
     name: 图形推理
@@ -1251,11 +1260,17 @@ modules:
       - id: LR-FIG-03-006
         name: 平面拼合与平行等长消去
         status: verified
+      - id: LR-FIG-03-007
+        name: 非六面体的展开与折叠
+        status: draft
     - id: LR-FIG-04
       name: 位置规律
       nodes:
       - id: LR-FIG-04-001
         name: 平移：宫格内外分开看
+        status: draft
+      - id: LR-FIG-04-002
+        name: 旋转与翻转及其组合
         status: draft
     - id: LR-FIG-05
       name: 样式规律
@@ -1271,6 +1286,9 @@ modules:
         status: draft
       - id: LR-FIG-06-002
         name: 黑白块与分组分类
+        status: draft
+      - id: LR-FIG-06-003
+        name: 功能元素：小图形标记什么
         status: draft
   - id: LR-DEF
     name: 定义判断

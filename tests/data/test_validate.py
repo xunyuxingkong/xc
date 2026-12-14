@@ -82,6 +82,24 @@ class ValidationTests(unittest.TestCase):
         self.assertIn('转 verified/published 缺少 reviewer_note', result.stdout)
         self.assertNotIn('Traceback', result.stderr)
 
+    def test_node_question_id_must_exist(self):
+        """节点不得声明题库里不存在的题目 ID。
+
+        `question_ids` 必填但允许为空数组；真题位目前没有 question 对象，所以
+        大量节点是空数组，这是合法状态。真正要拦住的是"为让字段看起来完整而
+        填一个不存在的 ID"——那样节点界面会静默少一栏内容，校验却通过了。
+        """
+        path = self.root / 'knowledge/quantitative/AGE/AGE-01/QR-AGE-01-001.md'
+        text = path.read_text(encoding='utf-8')
+        self.assertIn('question_ids: []\n', text)
+        text = text.replace('question_ids: []\n',
+                            'question_ids:\n- Q-ORIGINAL-NA-999999\n', 1)
+        path.write_text(text, encoding='utf-8')
+        result = self.run_validator()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('题目不存在 Q-ORIGINAL-NA-999999', result.stdout)
+        self.assertNotIn('Traceback', result.stderr)
+
     def test_invalid_redirect(self):
         (self.root / 'knowledge/redirects.yaml').write_text('redirects: [null]\n', encoding='utf-8')
         result = self.run_validator()
