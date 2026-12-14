@@ -1119,6 +1119,12 @@ modules:
       - id: LR-LOG-04-001
         name: 日常结论的可推出边界
         status: draft
+    - id: LR-LOG-05
+      name: 结构类比
+      nodes:
+      - id: LR-LOG-05-001
+        name: 推理形式与论证方式相似
+        status: draft
   - id: LR-FIG
     name: 图形推理
     models:
