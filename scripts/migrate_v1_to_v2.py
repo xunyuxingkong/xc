@@ -172,15 +172,19 @@ def replace(path, data):
             os.unlink(temp)
 
 
-def apply(root, changes, originals, journal_dir=None):
-    from xc.file_transactions import create, commit, rollback_unlocked, transaction_lock
+def apply(root, changes, originals, journal_dir=None, *, validate_candidate=False):
+    from xc.file_transactions import create, commit, rollback_unlocked, target_path, transaction_lock
     root = Path(root).resolve()
     journal_dir = Path(journal_dir).resolve() if journal_dir is not None else root / 'data/file-transactions'
     with transaction_lock(journal_dir):
+        if validate_candidate:
+            errors = ValidationService(root).validate(changes).errors
+            if errors:
+                raise ValueError("写入前资料根校验失败：" + "\n".join(errors))
         folder = create(root, journal_dir, changes, originals)
         try:
             for path, data in changes.items():
-                dest = root / path
+                dest = target_path(root, path)
                 former = dest.read_bytes() if dest.exists() else None
                 if originals[path] != former:
                     raise ValueError(f"迁移期间文件已变更：{path}")

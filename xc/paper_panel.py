@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from .learning.browse import (
     LAYER_LABELS, LAYER_ORDER, BrowseScope, paper_label, paper_tree, slot_label, slot_markdown,
+    slot_number_label,
 )
 from .rich_text import RichText, read_raster
 from .ui_common import ROLE, placeholder
@@ -247,11 +248,19 @@ class PaperBrowsePanel(QWidget):
         self.current_paper = paper_id
         self.slots = payload['slots']
         filled = sum(1 for item in self.slots if item['question'])
-        missing = len(self.slots) - filled
+        missing = sum(item['slot']['completeness'] == 'missing' for item in self.slots)
+        expected = paper.get('expected_slots')
+        observed = paper.get('observed_slots')
+        if expected is None:
+            coverage = "全卷预期题位数未知。"
+        elif observed is None:
+            coverage = "已登记题位总数未知。"
+        else:
+            coverage = f"未登记 {max(0, expected - observed)} 个题位。"
         self.summary.setText(
             f"{paper_label(paper)} · {paper_id}\n"
             f"题位 {len(self.slots)} 个，有题记录 {filled} 个"
-            f"（独立题 {payload['question_count']} 个），缺题 {missing} 个。点击题位逐题阅读。")
+            f"（独立题 {payload['question_count']} 个），缺题 {missing} 个。{coverage}")
         index = 0
         if occurrence_id:
             index = next((position for position, slot in enumerate(self.slots)
@@ -361,8 +370,8 @@ class PaperBrowsePanel(QWidget):
                   if item['slot']['id'] != slot['id']]
         for item in others:
             paper = item['paper']
-            number = item['slot'].get('source_number') or item['slot'].get('slot_key')
-            text = (f"{paper_label(paper)} · 第 {number} 题"
+            number = slot_number_label(item['slot'])
+            text = (f"{paper_label(paper)} · {number}"
                     f"（{item['slot'].get('completeness')}）")
             row = QListWidgetItem(text)
             row.setData(ROLE, (paper['id'], item['slot']['id']))

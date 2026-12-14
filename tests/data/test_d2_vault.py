@@ -173,9 +173,10 @@ class VaultProjectionTests(unittest.TestCase):
     def test_long_paper_lists_every_slot_including_the_missing_one(self):
         self.generate()
         text = (self.output / f"原卷/{PAPER}.md").read_text(encoding="utf-8")
-        numbered = [line for line in text.splitlines() if re.match(r"^\d+\. 第 ", line)]
-        self.assertEqual(len(numbered), SLOTS)
-        self.assertIn(f"{SLOTS}. 第 {SLOTS} 题 · 缺题：来源未收录本题", text)
+        numbered = [int(match[1]) for line in text.splitlines()
+                    if (match := re.match(r"^(\d+)\. 来源序号 ", line))]
+        self.assertEqual(numbered, list(range(1, SLOTS + 1)))
+        self.assertIn(f"{SLOTS}. 来源序号 {SLOTS}（原卷题号未知） · 缺题：来源未收录本题", text)
         self.assertIn("题位：37 个", text)
 
     def test_manual_note_with_a_generated_name_is_kept(self):

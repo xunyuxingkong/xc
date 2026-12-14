@@ -22,7 +22,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.catalog import MODULES, ROOT
-from xc.learning.browse import paper_label
+from xc.learning.browse import COMPLETENESS_LABELS, paper_label, slot_number_label
 from xc.repository import Repository
 
 GENERATOR = "export_obsidian_views"
@@ -148,17 +148,19 @@ def paper_notes(repository, drafts, links=None):
                  f"- 题位：{len(slots)} 个", f"- 状态：{paper.get('status', '未标注')}", ""]
         for item in slots:
             slot, question = item["slot"], item["question"]
-            number = slot.get("source_number") or slot.get("slot_key")
+            number = slot_number_label(slot)
             if question:
                 stem = " ".join(question.get("stem", "").split())[:60]
-                lines.append(f"{slot['ordinal']}. 第 {number} 题 · {stem}")
+                lines.append(f"{slot['ordinal']}. {number} · {stem}")
                 if links is not None:
                     pictures = links.images(repository, relative,
                                             list(question.get("assets", [])))
                     lines.extend(pictures)
                 warnings.extend(_missing_images(repository, question))
             else:
-                lines.append(f"{slot['ordinal']}. 第 {number} 题 · 缺题：{slot.get('reason') or '来源未说明原因'}")
+                status = ("题目未公开" if slot["completeness"] == "present"
+                          else COMPLETENESS_LABELS[slot["completeness"]])
+                lines.append(f"{slot['ordinal']}. {number} · {status}：{slot.get('reason') or '来源未说明原因'}")
         files[relative] = ("paper", "\n".join(lines) + "\n")
         index.append(f"- [[{name}]] · {paper_label(paper)}")
     files["原卷索引.md"] = ("paper", "\n".join(index) + "\n")
@@ -193,8 +195,8 @@ def question_notes(repository, drafts, links=None):
         if rows:
             # Obsidian resolves a link by file name; the readable label goes after
             # the pipe, otherwise the link would create an empty note.
-            lines += [f"- [[{row['paper']['id']}|{paper_label(row['paper'])}]] 第 "
-                      f"{row['slot'].get('source_number') or row['slot'].get('slot_key')} 题"
+            lines += [f"- [[{row['paper']['id']}|{paper_label(row['paper'])}]] "
+                      f"{slot_number_label(row['slot'])}"
                       for row in rows]
         else:
             lines.append("- 尚未登记原卷题位；题目仍可阅读，但不冒充某卷的原题。")

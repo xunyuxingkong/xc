@@ -51,6 +51,21 @@ class CustomExamTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.service.start_custom('quantitative', 1, 0, drafts=True)
 
+    def test_excerpt_and_complete_paper_with_missing_slots_cannot_start_exam(self):
+        paper = {'id': 'PAPER-PARTIAL', 'profile_id': 'PROFILE-1', 'completeness': 'partial',
+                 'expected_slots': 2, 'sequence': ['Q-A', 'Q-B'], 'group_ids': []}
+        profile = {'id': 'PROFILE-1', 'duration_seconds': 600}
+        repo = self.service.repo
+        repo.get = lambda kind, _identifier, **_kwargs: {'paper': paper, 'profile': profile}.get(kind)
+        repo.paper_slots = lambda *_args, **_kwargs: {
+            'slots': [{'slot': {'completeness': 'present'}, 'question': {'id': 'Q-A'}}]}
+        with self.assertRaisesRegex(ValueError, '节选'):
+            self.service.start(paper['id'], drafts=True)
+        paper['completeness'] = 'complete'
+        with self.assertRaisesRegex(ValueError, '不完整题位'):
+            self.service.start(paper['id'], drafts=True)
+        self.assertIsNone(self.service.latest())
+
     def test_difficulty_filter_excludes_incomplete_group(self):
         self.service.repo.questions[1]['difficulty'] = 2
         session = self.service.start_custom('quantitative', 2, 600, difficulty=1, drafts=True)

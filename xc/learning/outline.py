@@ -34,6 +34,9 @@ def populate(tree, snapshot, scope, available, textbooks, searched):
         return items
     root = row(None, module["name"], scope, (None, None))
     books = snapshot.curricula(scope) if textbooks else ()
+    if books and available and not any(key in available for book in books
+                                       for chapter in book["chapters"] for key in chapter["node_ids"]):
+        books = ()
     if books:
         for book in books:
             chapters = [chapter for chapter in book["chapters"] if not searched or

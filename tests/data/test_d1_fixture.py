@@ -126,6 +126,11 @@ class D1FixtureTests(unittest.TestCase):
         for name in ("schemas", "questions", "knowledge"):
             shutil.copytree(ROOT / name, cls.root / name,
                             ignore=shutil.ignore_patterns(".obsidian", ".trash", "private"))
+        cls.repo = Repository(cls.root, cls.root / "data/index.sqlite3")
+        baseline = cls.repo.refresh()
+        if baseline.errors:
+            raise AssertionError(baseline.errors)
+        cls.baseline_projection = cls.repo.learning_snapshot()[1:]
         cls.write_jsonl("questions/paper/d1-fixture.jsonl", [
             # 资料分析题由题组承载，卷不再重复列出它。
             paper(PAPER_A, [qid for _, qid in MODULE_QUESTIONS if qid != "Q-ORIGINAL-NA-000010"],
@@ -156,7 +161,6 @@ class D1FixtureTests(unittest.TestCase):
         cls.write_yaml("knowledge/learning/strategies/STR-D1-FX-ENG.yaml", strategy())
         cls.write_yaml("knowledge/learning/variations/VAR-D1-FX-001.yaml", variation())
         cls.result = ValidationService(cls.root).validate()
-        cls.repo = Repository(cls.root, cls.root / "data/index.sqlite3")
         cls.status = cls.repo.refresh()
 
     @classmethod
@@ -275,8 +279,7 @@ class D1FixtureTests(unittest.TestCase):
     def test_legacy_learning_projections_are_unchanged(self):
         revision, tree, entries, redirects = self.repo.learning_snapshot()
         self.assertGreaterEqual(revision, 1)
-        self.assertEqual(len(entries["question"]), 12)
-        self.assertEqual(len(entries["node"]), 29)
+        self.assertEqual((tree, entries, redirects), self.baseline_projection)
         self.assertEqual(set(entries), {"node", "question", "curriculum", "comparison", "demo"})
 
     # ---------- 答案安全 ----------

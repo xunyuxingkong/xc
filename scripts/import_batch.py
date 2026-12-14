@@ -14,6 +14,7 @@ import argparse
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path, PurePosixPath
 
 import yaml
@@ -26,6 +27,9 @@ else:
     from catalog import RECORD_TYPES, ROOT, read_jsonl, record_schema
     from migrate_v1_to_v2 import apply
     from validation import ValidationService
+    sys.path.insert(0, str(ROOT))
+
+from xc.file_transactions import target_path
 
 FORMAT = "xc-staging-batch-v1"
 IMPORTABLE_STATUS = {"draft", "verified"}
@@ -112,7 +116,15 @@ def load_manifest(directory):
     assets = manifest.get("assets", [])
     if not isinstance(assets, list):
         raise ValueError("批次清单的 assets 必须是数组")
-    return batch_id, files, assets
+    distribution = manifest.get("distribution", "unspecified")
+    if distribution not in ("unspecified", "private", "public"):
+        raise ValueError("distribution 必须是 private 或 public")
+    target_hashes = manifest.get("target_hashes")
+    if target_hashes is not None and (not isinstance(target_hashes, dict) or any(
+            value is not None and (not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value))
+            for value in target_hashes.values())):
+        raise ValueError("target_hashes 必须为路径到 SHA-256 或 null 的映射")
+    return batch_id, files, assets, distribution, target_hashes
 
 
 def _read_records(directory, name):
@@ -153,12 +165,31 @@ def _check_record(kind, item, where, seen, existing):
         raise ValueError(f"{where}：导入的来源不能直接标记为已核实")
 
 
+def original_question(item):
+    source = item.get("source")
+    return (isinstance(source, dict) and source.get("type") == "original"
+            and not item.get("source_ref") and not item.get("source_locator"))
+
+
+def check_apply_scope(root, *, private=False, public_approved=False, distribution="unspecified",
+                      needs_review=False):
+    if private:
+        if (root.is_relative_to(ROOT.resolve()) or ROOT.resolve().is_relative_to(root)
+                or any((parent / ".git").exists() for parent in (root, *root.parents))):
+            raise ValueError("--private-root 必须指向代码仓库之外的受控资料根")
+    elif distribution == "private":
+        raise ValueError("私有批次写入必须显式指定 --private-root")
+    elif needs_review and not public_approved:
+        raise ValueError("写入含第三方或未确认分发范围的资料须指定 --private-root，"
+                         "或在确认可公开再分发后显式指定 --root 和 --public-approved")
+
+
 def prepare(root, directory):
     """Plan one batch. Returns (changes, originals, report) without writing."""
     root, directory = Path(root).resolve(), Path(directory).resolve()
     if not directory.is_dir():
         raise ValueError("批次目录不存在")
-    batch_id, files, assets = load_manifest(directory)
+    batch_id, files, assets, distribution, target_hashes = load_manifest(directory)
     service = ValidationService(root)
     current = service.validate()
     if current.errors:
@@ -168,11 +199,13 @@ def prepare(root, directory):
     existing["question"] = set(current.questions)
     seen, counts, changes, originals = set(), {}, {}, {}
     references, sources = {}, []
+    needs_review = bool(assets or set(files) - {"source", "question"})
 
     def reserve(target):
         if target in changes:
             raise ValueError(f"批次把两个对象写到了同一目标文件：{target}")
-        originals[target] = (root / target).read_bytes() if (root / target).exists() else None
+        path = target_path(root, target)
+        originals[target] = path.read_bytes() if path.exists() else None
         return target
 
     for kind, name in sorted(files.items()):
@@ -197,6 +230,7 @@ def prepare(root, directory):
             where = f"{name} 第 {number} 行"
             _check_record(kind, item, where, seen, existing.get(kind, set()))
             if kind == "question":
+                needs_review |= not original_question(item)
                 for nid in [item["primary_node_id"], *item.get("related_node_ids", [])]:
                     node = current.nodes.get(nid)
                     if not node:
@@ -227,7 +261,7 @@ def prepare(root, directory):
         relative = current.nodes[nid]["path"]
         if relative in changes:
             raise ValueError(f"知识节点文件与批次目标冲突：{relative}")
-        original = (root / relative).read_bytes()
+        original = target_path(root, relative).read_bytes()
         meta, body, newline = _split_front_matter(original)
         # Only the reverse link changes. Body and publish status are copied
         # through untouched, so a published node is not re-published or edited.
@@ -253,15 +287,22 @@ def prepare(root, directory):
         name = reserve(target.as_posix())
         changes[name] = data
 
+    observed_hashes = {name: _digest(data) for name, data in originals.items()}
+    if target_hashes is not None and target_hashes != observed_hashes:
+        mismatched = sorted(name for name in set(target_hashes) | set(observed_hashes)
+                            if name not in target_hashes or name not in observed_hashes
+                            or target_hashes[name] != observed_hashes[name])
+        raise ValueError("批次目标根文件哈希或写入范围不符：" + ", ".join(mismatched))
     candidate = service.validate(changes)
     if candidate.errors:
         raise ValueError("批次未通过整体校验，整批拒绝：\n" + "\n".join(candidate.errors))
 
     report = {"batch_id": batch_id, "format": FORMAT, "counts": counts,
+              "distribution": distribution, "needs_distribution_review": needs_review,
               "node_references": {nid: len(ids) for nid, ids in sorted(references.items())},
               "files": [{"path": name,
                          "action": "create" if originals[name] is None else "modify",
-                         "before": _digest(originals[name]), "after": _digest(changes[name]),
+                         "before": observed_hashes[name], "after": _digest(changes[name]),
                          "bytes": len(changes[name])}
                         for name in sorted(changes)]}
     return changes, originals, report
@@ -271,12 +312,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("batch", type=Path, help="staging 批次目录")
     parser.add_argument("--apply", action="store_true", help="单事务写入；默认只做 dry-run")
-    parser.add_argument("--root", type=Path, default=ROOT, help="资料根目录，默认是仓库本身")
+    roots = parser.add_mutually_exclusive_group()
+    roots.add_argument("--root", type=Path, help="资料根目录，默认是仓库本身")
+    roots.add_argument("--private-root", type=Path, help="仓库外受控资料根目录")
+    parser.add_argument("--public-approved", action="store_true",
+                        help="已确认该批资料可公开再分发，必须同时指定 --root")
     parser.add_argument("--json", action="store_true", help="以 JSON 输出报告")
     args = parser.parse_args()
+    if args.public_approved and args.root is None:
+        parser.error("--public-approved 必须同时指定 --root")
     try:
-        changes, originals, report = prepare(args.root, args.batch)
-    except (OSError, ValueError) as error:
+        root = (args.private_root or args.root or ROOT).resolve(strict=True)
+        if args.private_root is not None:
+            check_apply_scope(root, private=True)
+        changes, originals, report = prepare(root, args.batch)
+        if args.apply:
+            check_apply_scope(root, private=args.private_root is not None,
+                              public_approved=args.public_approved, distribution=report["distribution"],
+                              needs_review=report["needs_distribution_review"])
+            apply(root, changes, originals, validate_candidate=True)
+    except (OSError, ValueError, RuntimeError) as error:
         raise SystemExit(str(error)) from error
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -288,12 +343,8 @@ def main():
             print(f"  [{item['action']}] {item['path']}  {item['before'] or '-'} -> {item['after']}")
         print(f"  合计 {len(report['files'])} 个文件，"
               f"{sum(report['node_references'].values())} 处知识节点反向引用")
-    if args.apply:
-        try:
-            apply(args.root, changes, originals)
-        except (OSError, ValueError, RuntimeError) as error:
-            raise SystemExit(str(error)) from error
-        print("批次已写入")
+        if args.apply:
+            print("批次已写入")
 
 
 if __name__ == "__main__":

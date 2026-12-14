@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from PySide6.QtCore import QThreadPool
+from PySide6.QtCore import QCoreApplication, QEvent, QThreadPool
 from PySide6.QtGui import QShortcut
 from PySide6.QtWidgets import QApplication
 
@@ -106,6 +106,8 @@ class PaperBrowseTests(unittest.TestCase):
         QThreadPool.globalInstance().waitForDone(15000)
         self.app.processEvents()
         self.window.close()
+        self.window.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.app.processEvents()
 
     def open_paper(self):

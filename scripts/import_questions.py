@@ -6,10 +6,12 @@ import yaml
 
 if __package__:
     from .catalog import ROOT, read_jsonl
+    from .import_batch import check_apply_scope, original_question
     from .migrate_v1_to_v2 import apply, json_line
     from .validation import ValidationService
 else:
     from catalog import ROOT, read_jsonl
+    from import_batch import check_apply_scope, original_question
     from migrate_v1_to_v2 import apply, json_line
     from validation import ValidationService
 
@@ -68,13 +70,19 @@ def prepare(root, source):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", type=Path)
-    parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--apply", action="store_true",
+                        help="写入原创题；受限或获准再分发的第三方资料请用 import_batch.py")
     args = parser.parse_args()
     try:
         changes, originals, ids = prepare(ROOT, args.file)
         print(f"{len(ids)} 道待导入草稿，涉及 {len(changes)} 个文件：{', '.join(ids)}")
         if args.apply:
-            apply(ROOT, changes, originals)
+            incoming = set(ids)
+            pending = (question for _, question, issue in
+                       read_jsonl(changes["questions/imported/questions.jsonl"].decode("utf-8"))
+                       if not issue and question["id"] in incoming)
+            check_apply_scope(ROOT, needs_review=any(not original_question(question) for question in pending))
+            apply(ROOT, changes, originals, validate_candidate=True)
             print("草稿已导入")
     except (OSError, ValueError, RuntimeError) as error:
         raise SystemExit(str(error)) from error

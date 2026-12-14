@@ -15,8 +15,6 @@ AXIS_LABELS = {"paper": "原卷", "module": "模块", "knowledge": "知识点",
 
 COMPLETENESS_LABELS = {"present": "完整", "incomplete": "不完整",
                        "missing": "缺题", "disputed": "有争议"}
-NUMBER_BASIS_LABELS = {"original_number": "原题号", "source_order": "卷面顺序",
-                       "unknown": "题号待考"}
 PAPER_COMPLETENESS_LABELS = {"complete": "完整卷", "partial": "部分卷",
                              "placeholder_only": "仅题位"}
 UNLABELLED = "未标注"
@@ -199,10 +197,21 @@ def paper_label(paper):
     return " · ".join(parts)
 
 
+def slot_number_label(slot):
+    number = slot.get("source_number")
+    basis = slot.get("number_basis")
+    if number and basis == "original_number":
+        return f"原卷第 {number} 题"
+    if number and basis == "source_order":
+        return f"来源序号 {number}（原卷题号未知）"
+    if number:
+        return f"来源编号 {number}（编号口径待核）"
+    return f"题位 {slot.get('slot_key') or slot.get('ordinal', '?')}（原卷题号未知）"
+
+
 def slot_label(slot, question=None):
     """Tree label for one slot: 题号 · 模块 · 题干摘要 or 缺题原因."""
-    number = slot.get("source_number") or slot.get("slot_key") or f"#{slot.get('ordinal')}"
-    parts = [number]
+    parts = [slot_number_label(slot)]
     if question:
         parts.append(_summary(question.get("stem", "")))
     elif slot.get("completeness") == "present":
@@ -225,11 +234,7 @@ def slot_markdown(slot, paper=None, question=None, materials=(), analyses=(), *,
     lines = []
     paper = paper or {}
     heading = [f"题位 {slot.get('ordinal', '?')}"]
-    if slot.get("source_number"):
-        heading.append(f"原题号 {slot['source_number']}")
-        basis = NUMBER_BASIS_LABELS.get(slot.get("number_basis"))
-        if basis:
-            heading.append(basis)
+    heading.append(slot_number_label(slot))
     lines.append("## " + " · ".join(heading))
 
     meta = [f"卷：{paper_label(paper) if paper else slot.get('paper_id', UNLABELLED)}"]

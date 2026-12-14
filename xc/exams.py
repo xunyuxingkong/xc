@@ -81,6 +81,15 @@ class ExamService:
         profile = self.repo.get("profile", paper["profile_id"], drafts=drafts) if paper else None
         if not profile:
             raise ValueError("试卷或考试配置不可用")
+        if paper.get("completeness") is not None:
+            expected = paper.get("expected_slots")
+            if paper["completeness"] != "complete" or expected is None:
+                raise ValueError("本卷为节选或总题位数未知，不能开启整卷模考")
+            slots = self.repo.paper_slots(paper_id, drafts=drafts, limit=None)["slots"]
+            if len(slots) != expected or any(
+                    item["slot"]["completeness"] != "present" or not item["question"]
+                    or item["question"].get("paper_options_incomplete") for item in slots):
+                raise ValueError("本卷有未收录或不完整题位，不能开启整卷模考")
         items = []
         for identifier in paper["sequence"]:
             if identifier in paper["group_ids"]:

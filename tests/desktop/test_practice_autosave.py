@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from PySide6.QtTest import QTest
-from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QSettings, Qt, QUrl
+from PySide6.QtCore import QByteArray, QBuffer, QCoreApplication, QEvent, QIODevice, QSettings, Qt, QUrl
 from PySide6.QtGui import QColor, QImage, QTextDocument
 from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QListWidgetItem, QMessageBox
 
@@ -25,6 +25,8 @@ from xc.training import TrainingService
 from xc.review_panel import ReviewPanel
 from xc.file_transactions import create as create_transaction, pending
 from scripts.benchmark_v2 import generate
+from scripts.catalog import MODULES
+from scripts.import_batch import _join_front_matter, _split_front_matter
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -34,12 +36,30 @@ class PracticeAutosaveTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+    def add_common_knowledge_sample(self, root):
+        node_path = root / 'knowledge/general_knowledge/GK-SCI/GK-SCI-01/GK-SCI-01-002.md'
+        meta, body, newline = _split_front_matter(node_path.read_bytes())
+        question_id = 'Q-TEST-GK-000001'
+        question_path = root / 'questions/original/v2-samples.jsonl'
+        template = next(row for line in question_path.read_text(encoding='utf-8').splitlines()
+                        if (row := json.loads(line))['id'] == 'Q-ORIGINAL-NA-000007')
+        question = dict(template, id=question_id, stem='合成测试：长度的国际单位是什么？',
+                        options=[{'key': 'A', 'text': '米'}, {'key': 'B', 'text': '秒'}],
+                        correct_answer=['A'], primary_node_id=meta['id'], related_node_ids=[],
+                        solutions=[{'type': 'standard', 'content': '长度的国际单位是米。'}])
+        (question_path.parent / 'desktop-fixture.jsonl').write_text(
+            json.dumps(question, ensure_ascii=False) + '\n', encoding='utf-8')
+        meta['question_ids'].append(question_id)
+        node_path.write_bytes(_join_front_matter(meta, body, newline))
+        return meta['id'], question_id
+
     def test_six_module_drafts_link_knowledge_training_and_review(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             for name in ('knowledge', 'questions', 'schemas'):
                 shutil.copytree(ROOT / name, root / name,
                                 ignore=shutil.ignore_patterns('.obsidian', 'private', '.trash'))
+            common_node, common_question = self.add_common_knowledge_sample(root)
             data = root / 'data'
             data.mkdir()
             with patch.object(MainWindow, 'refresh'):
@@ -51,21 +71,24 @@ class PracticeAutosaveTests(unittest.TestCase):
                 window.drafts.setChecked(True)
                 samples = [
                     ('PT-READ-01-001', 'Q-ORIGINAL-NA-000006', 'B'),
-                    ('GK-SCI-01-001', 'Q-ORIGINAL-NA-000007', 'B'),
+                    (common_node, common_question, 'B'),
                     ('VR-LEX-01-001', 'Q-ORIGINAL-NA-000008', 'B'),
                     ('QR-ENG-01-001', 'Q-ORIGINAL-NA-000001', '9'),
                     ('LR-LOG-01-001', 'Q-ORIGINAL-NA-000009', 'B'),
                     ('DA-RATE-01-001', 'Q-ORIGINAL-NA-000010', 'B'),
                 ]
+                self.assertIsNone(window.repo.get('node', 'GK-SCI-01-001', drafts=True))
+                old_question = window.repo.get('question', 'Q-ORIGINAL-NA-000007', drafts=True)
+                self.assertEqual(old_question['primary_node_id'], 'GK-SCI-01-001')
+                window.module.setCurrentIndex(window.module.findData('general_knowledge'))
+                self.assertTrue(window.knowledge.next.isEnabled())
+                window.knowledge.next.click()
+                self.assertIn(window.knowledge.current, window.knowledge.sequence)
+                exercised = set()
                 for node_id, question_id, wrong in samples:
-                    # Deprecated nodes are no longer visible in the catalog. A node
-                    # may be retired while its successor has not yet inherited the
-                    # question link (private-content side is edited by Agent B),
-                    # so skip samples that are no longer a visible, linked node.
-                    node = window.repo.get("node", node_id, drafts=True)
-                    if not node:
-                        continue
                     with self.subTest(node=node_id):
+                        node = window.repo.get('node', node_id, drafts=True)
+                        self.assertIsNotNone(node)
                         window.open_knowledge(node_id)
                         self.assertEqual(window.knowledge.current, node_id)
                         links = window.knowledge.links
@@ -86,9 +109,12 @@ class PracticeAutosaveTests(unittest.TestCase):
                         window.learning.reload()
                         row = window.learning.reviews.item(0).data(ROLE)
                         self.assertEqual((row['question_id'], row['attempt_id']), (question_id, panel.attempt))
+                        exercised.add(node['meta']['module'])
+                self.assertEqual(exercised, set(MODULES))
             finally:
                 window.close()
                 window.deleteLater()
+                QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
                 self.app.processEvents()
 
     def test_typed_calculation_answer_is_saved_before_focus_changes(self):

@@ -228,7 +228,7 @@ class SourceDrillTests(DrillFixture):
     def test_single_occurrence_drill_names_its_paper_and_number(self):
         drill = self.drills.create_from_occurrence("OCC-D1-DEMO-001-001", drafts=True)
         self.assertEqual(drill["source_kind"], "occurrence")
-        self.assertIn("第 1 题", drill["title"])
+        self.assertIn("来源序号 1（原卷题号未知）", drill["title"])
 
     def test_occurrence_without_a_question_refuses(self):
         with self.assertRaises(ValueError):

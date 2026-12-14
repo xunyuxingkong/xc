@@ -15,7 +15,7 @@ What this module refuses to do:
 """
 from uuid import uuid4
 
-from .learning.browse import COMPLETENESS_LABELS
+from .learning.browse import COMPLETENESS_LABELS, slot_number_label
 from .projections import answer_status_label, is_gradable, public_occurrence, public_question
 
 SOURCE_KINDS = ("paper", "paper_excerpt", "occurrence", "node", "strategy")
@@ -82,8 +82,7 @@ class DrillService:
             "gradable": 0 if reason else 1, "skip_reason": reason,
         }]
         paper = self.repo.get("paper", slot.get("paper_id") or "", drafts=drafts) or {}
-        number = slot.get("source_number") or slot.get("slot_key")
-        title = f"{_paper_title(paper)} 第 {number} 题" if paper else f"题位 {occurrence_id}"
+        title = f"{_paper_title(paper)} · {slot_number_label(slot)}" if paper else f"题位 {occurrence_id}"
         return self._store("occurrence", occurrence_id, title, slot.get("module"), items)
 
     def create_from_node(self, node_id, *, drafts=False):

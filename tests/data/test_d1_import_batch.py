@@ -3,12 +3,15 @@ import json
 import shutil
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 
 from scripts.catalog import ROOT
-from scripts.import_batch import FORMAT, _split_front_matter, prepare
+from scripts.import_batch import FORMAT, _split_front_matter, main, prepare
 from scripts.validation import ValidationService
 
 BATCH = "K6-TEST-001"
@@ -91,9 +94,9 @@ class BatchImportTests(unittest.TestCase):
         self.batch = self.base / "batch"
         self.batch.mkdir()
 
-    def write_manifest(self, files, assets=()):
+    def write_manifest(self, files, assets=(), **metadata):
         (self.batch / "manifest.json").write_text(json.dumps(
-            {"format": FORMAT, "batch_id": BATCH, "files": files, "assets": list(assets)},
+            {"format": FORMAT, "batch_id": BATCH, "files": files, "assets": list(assets), **metadata},
             ensure_ascii=False), encoding="utf-8")
 
     def write_jsonl(self, name, items):
@@ -138,6 +141,52 @@ class BatchImportTests(unittest.TestCase):
         self.set_node_status(node_id, "published")
 
     # ---------- 正常批次 ----------
+
+    def run_cli(self, *flags):
+        with patch("sys.argv", ["import_batch", str(self.batch), *flags]), redirect_stdout(StringIO()):
+            main()
+
+    def test_unclassified_exam_batch_needs_explicit_target_to_write(self):
+        self.seed()
+        before = self.snapshot()
+        with patch("scripts.import_batch.ROOT", self.root):
+            self.run_cli()
+            with self.assertRaisesRegex(SystemExit, "须指定 --private-root"):
+                self.run_cli("--apply")
+            with self.assertRaisesRegex(SystemExit, "代码仓库之外"):
+                self.run_cli("--private-root", str(self.root), "--apply")
+        self.assertEqual(self.snapshot(), before)
+        self.run_cli("--private-root", str(self.root), "--apply")
+        self.assertIn("Q-BATCH-NA-000001", ValidationService(self.root).validate().questions)
+
+    def test_public_approval_allows_authorized_batch_but_not_private_batch(self):
+        self.seed()
+        manifest_path = self.batch / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        flags = ("--root", str(self.root), "--public-approved", "--apply")
+        manifest["distribution"] = "private"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, "私有批次"):
+            self.run_cli(*flags)
+        manifest["distribution"] = "public"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.run_cli(*flags)
+        self.assertIn("Q-BATCH-NA-000001", ValidationService(self.root).validate().questions)
+
+    def test_target_hashes_pin_the_reviewed_dry_run(self):
+        self.seed()
+        _, _, report = prepare(self.root, self.batch)
+        manifest_path = self.batch / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["target_hashes"] = {file["path"]: file["before"] for file in report["files"]}
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertEqual(prepare(self.root, self.batch)[2], report)
+        path = self.root / "knowledge/sources.yaml"
+        path.write_bytes(path.read_bytes() + b"\n")
+        before = self.snapshot()
+        with self.assertRaisesRegex(SystemExit, "目标根文件哈希"):
+            self.run_cli("--private-root", str(self.root), "--apply")
+        self.assertEqual(self.snapshot(), before)
 
     def test_dry_run_reports_diff_without_writing(self):
         self.seed()

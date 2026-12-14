@@ -110,7 +110,7 @@ class ExportTests(unittest.TestCase):
         files, _ = self.build(axes=("paper",))
         text = files["原卷/PAPER-D1-DEMO-001.md"]
         self.assertIn("缺题：来源缺页", text)
-        self.assertIn("第 2 题", text)
+        self.assertIn("来源序号 2（原卷题号未知）", text)
 
     def test_marker_outside_front_matter_is_not_ours(self):
         self.assertFalse(is_generated("# 标题\n\nxc_generated: true\n"))

@@ -5,11 +5,11 @@ batches without reading the working tree: schema files, the taxonomy, the ID
 namespaces already in use, valid and rejected samples, the verification
 commands, the migration policy and the compatibility matrix.
 
-    python scripts/contract_package.py build  --output snapshots/contracts/g1-d1
+    python scripts/contract_package.py build  --output snapshots/contracts/g1-d1-r2
     python scripts/contract_package.py verify --package snapshots/contracts/g1-d1
 
-`build` never touches the repository content; `verify` rebuilds the package in
-memory and refuses a package whose hashes or samples drifted.
+`verify` checks package integrity. Use `--root` to also compare the target
+schema and registries and run the examples on a disposable copy of that root.
 """
 import argparse
 import hashlib
@@ -29,7 +29,7 @@ else:
     from catalog import MODULES, RECORD_TYPES, ROOT, knowledge_paths, markdown, record_schema
     from validation import ValidationService
 
-VERSION = "G1-D1"
+VERSION = "G1-D1-R2"
 NEW_SCHEMAS = ("occurrence", "analysis", "strategy", "strategy_link", "variation")
 
 
@@ -224,50 +224,71 @@ def rejected_samples():
 
 # ---------- 清单 ----------
 
-def id_inventory():
+def id_inventory(root):
     nodes, methods, references = {}, {}, {}
-    for module, path in knowledge_paths(ROOT):
+    for module, path in knowledge_paths(root):
         meta, _ = markdown(path.read_text(encoding="utf-8"))
         nodes[meta["id"]] = {"module": meta["module"], "status": meta["status"],
                              "title": meta["title"], "category_id": meta["category_id"],
                              "model_id": meta["model_id"], "kind": meta.get("kind"),
-                             "path": path.relative_to(ROOT).as_posix(),
+                             "path": path.relative_to(root).as_posix(),
                              "question_ids": meta["question_ids"]}
         for field in ("formulas", "rules"):
             for item in meta.get(field, []):
                 references[item["id"]] = {"node_id": meta["id"], "field": field}
-    for path in sorted((ROOT / "knowledge/methods").glob("*.md")):
+    for path in sorted((root / "knowledge/methods").glob("*.md")):
         meta, _ = markdown(path.read_text(encoding="utf-8"))
         methods[meta["id"]] = {"title": meta.get("title"), "status": meta.get("status")}
-    result = ValidationService(ROOT).validate()
+    result = ValidationService(root).validate()
+    if result.errors:
+        raise ValueError("目标资料未通过校验：" + result.errors[0])
     records = {kind: sorted(records) for kind, records in sorted(result.records.items())}
     records["question"] = sorted(result.questions)
     return {"nodes": nodes, "methods": methods, "references": references, "records": records}
 
 
-def schema_files():
-    return sorted((ROOT / "schemas").glob("*.json"))
+def schema_files(root):
+    return sorted((root / "schemas").glob("*.json"))
+
+
+def value_digest(value):
+    return digest(json.dumps(value, sort_keys=True, ensure_ascii=False,
+                             separators=(",", ":")).encode("utf-8"))
+
+
+def snapshots(root, inventory):
+    return {
+        "schemas": value_digest({path.name: json.loads(path.read_text(encoding="utf-8-sig"))
+                                 for path in schema_files(root)}),
+        "taxonomy": value_digest(yaml.safe_load((root / "knowledge/taxonomy.yaml").read_bytes())),
+        "sources": value_digest(yaml.safe_load((root / "knowledge/sources.yaml").read_bytes())),
+        "ids": value_digest(inventory),
+    }
 
 
 def build(output):
     output = Path(output)
-    if output.exists():
-        shutil.rmtree(output)
-    (output / "schemas").mkdir(parents=True)
+    inventory = id_inventory(ROOT)
+    fingerprints = snapshots(ROOT, inventory)
+    output.mkdir(parents=True)
+    (output / "schemas").mkdir()
     (output / "ids").mkdir()
     (output / "samples/valid").mkdir(parents=True)
     (output / "samples/rejected").mkdir(parents=True)
 
     files = {}
-    for path in schema_files():
+    for path in schema_files(ROOT):
         name = f"schemas/{path.name}"
-        shutil.copyfile(path, output / name)
-        files[name] = digest(path.read_bytes())
+        data = path.read_bytes().replace(b"\r\n", b"\n")
+        (output / name).write_bytes(data)
+        files[name] = digest(data)
     taxonomy = ROOT / "knowledge/taxonomy.yaml"
     shutil.copyfile(taxonomy, output / "taxonomy.yaml")
     files["taxonomy.yaml"] = digest(taxonomy.read_bytes())
+    sources = ROOT / "knowledge/sources.yaml"
+    shutil.copyfile(sources, output / "sources.yaml")
+    files["sources.yaml"] = digest(sources.read_bytes())
 
-    inventory = id_inventory()
     for name, value in inventory.items():
         target = output / "ids" / f"{name}.json"
         target.write_text(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
@@ -307,10 +328,16 @@ def build(output):
     readme = output / "README.md"
     readme.write_text(_readme(inventory), encoding="utf-8")
     files["README.md"] = digest(readme.read_bytes())
+    for name in files:
+        path = output / name
+        data = path.read_bytes().replace(b"\r\n", b"\n")
+        path.write_bytes(data)
+        files[name] = digest(data)
 
     manifest = {
         "version": VERSION,
         "git_head": git_head(),
+        "snapshots": fingerprints,
         "projection_version": _projection_version(),
         "modules": list(MODULES),
         "record_types": list(RECORD_TYPES),
@@ -330,6 +357,7 @@ def build(output):
             "fixture": "python -m unittest tests.data.test_d1_fixture",
             "batch_dry_run": "python scripts/import_batch.py <批次目录> --root <资料根目录>",
             "batch_apply": "python scripts/import_batch.py <批次目录> --root <资料根目录> --apply",
+            "batch_apply_private": "python scripts/import_batch.py <批次目录> --private-root <受控资料根> --apply",
         },
         "files": dict(sorted(files.items())),
     }
@@ -427,8 +455,12 @@ python scripts/import_batch.py <批次目录> --root <资料根目录> --apply  
 - **整批拒绝**条件：ID 与现有内容冲突、批次内 ID 重复、引用缺失、Schema 不合法、
   路径越界、现有资料本身未通过校验。
 - 不自动升 `published`；已是 `published`/`deprecated` 的记录直接拒绝。
-- 题目只能关联**草稿**知识节点，导入器会自动补齐节点的反向 `question_ids`。
+- 题目可关联仍有效的草稿、已核验或已发布节点，导入器补齐节点的反向 `question_ids`。
 - 附件只能写入 `questions/assets/`，超过 25 MiB 或 SHA256 不符即拒绝。
+- 受限批次用 `--private-root <受控资料根> --apply` 写入。确认可公开再分发的
+  第三方资料用 `--root <资料根> --public-approved --apply` 写入。
+- 批次可在清单中提供 `target_hashes`，以目标相对路径映射每个待写文件的
+  dry-run `before`（文件尚不存在时为 `null`），写入范围或字节哈希不符即拒绝。
 
 ## 8. 迁移策略
 
@@ -455,28 +487,63 @@ python scripts/import_batch.py <批次目录> --root <资料根目录> --apply  
 
 本包冻结后，任何 Schema、ID 命名空间或校验规则的变化都必须先通知内容 Agent，
 不得单方面变更后继续导入。版本号与全部文件哈希见 `manifest.json`。
+
+`verify --package <契约包>` 校验包内完整性。加上 `--root <资料根>`
+会核对 Schema、分类、来源注册表及 ID 清单，再运行样例。新增来源可以改变来源和
+ID 摘要，无需变更 Schema。批次 `target_hashes` 另行核对目标文件的实际字节。
 """
 
 
-def verify(package):
-    package = Path(package)
+def verify(package, root=None):
+    package = Path(package).resolve()
     manifest = json.loads((package / "manifest.json").read_text(encoding="utf-8"))
     problems = []
     for name, expected in manifest["files"].items():
         path = package / name
-        if not path.is_file():
+        if path.resolve() != path or not path.is_relative_to(package):
+            problems.append(f"包内路径越界或包含链接 {name}")
+        elif not path.is_file():
             problems.append(f"缺少文件 {name}")
-        elif digest(path.read_bytes()) != expected:
-            problems.append(f"哈希不符 {name}")
+        else:
+            data = path.read_bytes()
+            if digest(data) != expected and digest(data.replace(b"\r\n", b"\n")) != expected:
+                problems.append(f"哈希不符 {name}")
     listed = set(manifest["files"]) | {"manifest.json"}
     for path in sorted(package.rglob("*")):
         if path.is_file() and path.relative_to(package).as_posix() not in listed:
             problems.append(f"包内存在未登记文件 {path.relative_to(package).as_posix()}")
 
+    if problems or root is None:
+        return problems
+
+    root = Path(root).resolve()
+    inventory = id_inventory(root)
+    actual = snapshots(root, inventory)
+    expected = manifest.get("snapshots")
+    if expected is None:
+        frozen_inventory = {name: json.loads((package / "ids" / f"{name}.json").read_text(encoding="utf-8"))
+                            for name in inventory}
+        expected = {
+            "schemas": value_digest({path.name: json.loads(path.read_text(encoding="utf-8-sig"))
+                                     for path in schema_files(package)}),
+            "taxonomy": value_digest(yaml.safe_load((package / "taxonomy.yaml").read_bytes())),
+            "ids": value_digest(frozen_inventory),
+        }
+        problems.append("历史包未冻结完整来源记录，无法确认来源注册表一致")
+    for name, fingerprint in expected.items():
+        if actual.get(name) != fingerprint:
+            problems.append(f"目标根快照不同 {name}：包内 {fingerprint}，目标 {actual.get(name)}")
+    if problems:
+        return problems
+    return verify_samples(package, root)
+
+
+def verify_samples(package, source_root):
+    problems = []
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary) / "repo"
         for name in ("schemas", "questions", "knowledge"):
-            shutil.copytree(ROOT / name, root / name,
+            shutil.copytree(source_root / name, root / name,
                             ignore=shutil.ignore_patterns(".obsidian", ".trash", "private"))
         baseline = ValidationService(root).validate()
         if baseline.errors:
@@ -555,20 +622,24 @@ def apply_rejected(root, payload):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("build", "verify"))
-    parser.add_argument("--output", type=Path, default=ROOT / "snapshots/contracts/g1-d1")
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--package", type=Path)
+    parser.add_argument("--root", type=Path, help="同时核对目标资料根的快照和样例")
     args = parser.parse_args()
     if args.action == "build":
+        if args.output is None:
+            parser.error("build 必须指定新的 --output 目录")
         manifest = build(args.output)
         print(f"已生成契约包 {manifest['version']} -> {args.output}")
         print(f"  {len(manifest['files'])} 个文件，git HEAD {manifest['git_head'] or '未知'}")
         return
-    problems = verify(args.package or args.output)
+    package = args.package or args.output or ROOT / "snapshots/contracts/g1-d1"
+    problems = verify(package, args.root)
     if problems:
         for problem in problems:
             print(f"  ✗ {problem}")
         raise SystemExit(f"契约包校验失败，共 {len(problems)} 项")
-    print("契约包校验通过")
+    print("包内完整性、目标根快照与样例校验通过" if args.root else "包内完整性校验通过")
 
 
 if __name__ == "__main__":
