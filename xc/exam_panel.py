@@ -148,6 +148,7 @@ class ExamPanel(QWidget):
         ):
             button = QPushButton(label)
             if label == "开始模考":
+                self.start_button = button
                 button.setProperty("variant", "primary")
             elif label == "续做最近试卷":
                 button.setProperty("variant", "ghost")
@@ -205,9 +206,15 @@ class ExamPanel(QWidget):
             self.mark_button.setEnabled(False)
         self.papers.clear()
         for paper in self.repo.search("paper", drafts=self.drafts()):
+            if not self.service.allows_full_exam(paper):
+                continue
             profile = self.repo.get("profile", paper["profile_id"], drafts=self.drafts())
             if profile:
                 self.papers.addItem(profile["title"], paper["id"])
+        self.start_button.setEnabled(self.papers.count() > 0)
+        self.papers.setPlaceholderText("" if self.papers.count() else "暂无可用整卷")
+        if self.papers.count():
+            self.papers.setCurrentIndex(0)
 
     def start(self):
         if self.session and self.state and not self.state["submitted"]:
@@ -402,6 +409,9 @@ class ExamPanel(QWidget):
             result = self.state["results"][question["id"]]
             correct = result["grading"]["answers"] if result["grading"] else result["answers"]
             content.append("参考答案：" + "、".join(correct))
+            if result.get("exam_labels"):
+                content.append("本卷选项 → 解析中的规范选项：" + "、".join(
+                    f"{source} → {key}" for source, key in sorted(result["exam_labels"].items())))
             content.extend(solution["content"] for solution in result["solutions"])
         images = {}
         identifiers = list(question.get('assets', []))

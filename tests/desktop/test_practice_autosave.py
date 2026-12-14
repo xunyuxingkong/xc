@@ -298,6 +298,28 @@ class PracticeAutosaveTests(unittest.TestCase):
             practice.deleteLater()
             self.app.processEvents()
 
+    def test_partial_only_disables_full_exam_until_reload(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            data = root / 'data'
+            repo = MagicMock()
+            repo.get.return_value = {'title': '样卷'}
+            sample = {'id': 'PAPER-1', 'profile_id': 'PROFILE-1'}
+            partial = dict(sample, id='PAPER-2', completeness='partial')
+            practice = PracticePanel(root, data, repo, lambda: 'quantitative', lambda: True)
+            panel = ExamPanel(practice, repo, lambda: True)
+            self.addCleanup(practice.close)
+            self.addCleanup(panel.close)
+            repo.search.return_value = [partial]
+            panel.reload()
+            self.assertEqual(panel.papers.count(), 0)
+            self.assertFalse(panel.start_button.isEnabled())
+            repo.search.return_value = [partial, sample]
+            panel.reload()
+            self.assertEqual(panel.papers.count(), 1)
+            self.assertEqual(panel.papers.currentData(), sample['id'])
+            self.assertTrue(panel.start_button.isEnabled())
+
     def test_exam_navigation_and_mark_use_persistent_state(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

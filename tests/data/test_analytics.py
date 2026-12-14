@@ -101,11 +101,29 @@ class AnalyticsTests(unittest.TestCase):
         self.assertEqual(view["scope_slots"], 4)
         self.assertEqual(view["expected_slots"], 6)
         self.assertEqual(view["coverage"]["rate"], 5 / 6)
+        self.assertEqual(view["paper_gaps"]["unregistered"], 1)
         self.assertTrue(view["has_gaps"])
         self.assertEqual(sum(item["slots"] for item in view["by_year"]), 4)
         self.assertEqual(sum(item["slots"] for item in view["by_region"]), 4)
         self.assertEqual(sum(item["slots"] for item in view["by_variant"]), 4)
         self.assertEqual(view["index_revision"], self.repo.revision())
+
+    def test_external_gaps_and_unknown_totals(self):
+        papers = [dict(id='A', expected_slots=135), dict(id='B', expected_slots=100)]
+        self.repo.search = lambda *args, **kwargs: papers
+        self.repo.paper_slots = lambda key, **kwargs: {
+            'slots': [{'question': {'id': CHOICE}}] * (96 if key == 'A' else 77)}
+        self.service._verified_strategies = lambda *args, **kwargs: []
+        view = self.service.exam_frequency(drafts=True)
+        self.assertEqual(view['missing_slots'], 0)
+        self.assertEqual(view['paper_gaps']['unregistered'], 62)
+        self.assertTrue(view['has_gaps'])
+        self.assertEqual(view['coverage']['rate'], 173 / 235)
+        for total, field in [(None, 'unknown_totals'), (75, 'inconsistent')]:
+            papers[1]['expected_slots'] = total
+            view = self.service.exam_frequency(drafts=True, module='quantitative')
+            self.assertEqual(view['paper_gaps'][field], 1)
+            self.assertIsNone(self.service.exam_frequency(drafts=True)['coverage'])
 
     def test_primary_and_related_counts_are_not_added_together(self):
         view = self.service.exam_frequency(drafts=True)

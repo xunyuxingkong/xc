@@ -81,6 +81,7 @@ class LearningAnalytics:
         all_questions, paper_ids = set(), set()
         strategy_cache = {}
         slots = missing = expected = unclassified = scope_slots = 0
+        unregistered = unknown_totals = inconsistent = 0
 
         def bucket(kind, key):
             return tables[kind].setdefault(key, {"papers": set(), "slots": 0,
@@ -101,6 +102,13 @@ class LearningAnalytics:
                     "variant": paper.get("variant_normalized") or "未标注卷型"}
             buckets = [bucket(kind, keys[kind]) for kind in ("year", "region", "variant")]
             value = paper.get("expected_slots")
+            if value is None:
+                if paper_slots or paper.get("completeness"):
+                    unknown_totals += 1
+            elif len(paper_slots) > value:
+                inconsistent += 1
+            else:
+                unregistered += value - len(paper_slots)
             if isinstance(value, int) and value > 0:
                 expected += value
                 for item in buckets:
@@ -171,7 +179,7 @@ class LearningAnalytics:
         # expectations, so its coverage rate is withheld rather than guessed.
         narrowed = bool(module or strategy_id)
         coverage = None
-        if expected > 0 and not narrowed:
+        if expected > 0 and not narrowed and not unknown_totals and not inconsistent:
             coverage = {"found_slots": slots, "expected_slots": expected,
                         "observed_slots": slots + missing, "missing_slots": missing,
                         "rate": (slots + missing) / expected}
@@ -185,7 +193,10 @@ class LearningAnalytics:
             "related_nodes": entries(related), "strategies": entries(strategies),
             "by_year": finish(by_year), "by_region": finish(by_region),
             "by_variant": finish(by_variant), "index_revision": self.repo.revision(),
-            "sample": _sample(slots), "has_gaps": bool(missing or unclassified),
+            "paper_gaps": {"unregistered": unregistered, "unknown_totals": unknown_totals,
+                           "inconsistent": inconsistent},
+            "sample": _sample(slots),
+            "has_gaps": bool(missing or unclassified or unregistered or unknown_totals or inconsistent),
         }
 
     # ---------- 作答与用时：练习和考试分开 ----------

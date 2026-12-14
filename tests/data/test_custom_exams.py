@@ -51,13 +51,23 @@ class CustomExamTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.service.start_custom('quantitative', 1, 0, drafts=True)
 
+    def test_full_exam_metadata_preserves_samples_and_excludes_external_gaps(self):
+        eligible = self.service.allows_full_exam
+        self.assertTrue(eligible({'sequence': ['Q-A']}))
+        for expected, observed in [(135, 96), (100, 77)]:
+            paper = dict(expected_slots=expected, observed_slots=observed)
+            for state in (None, 'partial', 'placeholder_only', 'complete'):
+                with self.subTest(expected=expected, state=state):
+                    self.assertFalse(eligible(dict(paper, completeness=state) if state else paper))
+            self.assertTrue(eligible(dict(paper, completeness='complete', observed_slots=expected)))
+
     def test_excerpt_and_complete_paper_with_missing_slots_cannot_start_exam(self):
         paper = {'id': 'PAPER-PARTIAL', 'profile_id': 'PROFILE-1', 'completeness': 'partial',
                  'expected_slots': 2, 'sequence': ['Q-A', 'Q-B'], 'group_ids': []}
         profile = {'id': 'PROFILE-1', 'duration_seconds': 600}
         repo = self.service.repo
         repo.get = lambda kind, _identifier, **_kwargs: {'paper': paper, 'profile': profile}.get(kind)
-        repo.paper_slots = lambda *_args, **_kwargs: {
+        repo._read_slots = lambda *_args, **_kwargs: {
             'slots': [{'slot': {'completeness': 'present'}, 'question': {'id': 'Q-A'}}]}
         with self.assertRaisesRegex(ValueError, '节选'):
             self.service.start(paper['id'], drafts=True)
@@ -65,6 +75,63 @@ class CustomExamTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '不完整题位'):
             self.service.start(paper['id'], drafts=True)
         self.assertIsNone(self.service.latest())
+
+    def test_full_exam_checks_expanded_groups_before_saving(self):
+        repo = self.service.repo
+        paper = dict(id='PAPER-1', profile_id='PROFILE-1', completeness='complete',
+                     expected_slots=2, observed_slots=2, group_ids=['GROUP-1'])
+        records = {'paper': paper, 'profile': dict(id='PROFILE-1', title='整卷', duration_seconds=600)}
+        original_get = repo.get
+
+        def lookup(kind, identifier, **kwargs):
+            if kind == 'question':
+                return next(q for q in repo.questions if q['id'] == identifier)
+            return records.get(kind) or original_get(kind, identifier, **kwargs)
+
+        repo.get = lookup
+        registered = ['Q-A', 'Q-B']
+        repo._read_slots = lambda *args, **kwargs: {'slots': [
+            {'slot': {'completeness': 'present'}, 'question': lookup('question', q)} for q in registered]}
+        for sequence in (['Q-B', 'Q-A'], ['Q-A'], ['Q-A', 'Q-C'], ['GROUP-1', 'Q-C']):
+            paper['sequence'] = sequence
+            with self.subTest(sequence=sequence), self.assertRaisesRegex(ValueError, '登记题位'):
+                self.service.start(paper['id'], drafts=True)
+        registered[1] = 'Q-A'
+        paper['sequence'] = registered.copy()
+        with self.assertRaisesRegex(ValueError, '重复题目'):
+            self.service.start(paper['id'], drafts=True)
+        self.assertIsNone(self.service.latest())
+        registered[1] = 'Q-B'
+        paper['sequence'] = ['GROUP-1']
+        session = self.service.start(paper['id'], drafts=True)
+        self.assertEqual([q['id'] for q in self.service.state(session)['questions']], registered)
+
+    def test_paper_labels_are_frozen_and_scored_without_preview_leak(self):
+        repo = self.service.repo
+        paper = dict(id='P', profile_id='F', completeness='complete', expected_slots=1,
+                     sequence=['Q-C'], group_ids=[])
+        repo.get = lambda kind, *args, **kwargs: {
+            'paper': paper, 'profile': dict(title='换序', duration_seconds=600)}.get(kind)
+        question = dict(repo.questions[2], options=[dict(key='A', text='甲'), dict(key='B', text='乙')])
+        slot = dict(completeness='present', option_key_map={'A': 'B', 'B': 'A'}, answer_in_paper=['B'])
+        repo._read_slots = lambda *args, **kwargs: {'slots': [dict(slot=slot, question=question)]}
+        session = self.service.start('P', drafts=True)
+        state = self.service.state(session)
+        self.assertIsNone(state['results'])
+        shown = state['questions'][0]
+        self.assertEqual([(o['key'], o['text']) for o in shown['options']], [('A', '乙'), ('B', '甲')])
+        self.assertFalse({'correct_answer', 'exam_labels', 'answer_in_paper', 'option_key_map'} & shown.keys())
+        self.assertTrue(self.service.save(session, 'Q-C', ['B']))
+        slot['answer_in_paper'] = ['A']
+        result = self.service.state(session, submit=True)['results']['Q-C']
+        self.assertTrue(result['correct'])
+        self.assertEqual(result['answers'], ['B'])
+        self.assertEqual(result['exam_labels']['B'], 'A')
+        with self.assertRaisesRegex(ValueError, '答案与规范答案'):
+            self.service.start('P', drafts=True)
+        slot['option_key_map'] = {'A': 'B'}
+        with self.assertRaisesRegex(ValueError, '映射不完整'):
+            self.service.start('P', drafts=True)
 
     def test_difficulty_filter_excludes_incomplete_group(self):
         self.service.repo.questions[1]['difficulty'] = 2

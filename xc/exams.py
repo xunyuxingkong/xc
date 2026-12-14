@@ -76,34 +76,73 @@ class ExamService:
             raise ValueError(f"题目材料不可用：{question['id']}")
         return dict(question, materials=list(by_id.values()))
 
+    @staticmethod
+    def allows_full_exam(paper):
+        """Legacy sample papers have no slot metadata."""
+        if not any(key in paper for key in ("completeness", "expected_slots", "observed_slots")):
+            return True
+        expected = paper.get("expected_slots")
+        return (paper.get("completeness") == "complete" and expected is not None
+                and paper.get("observed_slots") in (None, expected))
+
+    @staticmethod
+    def _paper_question(item):
+        from .projections import public_paper_question
+        question, slot = item["question"], item["slot"]
+        mapping = slot.get("option_key_map")
+        if not mapping:
+            return question
+        display = public_paper_question(question, slot)
+        reverse = {canonical: source for source, canonical in mapping.items()}
+        keys = {option["key"] for option in question["options"]}
+        if (display.get("paper_options_incomplete") or len(reverse) != len(mapping)
+                or not reverse.keys() <= keys):
+            raise ValueError("本卷选项映射不完整，不能开启整卷模考")
+        answers = [reverse.get(key, key) for key in question["correct_answer"]]
+        if slot.get("answer_in_paper") is not None and set(answers) != set(slot["answer_in_paper"]):
+            raise ValueError("本卷答案与规范答案不一致")
+        result = dict(question, options=display["options"], correct_answer=answers)
+        if any(key != value for key, value in mapping.items()):
+            result["exam_labels"] = mapping
+        return result
+
     def start(self, paper_id, drafts=False):
         paper = self.repo.get("paper", paper_id, drafts=drafts)
         profile = self.repo.get("profile", paper["profile_id"], drafts=drafts) if paper else None
         if not profile:
             raise ValueError("试卷或考试配置不可用")
+        if not self.allows_full_exam(paper):
+            raise ValueError("本卷为节选、总题位数未知或题位数不符，不能开启整卷模考")
+        slots = None
         if paper.get("completeness") is not None:
             expected = paper.get("expected_slots")
-            if paper["completeness"] != "complete" or expected is None:
-                raise ValueError("本卷为节选或总题位数未知，不能开启整卷模考")
-            slots = self.repo.paper_slots(paper_id, drafts=drafts, limit=None)["slots"]
+            slots = self.repo._read_slots(paper_id, drafts=drafts, for_exam=True)["slots"]
             if len(slots) != expected or any(
                     item["slot"]["completeness"] != "present" or not item["question"]
                     or item["question"].get("paper_options_incomplete") for item in slots):
                 raise ValueError("本卷有未收录或不完整题位，不能开启整卷模考")
-        items = []
+        question_ids = []
         for identifier in paper["sequence"]:
             if identifier in paper["group_ids"]:
                 group = self.repo.get("group", identifier, drafts=drafts)
                 if not group:
                     raise ValueError("题组不可用")
-                ids = group["question_ids"]
+                question_ids.extend(group["question_ids"])
             else:
-                ids = [identifier]
-            for qid in ids:
-                question = self.repo.get("question", qid, drafts=drafts)
-                if not question:
-                    raise ValueError(f"题目不可用：{qid}")
-                items.append(self._freeze_question(question, drafts))
+                question_ids.append(identifier)
+        if paper.get("completeness") is not None:
+            if question_ids != [item["question"]["id"] for item in slots]:
+                raise ValueError("组卷顺序与登记题位不一致，不能开启整卷模考")
+        # Answers and marks are keyed by question ID within an exam.
+        if len(set(question_ids)) != len(question_ids):
+            raise ValueError("同卷重复题目无法独立记录作答，不能开启整卷模考")
+        items = []
+        for index, qid in enumerate(question_ids):
+            question = (self._paper_question(slots[index]) if slots is not None
+                        else self.repo.get("question", qid, drafts=drafts))
+            if not question:
+                raise ValueError(f"题目不可用：{qid}")
+            items.append(self._freeze_question(question, drafts))
         if not items:
             raise ValueError("试卷没有题目")
         return self._create(paper_id, paper, profile, items)
@@ -284,7 +323,8 @@ class ExamService:
             items = snapshot["items"]
             results = {
                 q["id"]: {"correct": grade(q, answers.get(q["id"])), "answers": q["correct_answer"],
-                          "grading": q.get("grading"), "solutions": q["solutions"]}
+                          "grading": q.get("grading"), "solutions": q["solutions"],
+                          **({"exam_labels": q["exam_labels"]} if "exam_labels" in q else {})}
                 for q in items
             } if submitted else None
             return {"questions": [public_question(q) for q in items], "remaining": remaining,

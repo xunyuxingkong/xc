@@ -330,6 +330,10 @@ class Repository:
         `limit=None` returns every slot, which the paper reading view needs
         because a full paper must not be silently truncated at one page.
         """
+        return self._read_slots(paper_id, drafts=drafts, offset=offset, limit=limit)
+
+    def _read_slots(self, paper_id, *, drafts, offset=0, limit=None, for_exam=False):
+        """Only the exam service may request private grading data."""
         if offset < 0 or (limit is not None and limit < 1):
             raise ValueError("分页范围无效")
         statuses = self._statuses(drafts)
@@ -352,6 +356,9 @@ class Repository:
             for row in rows:
                 occurrence = json.loads(row["slot"])
                 question = json.loads(row["question"]) if row["question"] else None
+                if for_exam:
+                    slots.append({"slot": occurrence, "question": question})
+                    continue
                 slots.append({"slot": public_occurrence(occurrence),
                               "question": public_paper_question(question, occurrence) if question else None})
             return {"revision": revision, "total": total, "slots": slots,

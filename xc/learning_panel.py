@@ -353,14 +353,17 @@ class LearningPanel(QWidget):
         lines = [f"口径：{'草稿与正式' if drafts else '仅正式'} · 索引修订 {frequency['index_revision']}"]
         lines.append("【考频：已核验卷位，题次与独立题分开】")
         lines.append(f"已找到 {frequency['papers']} 卷 · 题次 {frequency['slots']} · 独立题 {frequency['questions']} · "
-                     f"缺题位 {frequency['missing_slots']} · 未分类 {frequency['unclassified_slots']} · "
+                     f"未分类 {frequency['unclassified_slots']} · "
                      f"{self._sample_label(frequency['sample'])}")
+        gaps = frequency["paper_gaps"]
+        lines.append(f"全部卷位（跨模块）· 已登记但缺题 {frequency['missing_slots']} · "
+                     f"已知未登记 {gaps['unregistered']} · 总数未知 {gaps['unknown_totals']} 卷")
+        if gaps["inconsistent"]:
+            lines.append(f"{gaps['inconsistent']} 卷登记数超过预期，请核对来源。")
         if frequency["coverage"]:
             coverage = frequency["coverage"]
-            lines.append(f"题位完整率：可展示 {coverage['observed_slots']} / 有依据 {coverage['expected_slots']}"
-                         f"（缺 {coverage['missing_slots']}）")
-        else:
-            lines.append(f"有依据题位 {frequency['expected_slots'] or '未知'}；分母未知时只显示找到数量。")
+            lines.append(f"已登记 {coverage['observed_slots']} / 预期 {coverage['expected_slots']}"
+                         f" · 有题记录 {coverage['found_slots']}")
         for key, title in (("primary_nodes", "主考点"), ("related_nodes", "关联知识"), ("strategies", "方法覆盖")):
             rows = frequency[key][:4]
             if rows:

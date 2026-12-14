@@ -42,6 +42,8 @@ class AnalyticsPanelTests(unittest.TestCase):
                 self.assertIn('【考频', text)
                 self.assertIn('题次', text)
                 self.assertIn('独立题', text)
+                self.assertIn('已登记但缺题', text)
+                self.assertIn('已知未登记', text)
                 self.assertIn('缺数据', text)
                 self.assertIn('只计用户实际选定解法', text)
                 self.assertIn('不调用 AI', text)
