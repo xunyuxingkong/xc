@@ -192,6 +192,12 @@ modules:
       - id: VR-PAS-03-001
         name: 目的型与驳斥型问法
         status: draft
+    - id: VR-PAS-04
+      name: 词句理解
+      nodes:
+      - id: VR-PAS-04-001
+        name: 代词与画线句的指代还原
+        status: draft
   - id: VR-SEN
     name: 语句表达
     models:
