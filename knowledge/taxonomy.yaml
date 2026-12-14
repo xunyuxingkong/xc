@@ -1137,6 +1137,9 @@ modules:
       - id: LR-FIG-01-004
         name: 交点与角
         status: draft
+      - id: LR-FIG-01-005
+        name: 复合规律：先属性后数量
+        status: draft
     - id: LR-FIG-02
       name: 属性规律
       nodes:
@@ -1148,16 +1151,43 @@ modules:
       nodes:
       - id: LR-FIG-03-001
         name: 六面体折叠与相邻面
-        status: candidate
+        status: draft
       - id: LR-FIG-03-002
         name: 立体拼合
-        status: candidate
+        status: draft
       - id: LR-FIG-03-003
         name: 截面
         status: candidate
       - id: LR-FIG-03-004
         name: 三视图
-        status: candidate
+        status: draft
+      - id: LR-FIG-03-005
+        name: 四面体折叠
+        status: draft
+      - id: LR-FIG-03-006
+        name: 平面拼合与平行等长消去
+        status: draft
+    - id: LR-FIG-04
+      name: 位置规律
+      nodes:
+      - id: LR-FIG-04-001
+        name: 平移：宫格内外分开看
+        status: draft
+    - id: LR-FIG-05
+      name: 样式规律
+      nodes:
+      - id: LR-FIG-05-001
+        name: 加减同异与旋转叠加
+        status: draft
+    - id: LR-FIG-06
+      name: 特殊规律
+      nodes:
+      - id: LR-FIG-06-001
+        name: 图形间关系：公共边与公共点
+        status: draft
+      - id: LR-FIG-06-002
+        name: 黑白块与分组分类
+        status: draft
   - id: LR-DEF
     name: 定义判断
     models:
