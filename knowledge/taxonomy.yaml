@@ -168,6 +168,9 @@ modules:
       - id: VR-PAS-01-002
         name: 并列、因果与分述结构的主旨定位
         status: draft
+      - id: VR-PAS-01-003
+        name: 对策类文段的问题—对策结构
+        status: draft
     - id: VR-PAS-02
       name: 细节判断
       nodes:
@@ -197,6 +200,9 @@ modules:
         status: draft
       - id: VR-SEN-02-002
         name: 横线在中间：承上启下
+        status: draft
+      - id: VR-SEN-02-003
+        name: 横线在结尾：总结与呼应
         status: draft
     - id: VR-SEN-03
       name: 接语选择
@@ -293,7 +299,7 @@ modules:
       nodes:
       - id: QR-TRV-01-001
         name: 基础速度距离时间
-        status: candidate
+        status: draft
       - id: QR-TRV-01-002
         name: 相向相遇
         status: draft
@@ -422,7 +428,7 @@ modules:
       nodes:
       - id: QR-CMB-01-001
         name: 分类加法
-        status: candidate
+        status: draft
       - id: QR-CMB-01-002
         name: 分步乘法
         status: draft
@@ -1202,7 +1208,7 @@ modules:
       nodes:
       - id: LR-FIG-02-001
         name: 对称性与开闭性
-        status: candidate
+        status: draft
     - id: LR-FIG-03
       name: 空间类
       nodes:
@@ -1214,7 +1220,7 @@ modules:
         status: verified
       - id: LR-FIG-03-003
         name: 截面
-        status: candidate
+        status: draft
       - id: LR-FIG-03-004
         name: 三视图
         status: verified
