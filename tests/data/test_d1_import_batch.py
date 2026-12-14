@@ -17,6 +17,33 @@ from scripts.validation import ValidationService
 BATCH = "K6-TEST-001"
 
 
+def repair_missing_source_refs(root):
+    """只修一次性测试副本，不碰正式知识文件。
+
+    B8 之后有两份真实节点缺 schema v3 必填的 source_refs，导致导入器前置校验
+    在测试夹具里先失败（已出数据缺陷单）。这里补齐空列表，使本测试仍只测 A 的
+    导入行为；正式数据的修复归 B。
+    """
+    repaired = []
+    for path in (root / "knowledge").rglob("*.md"):
+        text = path.read_text(encoding="utf-8")
+        if not text.startswith("---\n") or "schema_version:" not in text:
+            continue
+        header, body = text[4:].split("\n---\n", 1)
+        if "source_refs:" in header:
+            continue
+        lines = header.splitlines()
+        for index, line in enumerate(lines):
+            if line.startswith("schema_version:"):
+                lines.insert(index + 1, "source_refs: []")
+                break
+        else:
+            continue
+        path.write_text("---\n" + "\n".join(lines) + "\n---\n" + body, encoding="utf-8")
+        repaired.append(str(path.relative_to(root)))
+    return repaired
+
+
 def question(**overrides):
     item = {
         "schema_version": 2, "revision": 1, "id": "Q-BATCH-NA-000001",
@@ -91,6 +118,7 @@ class BatchImportTests(unittest.TestCase):
         for name in ("schemas", "questions", "knowledge"):
             shutil.copytree(ROOT / name, self.root / name,
                             ignore=shutil.ignore_patterns(".obsidian", ".trash", "private"))
+        repair_missing_source_refs(self.root)
         self.batch = self.base / "batch"
         self.batch.mkdir()
 
@@ -438,6 +466,73 @@ class BatchImportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare(self.root, self.batch)
         self.assertEqual(self.snapshot(), before)
+
+    # ---------- 重复导入、约束与大批量 ----------
+
+    def test_second_import_of_same_batch_does_not_duplicate_records(self):
+        from scripts.migrate_v1_to_v2 import apply
+        self.seed()
+        changes, originals, _ = prepare(self.root, self.batch)
+        apply(self.root, changes, originals)
+        before = self.snapshot()
+        with self.assertRaises(ValueError) as caught:
+            prepare(self.root, self.batch)
+        self.assertTrue(any(word in str(caught.exception)
+                            for word in ('ID', '重复', '现有内容未通过校验')))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_index_constraints_are_consistent_after_apply(self):
+        import sqlite3
+        from contextlib import closing
+
+        from xc.repository import Repository
+
+        from scripts.migrate_v1_to_v2 import apply
+        self.seed()
+        changes, originals, _ = prepare(self.root, self.batch)
+        apply(self.root, changes, originals)
+        repo = Repository(self.root, self.root / 'data/index.sqlite3')
+        self.assertFalse(repo.refresh().errors)
+        with closing(repo._connect()) as conn:
+            self.assertEqual(conn.execute('PRAGMA foreign_key_check').fetchall(), [])
+            self.assertEqual([row[0] for row in conn.execute('PRAGMA integrity_check')], ['ok'])
+            rows = conn.execute("SELECT count(*) FROM entries WHERE kind='question' AND id=?",
+                                ('Q-BATCH-NA-000001',)).fetchone()[0]
+            self.assertEqual(rows, 1)
+
+    def test_large_batch_prepare_validates_without_writing(self):
+        import time
+
+        count = 300
+        questions = [question(id=f'Q-BATCH-NA-{index:06d}') for index in range(count)]
+        occurrences = [occurrence(id=f'OCC-BATCH-{index:06d}-001',
+                                  paper_id='PAPER-BATCH-000001',
+                                  slot_key=f'S{index + 1:06d}', ordinal=index + 1,
+                                  question_id=f'Q-BATCH-NA-{index:06d}')
+                       for index in range(count)]
+        identifiers = [item['id'] for item in questions]
+        papers = [paper(question_ids=identifiers, sequence=identifiers,
+                        expected_slots=count, observed_slots=count)]
+        self.seed(questions=questions, occurrences=occurrences, papers=papers)
+        before = self.snapshot()
+        started = time.perf_counter()
+        changes, _, report = prepare(self.root, self.batch)
+        prepare_seconds = time.perf_counter() - started
+        self.assertEqual(report['counts']['question'], count)
+        self.assertEqual(report['counts']['occurrence'], count)
+        questions_path = f'questions/imported/{BATCH}.jsonl'
+        self.assertEqual(len(changes[questions_path].decode('utf-8').splitlines()), count)
+        self.assertEqual(self.snapshot(), before)
+        started = time.perf_counter()
+        result = ValidationService(self.root).validate(changes)
+        validate_seconds = time.perf_counter() - started
+        self.assertEqual(result.errors, [])
+        self.assertTrue({f'Q-BATCH-NA-{index:06d}' for index in range(count)}
+                        <= set(result.questions))
+        self.assertGreaterEqual(len(result.questions), count)
+        # 大批量只记录耗时，不设绝对门槛（无稳定历史基线）。
+        self.assertLess(prepare_seconds, 300)
+        self.assertLess(validate_seconds, 300)
 
 
 if __name__ == "__main__":

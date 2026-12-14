@@ -65,6 +65,29 @@ class SchemaMigrationTests(unittest.TestCase):
             self.assertEqual(backup.execute('SELECT id FROM exams').fetchone(), ('old',))
             self.assertIsNone(backup.execute("SELECT name FROM sqlite_master WHERE name='exam_positions'").fetchone())
 
+    def test_migration_preserves_structure_counts_and_key_fields(self):
+        with closing(sqlite3.connect(self.database)) as conn, conn:
+            conn.execute('CREATE TABLE prior_records (id TEXT PRIMARY KEY, value TEXT)')
+            conn.executemany('INSERT INTO prior_records VALUES (?, ?)',
+                             [('a', '甲'), ('b', '乙'), ('c', '丙')])
+        TrainingService(self.database)
+        with closing(sqlite3.connect(self.database)) as current, current:
+            self.assertEqual(current.execute('PRAGMA integrity_check').fetchall(), [('ok',)])
+            self.assertEqual(current.execute('PRAGMA foreign_key_check').fetchall(), [])
+            self.assertEqual(current.execute('SELECT id,value FROM prior_records ORDER BY id').fetchall(),
+                             [('a', '甲'), ('b', '乙'), ('c', '丙')])
+            tables = {row[0] for row in current.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            self.assertTrue({'attempts', 'review', 'review_states', 'legacy_answers',
+                             'favorite_questions', 'learning_plan'} <= tables)
+            self.assertEqual(current.execute(
+                "SELECT version FROM xc_schema_migrations WHERE component='training'").fetchone(), (3,))
+        backups = list((self.database.parent / 'upgrade-backups').glob('*.sqlite3'))
+        self.assertEqual(len(backups), 1)
+        with closing(sqlite3.connect(backups[0])) as backup, backup:
+            self.assertEqual(backup.execute('SELECT count(*) FROM prior_records').fetchone(), (3,))
+            self.assertNotIn('review', {row[0] for row in backup.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")})
+
     def test_exam_tables_are_backed_up_and_created_idempotently(self):
         training = TrainingService(self.database)
         with training._connection() as conn:
