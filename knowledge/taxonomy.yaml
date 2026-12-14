@@ -1196,7 +1196,7 @@ modules:
         status: draft
       - id: LR-FIG-01-005
         name: 复合规律：先属性后数量
-        status: draft
+        status: verified
     - id: LR-FIG-02
       name: 属性规律
       nodes:
@@ -1208,22 +1208,22 @@ modules:
       nodes:
       - id: LR-FIG-03-001
         name: 六面体折叠与相邻面
-        status: draft
+        status: verified
       - id: LR-FIG-03-002
         name: 立体拼合
-        status: draft
+        status: verified
       - id: LR-FIG-03-003
         name: 截面
         status: candidate
       - id: LR-FIG-03-004
         name: 三视图
-        status: draft
+        status: verified
       - id: LR-FIG-03-005
         name: 四面体折叠
-        status: draft
+        status: verified
       - id: LR-FIG-03-006
         name: 平面拼合与平行等长消去
-        status: draft
+        status: verified
     - id: LR-FIG-04
       name: 位置规律
       nodes:

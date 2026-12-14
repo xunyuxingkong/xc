@@ -304,6 +304,11 @@ class ValidationService:
             refs(nid, meta["methods"], result.methods, "方法")
             refs(nid, meta["prerequisites"] + meta["related_nodes"], nodes, "知识引用")
             sources(nid, meta.get("source_refs", []), meta["status"] == "published" and meta.get("kind") in {"fact", "theory"})
+            if meta["status"] in {"verified", "published"}:
+                # 状态本身就是审核结论，必须留下审核痕迹；只有状态字段而无日期与结论的节点视为绕过审核。
+                missing = [name for name in ("verified_at", "reviewer_note") if not meta.get(name)]
+                if missing:
+                    error(nid, "转 verified/published 缺少 " + "、".join(missing))
             for qid in meta["question_ids"]:
                 question = questions.get(qid)
                 if question is None:

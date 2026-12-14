@@ -70,6 +70,18 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("'options' is a required property", result.stdout)
         self.assertNotIn('Traceback', result.stderr)
 
+    def test_verified_node_requires_review_trail(self):
+        path = self.root / 'knowledge/logical_reasoning/LR-FIG/LR-FIG-03/LR-FIG-03-006.md'
+        text = path.read_text(encoding='utf-8')
+        self.assertIn('status: verified\n', text)
+        # 去掉审核结论但保留状态，模拟绕过审核直接改状态。
+        kept = [line for line in text.split('\n') if not line.startswith('reviewer_note:')]
+        path.write_text('\n'.join(kept), encoding='utf-8')
+        result = self.run_validator()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('转 verified/published 缺少 reviewer_note', result.stdout)
+        self.assertNotIn('Traceback', result.stderr)
+
     def test_invalid_redirect(self):
         (self.root / 'knowledge/redirects.yaml').write_text('redirects: [null]\n', encoding='utf-8')
         result = self.run_validator()
