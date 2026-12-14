@@ -1182,6 +1182,18 @@ modules:
       - id: LR-LOG-05-001
         name: 推理形式与论证方式相似
         status: draft
+    - id: LR-LOG-06
+      name: 分析推理
+      nodes:
+      - id: LR-LOG-06-001
+        name: 真假推理：矛盾关系与看其余
+        status: draft
+      - id: LR-LOG-06-002
+        name: 组合排列：确定信息与最大信息
+        status: draft
+      - id: LR-LOG-06-003
+        name: 代入排除法
+        status: draft
   - id: LR-FIG
     name: 图形推理
     models:
@@ -1283,6 +1295,24 @@ modules:
       nodes:
       - id: LR-ANA-02-001
         name: 对应关系与做事顺序
+        status: draft
+    - id: LR-ANA-03
+      name: 语义关系
+      nodes:
+      - id: LR-ANA-03-001
+        name: 近义与反义关系
+        status: draft
+      - id: LR-ANA-03-002
+        name: 比喻象征义
+        status: draft
+    - id: LR-ANA-04
+      name: 语法与拆词
+      nodes:
+      - id: LR-ANA-04-001
+        name: 语法关系
+        status: draft
+      - id: LR-ANA-04-002
+        name: 拆词与拆分思维
         status: draft
 - id: data_analysis
   name: 资料分析
