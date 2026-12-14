@@ -162,11 +162,20 @@ modules:
       - id: VR-PAS-01-001
         name: 转折关系中的重点定位
         status: draft
+      - id: VR-PAS-01-002
+        name: 并列、因果与分述结构的主旨定位
+        status: draft
     - id: VR-PAS-02
       name: 细节判断
       nodes:
       - id: VR-PAS-02-001
         name: 细节判断的定位与比对
+        status: draft
+    - id: VR-PAS-03
+      name: 特殊问法
+      nodes:
+      - id: VR-PAS-03-001
+        name: 目的型与驳斥型问法
         status: draft
   - id: VR-SEN
     name: 语句表达
@@ -175,8 +184,23 @@ modules:
       name: 排序与衔接
       nodes:
       - id: VR-SEN-01-001
-        name: 按指代和照应排序
-        status: candidate
+        name: 语句排序：首句排除与句间捆绑
+        status: draft
+    - id: VR-SEN-02
+      name: 语句填空
+      nodes:
+      - id: VR-SEN-02-001
+        name: 横线在开头：话题引入与总起
+        status: draft
+      - id: VR-SEN-02-002
+        name: 横线在中间：承上启下
+        status: draft
+    - id: VR-SEN-03
+      name: 接语选择
+      nodes:
+      - id: VR-SEN-03-001
+        name: 接语选择：尾句话题落脚
+        status: draft
   - id: VR-ART
     name: 篇章阅读
     models:
@@ -184,8 +208,26 @@ modules:
       name: 段落关系
       nodes:
       - id: VR-ART-01-001
-        name: 定位跨段信息
-        status: candidate
+        name: 篇章细节：跨段信息定位与比对
+        status: draft
+    - id: VR-ART-02
+      name: 主旨与标题
+      nodes:
+      - id: VR-ART-02-001
+        name: 篇章主旨与标题
+        status: draft
+    - id: VR-ART-03
+      name: 推断
+      nodes:
+      - id: VR-ART-03-001
+        name: 篇章推断：结论与最不可能
+        status: draft
+    - id: VR-ART-04
+      name: 语句归位
+      nodes:
+      - id: VR-ART-04-001
+        name: 篇章语句归位与填空
+        status: draft
 - id: quantitative
   name: 数量关系
   categories:
