@@ -1,0 +1,30 @@
+{
+  "kind": "occurrence",
+  "record": {
+    "answer_in_paper": null,
+    "completeness": "missing",
+    "group_id": null,
+    "id": "OCC-REJECT-000003",
+    "material_ids": [],
+    "module": "quantitative",
+    "module_basis": "overview_table",
+    "number_basis": "source_order",
+    "option_key_map": null,
+    "ordinal": 1,
+    "paper_id": "PAPER-SAMPLE-000001",
+    "question_id": null,
+    "question_revision": null,
+    "reason": null,
+    "revision": 1,
+    "schema_version": 1,
+    "slot_key": "S001",
+    "source_locator": {
+      "line_end": 1840,
+      "line_start": 1810,
+      "path": "省考/四川/2024/行测-统考.md"
+    },
+    "source_number": "46",
+    "source_ref": null,
+    "status": "draft"
+  }
+}

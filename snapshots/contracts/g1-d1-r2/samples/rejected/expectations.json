@@ -1,0 +1,58 @@
+[
+  {
+    "sample": "samples/rejected/occurrence-unknown-property.json",
+    "expect": "Additional properties are not allowed"
+  },
+  {
+    "sample": "samples/rejected/occurrence-present-without-question.json",
+    "expect": "question_id"
+  },
+  {
+    "sample": "samples/rejected/occurrence-missing-without-reason.json",
+    "expect": "reason"
+  },
+  {
+    "sample": "samples/rejected/occurrence-answer-without-map.json",
+    "expect": "option_key_map"
+  },
+  {
+    "sample": "samples/rejected/occurrence-answer-mismatch.json",
+    "expect": "本卷答案与规范答案不一致"
+  },
+  {
+    "sample": "samples/rejected/analysis-source-origin-without-source.json",
+    "expect": "source_ref"
+  },
+  {
+    "sample": "samples/rejected/analysis-unknown-reference.json",
+    "expect": "引用不存在"
+  },
+  {
+    "sample": "samples/rejected/strategy-link-applicable-unverified.json",
+    "expect": "可用关联必须经过验证"
+  },
+  {
+    "sample": "samples/rejected/strategy-link-rejected-but-applicable.json",
+    "expect": "applicability"
+  },
+  {
+    "sample": "samples/rejected/strategy-reference-outside-node.json",
+    "expect": "不属于所引用的知识节点"
+  },
+  {
+    "sample": "samples/rejected/strategy-cross-module-node.json",
+    "expect": "模块不一致"
+  },
+  {
+    "sample": "samples/rejected/variation-without-original.json",
+    "expect": "必须包含原始成员"
+  },
+  {
+    "sample": "samples/rejected/question-provided-with-empty-answer.json",
+    "expect": "non-empty"
+  },
+  {
+    "sample": "samples/rejected/question-disputed-with-grading.json",
+    "expect": "grading"
+  }
+]

@@ -1,0 +1,34 @@
+{
+  "answer_in_paper": [
+    "C"
+  ],
+  "completeness": "present",
+  "group_id": null,
+  "id": "OCC-SAMPLE-000001-001",
+  "material_ids": [],
+  "module": "quantitative",
+  "module_basis": "overview_table",
+  "number_basis": "source_order",
+  "option_key_map": {
+    "A": "A",
+    "B": "B",
+    "C": "C",
+    "D": "D"
+  },
+  "ordinal": 1,
+  "paper_id": "PAPER-SAMPLE-000001",
+  "question_id": "Q-ORIGINAL-NA-000011",
+  "question_revision": 1,
+  "reason": null,
+  "revision": 1,
+  "schema_version": 1,
+  "slot_key": "S001",
+  "source_locator": {
+    "line_end": 1840,
+    "line_start": 1810,
+    "path": "省考/四川/2024/行测-统考.md"
+  },
+  "source_number": "46",
+  "source_ref": null,
+  "status": "draft"
+}
