@@ -8,7 +8,8 @@ __pycache__/
 report.txt
 drafts/
 previews/
-.workbuddy/screenshots/
+# Agent 工作日志、截图与内部记忆不属于产品资料，禁止进入公开仓库。
+/.workbuddy/
 /knowledge/.obsidian/
 /knowledge/.trash/
 /knowledge/private/
