@@ -4,6 +4,7 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 import yaml
@@ -252,7 +253,7 @@ class AnalyticsTests(unittest.TestCase):
         self.assertEqual((view["sets_count"], view["items"], view["answered"], view["skipped"]), (1, 2, 1, 1))
 
     def test_learning_stats_component_is_recorded(self):
-        with sqlite3.connect(self.training.database) as conn:
+        with closing(sqlite3.connect(self.training.database)) as conn, conn:
             row = conn.execute("SELECT version FROM xc_schema_migrations WHERE component='learning_stats'").fetchone()
         self.assertEqual(row, (1,))
 

@@ -3,6 +3,7 @@ import json
 import shutil
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 import yaml
@@ -162,7 +163,7 @@ class D1QueryTests(unittest.TestCase):
     # ---------- 索引一致性 ----------
 
     def test_derived_tables_follow_the_same_revision(self):
-        with self.repo._connect() as conn:
+        with closing(self.repo._connect()) as conn:
             revision = json.loads(conn.execute("SELECT value FROM metadata WHERE key='revision'").fetchone()[0])
             slots = conn.execute("SELECT count(*) FROM paper_occurrences").fetchone()[0]
             analyses = conn.execute("SELECT count(*) FROM analysis_index").fetchone()[0]

@@ -3,6 +3,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -74,7 +75,7 @@ class LearningPlanTests(unittest.TestCase):
         self.assertIn(('rule', 'LR-R-001'), reopened.memory_card_states())
         backups = list((self.database.parent / 'upgrade-backups').glob('*.sqlite3'))
         self.assertEqual(len(backups), 1)
-        with sqlite3.connect(backups[0]) as backup:
+        with closing(sqlite3.connect(backups[0])) as backup, backup:
             self.assertEqual(backup.execute('SELECT daily_questions FROM learning_plan WHERE id=1').fetchone(), (40,))
             self.assertEqual(backup.execute('SELECT reference_id FROM memory_cards').fetchone(), ('LR-R-001',))
             self.assertIsNone(backup.execute("SELECT name FROM sqlite_master WHERE name='memory_card_events'").fetchone())

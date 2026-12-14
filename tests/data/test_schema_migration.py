@@ -2,6 +2,7 @@
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 from xc.exams import ExamService
@@ -23,10 +24,10 @@ class SchemaMigrationTests(unittest.TestCase):
         TrainingService(self.database)
         backups = list((self.database.parent / 'upgrade-backups').glob('*.sqlite3'))
         self.assertEqual(len(backups), 1)
-        with sqlite3.connect(backups[0]) as backup:
+        with closing(sqlite3.connect(backups[0])) as backup, backup:
             self.assertEqual(backup.execute('SELECT value FROM prior_records').fetchone(), ('important',))
             self.assertIsNone(backup.execute("SELECT name FROM sqlite_master WHERE name='review'").fetchone())
-        with sqlite3.connect(self.database) as current:
+        with closing(sqlite3.connect(self.database)) as current, current:
             self.assertEqual(current.execute('SELECT value FROM prior_records').fetchone(), ('important',))
             self.assertIsNotNone(current.execute("SELECT name FROM sqlite_master WHERE name='review'").fetchone())
             version, backup_file = current.execute("SELECT version,backup_file FROM xc_schema_migrations WHERE component='training'").fetchone()
@@ -43,7 +44,7 @@ class SchemaMigrationTests(unittest.TestCase):
         conn.close()
         with self.assertRaises(sqlite3.OperationalError):
             TrainingService(self.database)
-        with sqlite3.connect(self.database) as current:
+        with closing(sqlite3.connect(self.database)) as current, current:
             self.assertEqual(current.execute('SELECT id FROM attempts').fetchone(), ('keep',))
             self.assertIsNone(current.execute("SELECT name FROM sqlite_master WHERE name='review'").fetchone())
         self.assertEqual(len(list((self.database.parent / 'upgrade-backups').glob('*.sqlite3'))), 1)
@@ -60,7 +61,7 @@ class SchemaMigrationTests(unittest.TestCase):
         with training._connection() as conn:
             path = conn.execute("SELECT backup_file FROM xc_schema_migrations "
                                 "WHERE component='exam_positions'").fetchone()[0]
-        with sqlite3.connect(path) as backup:
+        with closing(sqlite3.connect(path)) as backup, backup:
             self.assertEqual(backup.execute('SELECT id FROM exams').fetchone(), ('old',))
             self.assertIsNone(backup.execute("SELECT name FROM sqlite_master WHERE name='exam_positions'").fetchone())
 
@@ -71,10 +72,10 @@ class SchemaMigrationTests(unittest.TestCase):
         ExamService(training, object())
         backups = list((self.database.parent / 'upgrade-backups').glob('*.sqlite3'))
         self.assertEqual(len(backups), 1)
-        with sqlite3.connect(backups[0]) as backup:
+        with closing(sqlite3.connect(backups[0])) as backup, backup:
             self.assertEqual(backup.execute('SELECT question_id FROM legacy_answers').fetchone(), ('q',))
             self.assertIsNone(backup.execute("SELECT name FROM sqlite_master WHERE name='exam_assets'").fetchone())
         ExamService(training, object())
         self.assertEqual(len(list((self.database.parent / 'upgrade-backups').glob('*.sqlite3'))), 1)
-        with sqlite3.connect(self.database) as current:
+        with closing(sqlite3.connect(self.database)) as current, current:
             self.assertEqual(current.execute("SELECT version FROM xc_schema_migrations WHERE component='exams'").fetchone(), (1,))

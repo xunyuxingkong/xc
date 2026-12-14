@@ -138,7 +138,17 @@ class BatchImportTests(unittest.TestCase):
                             + "---\n" + body, encoding="utf-8")
 
     def publish_node(self, node_id):
+        """发布状态即审核结论，必须同时写入审核痕迹（见 scripts/validation.py）。"""
         self.set_node_status(node_id, "published")
+        for path in sorted((self.root / "knowledge").rglob(f"{node_id}.md")):
+            text = path.read_text(encoding="utf-8")
+            header, body = text[4:].split("\n---\n", 1)
+            meta = yaml.safe_load(header)
+            meta["verified_at"] = "2026-12-14"
+            meta["reviewer_note"] = "测试夹具：仅验证导入不改已发布正文与状态。"
+            dumped = yaml.safe_dump(meta, allow_unicode=True, sort_keys=False)
+            dumped = dumped.replace("verified_at: 2026-12-14", 'verified_at: "2026-12-14"')
+            path.write_text("---\n" + dumped + "---\n" + body, encoding="utf-8")
 
     # ---------- 正常批次 ----------
 
