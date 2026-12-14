@@ -309,7 +309,10 @@ class ExamService:
         row = conn.execute("SELECT * FROM exams WHERE id=?", (session_id,)).fetchone()
         if not row:
             raise ValueError("考试会话不存在")
-        return row, json.loads(row["snapshot"])
+        try:
+            return row, json.loads(row["snapshot"])
+        except (TypeError, ValueError) as error:
+            raise ValueError("考试快照已损坏，无法恢复本场模考") from error
 
     def save(self, session_id, qid, answer):
         with self.training._connection() as conn:
@@ -344,6 +347,10 @@ class ExamService:
             items = snapshot["items"]
             position = conn.execute("SELECT question_id FROM exam_positions WHERE exam_id=?",
                                     (session_id,)).fetchone()
+            # A position recorded by an older snapshot (or a removed question) is not a
+            # usable cursor; callers fall back to the first question, as with no record.
+            identifiers = {item["id"] for item in items}
+            position_id = position[0] if position and position[0] in identifiers else None
             results = {
                 q["id"]: {"correct": grade(q, answers.get(q["id"])), "answers": q["correct_answer"],
                           "grading": q.get("grading"), "solutions": q["solutions"],
@@ -351,7 +358,7 @@ class ExamService:
                 for q in items
             } if submitted else None
             return {"questions": [public_question(q) for q in items], "remaining": remaining,
-                    "position": position[0] if position and not submitted else None,
+                    "position": position_id if not submitted else None,
                     "active_module": section['module'] if section else None,
                     "section_remaining": section['deadline'] - now if section else None,
                     "answers": answers, "submitted": bool(submitted), "results": results,
