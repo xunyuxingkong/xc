@@ -119,11 +119,13 @@ def snapshot(root, output_dir, legacy_answers=None, data_dir=None):
     return destination
 
 
-def extract_archive(archive_path, destination):
+def extract_archive(archive_path, destination, *, expected_manifest=None):
     destination = Path(destination).resolve()
     if destination.exists():
         raise ValueError('恢复目标目录已存在，请选择新目录。')
     manifest = verify(archive_path)
+    if expected_manifest is not None and manifest != expected_manifest:
+        raise ValueError('备份内容在确认后发生变化，请重新选择并检查备份。')
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination.parent) as scratch:
         staged = Path(scratch) / 'restored'
@@ -140,6 +142,16 @@ def extract_archive(archive_path, destination):
                         output.write(block)
                 if file_digest(target) != manifest['sha256'][name]:
                     raise ValueError(f'恢复时 SHA256 不匹配：{name}')
+        database = staged / 'data/user.sqlite3'
+        if database.exists():
+            try:
+                if not database.stat().st_size:
+                    raise ValueError('备份中的学习数据库为空。')
+                with closing(sqlite3.connect(database.as_uri() + '?mode=ro&immutable=1', uri=True)) as conn:
+                    if conn.execute('PRAGMA quick_check').fetchall() != [('ok',)]:
+                        raise ValueError('恢复前学习数据库完整性校验失败。')
+            except sqlite3.DatabaseError as exc:
+                raise ValueError('备份中的学习数据库无法通过 SQLite 校验。') from exc
         os.rename(staged, destination)
     return manifest
 

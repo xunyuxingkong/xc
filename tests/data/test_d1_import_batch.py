@@ -221,6 +221,46 @@ class BatchImportTests(unittest.TestCase):
         node = result.nodes["QR-ECO-01-001"]["meta"]
         self.assertIn("Q-BATCH-NA-000001", node["question_ids"])
 
+    def test_interrupted_install_precedes_duplicate_diagnostic_and_can_retry(self):
+        from scripts.migrate_v1_to_v2 import replace
+        from xc.file_transactions import create, rollback
+        self.seed()
+        changes, originals, _ = prepare(self.root, self.batch)
+        journal = self.root / 'data/file-transactions'
+        folder = create(self.root, journal, changes, originals)
+        for path, data in changes.items():
+            replace(self.root / path, data)
+        with self.assertRaisesRegex(ValueError, folder.name):
+            prepare(self.root, self.batch)
+        self.assertEqual(rollback(self.root, journal, folder.name), [])
+        self.assertEqual(prepare(self.root, self.batch)[0], changes)
+
+    def test_invalid_transaction_manifest_blocks_preflight(self):
+        self.seed()
+        folder = self.root / 'data/file-transactions' / ('txn-' + 'a' * 32)
+        folder.mkdir(parents=True)
+        (folder / 'manifest.json').write_text('[]', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'unreadable'):
+            prepare(self.root, self.batch)
+
+    def test_missing_write_fails_before_commit_and_restores_originals(self):
+        from scripts.migrate_v1_to_v2 import apply, replace
+        from xc.file_transactions import pending
+        self.seed()
+        changes, originals, _ = prepare(self.root, self.batch)
+        omitted = next(self.root / name for name, value in originals.items() if value is not None
+                       and value != changes[name])
+        def skip_one(path, data):
+            if path != omitted:
+                replace(path, data)
+        with patch('scripts.migrate_v1_to_v2.replace', side_effect=skip_one):
+            with self.assertRaisesRegex(ValueError, '提交前文件内容'):
+                apply(self.root, changes, originals, validate_candidate=True)
+        self.assertEqual(pending(self.root / 'data/file-transactions'), [])
+        for name, original in originals.items():
+            path = self.root / name
+            self.assertEqual(path.read_bytes() if path.exists() else None, original)
+
     def test_source_registry_keeps_existing_entries(self):
         self.seed()
         from scripts.migrate_v1_to_v2 import apply

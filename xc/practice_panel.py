@@ -322,8 +322,18 @@ class PracticePanel(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
+        self._check_exam_lock()
         if self.question:
             self.fit_timer.start(0)
+
+    def _check_exam_lock(self):
+        guard = getattr(self, 'can_practice', None)
+        if not self.question or not guard or guard(self.question['id']):
+            return False
+        if self.save():
+            self._clear_current_question()
+            self.status.setText("这道题属于尚未交卷的模考，交卷后可重新打开。")
+        return True
 
     def filters_changed(self, *_):
         self.page_index = 0
@@ -337,21 +347,27 @@ class PracticePanel(QWidget):
         self.page_index += direction
         self.reload()
 
+    def _clear_current_question(self):
+        self.attempt = self.question = None
+        self.return_recognition.hide()
+        self.started = self.elapsed = 0
+        self.paused = False
+        self.pause_button.setEnabled(False)
+        self.pause_button.setText("暂停计时")
+        self.submit_button.setEnabled(False)
+        self.favorite.setEnabled(False)
+        self.stem.setPlainText("选择一道题，开始专项训练。")
+        self.inputs = []
+        while self.answers.count():
+            widget = self.answers.takeAt(0).widget()
+            widget.hide()
+            widget.deleteLater()
+        self.preview.setText("请选择一道题")
+        self.status.clear()
+
     def reload(self, *_):
         if self.question and self.question["status"] != "published" and not self.drafts() and self.save():
-            self.attempt = self.question = None
-            self.return_recognition.hide()
-            self.started = self.elapsed = 0
-            self.paused = False
-            self.pause_button.setEnabled(False)
-            self.pause_button.setText("暂停计时")
-            self.submit_button.setEnabled(False)
-            self.favorite.setEnabled(False)
-            self.stem.setPlainText("选择一道题，开始专项训练。")
-            while self.answers.count():
-                self.answers.takeAt(0).widget().deleteLater()
-            self.preview.setText("请选择一道题")
-            self.status.clear()
+            self._clear_current_question()
         self.questions.clear()
         difficulty = self.difficulty.currentData()
         source = self.source_filter.currentData()
@@ -598,7 +614,7 @@ class PracticePanel(QWidget):
         return True
 
     def submit(self):
-        if not self.attempt or not self.started or not self.save():
+        if self._check_exam_lock() or not self.attempt or not self.started or not self.save():
             return
         try:
             result = self.training.submit(self.attempt)

@@ -2,6 +2,7 @@
 import base64
 import logging
 import re
+from collections import OrderedDict
 from hashlib import sha256
 from html import escape
 from urllib.parse import unquote
@@ -9,7 +10,7 @@ from urllib.parse import unquote
 from markdown_it import MarkdownIt
 from mdit_py_plugins.dollarmath import dollarmath_plugin
 from PySide6.QtCore import QByteArray, QBuffer, QIODevice, Qt, QUrl, Signal
-from PySide6.QtGui import QAction, QColor, QImageReader
+from PySide6.QtGui import QAction, QColor, QImage, QImageReader
 from PySide6.QtWebEngineCore import QWebEngineLoadingInfo, QWebEnginePage, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QStackedWidget, QTextBrowser
@@ -48,8 +49,45 @@ def offline_view(parent):
     return view
 
 
+class RasterCache:
+    """GUI-thread LRU bounded by decoded pixel bytes and number of images."""
+
+    def __init__(self, max_bytes=32 * 1024 * 1024, max_entries=64):
+        self.max_bytes = max_bytes
+        self.max_entries = max_entries
+        self.clear()
+
+    def clear(self):
+        self.images = OrderedDict()
+        self.used = 0
+
+    def get(self, key, load):
+        if key in self.images:
+            self.images.move_to_end(key)
+            return QImage(self.images[key])
+        data = load()
+        if not data:
+            return QImage()
+        buffer = QBuffer()
+        buffer.setData(data)
+        buffer.open(QIODevice.OpenModeFlag.ReadOnly)
+        image = _decode_raster(QImageReader(buffer))
+        if image is None or image.isNull():
+            return QImage()
+        size = image.sizeInBytes()
+        if size <= self.max_bytes and self.max_entries > 0:
+            while self.used + size > self.max_bytes or len(self.images) >= self.max_entries:
+                self.used -= self.images.popitem(last=False)[1].sizeInBytes()
+            self.images[key] = QImage(image)
+            self.used += size
+        return image
+
+
 def read_raster(path):
-    reader = QImageReader(str(path))
+    return _decode_raster(QImageReader(str(path)))
+
+
+def _decode_raster(reader):
     width, height = reader.size().width(), reader.size().height()
     if bytes(reader.format()) in {b'png', b'jpeg', b'webp', b'gif', b'bmp'} and 0 < width * height <= 16_000_000:
         return reader.read()

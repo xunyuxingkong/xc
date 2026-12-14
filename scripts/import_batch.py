@@ -29,7 +29,7 @@ else:
     from validation import ValidationService
     sys.path.insert(0, str(ROOT))
 
-from xc.file_transactions import target_path
+from xc.file_transactions import pending, target_path
 
 FORMAT = "xc-staging-batch-v1"
 IMPORTABLE_STATUS = {"draft", "verified"}
@@ -189,6 +189,13 @@ def prepare(root, directory):
     root, directory = Path(root).resolve(), Path(directory).resolve()
     if not directory.is_dir():
         raise ValueError("批次目录不存在")
+    # A stopped writer may already have installed some or all of the IDs.
+    # Diagnose its journal before validating a potentially mixed snapshot.
+    transactions = pending(root / "data/file-transactions")
+    if transactions:
+        identifier, state = transactions[0]
+        raise ValueError(f"存在未完成的文件事务 {identifier}（{state}），"
+                         "请确认是否仍在写入，若已中断请先检查并恢复，再重新预演。")
     batch_id, files, assets, distribution, target_hashes = load_manifest(directory)
     service = ValidationService(root)
     current = service.validate()

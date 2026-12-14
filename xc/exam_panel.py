@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 
 from .ui_common import placeholder
 from .practice_panel import DraftJob
-from .rich_text import RichText
+from .rich_text import RasterCache, RichText
 from .exams import ExamService
 from scripts.catalog import MODULES
 from scripts.draft_store import DraftStore, xournal_recovery_file
@@ -120,6 +120,8 @@ class ExamPanel(QWidget):
         self.module = practice.module
         self.service = ExamService(practice.training, repo)
         self.session = None
+        self.image_cache = RasterCache()
+        self.image_session = None
         self.state = None
         self.question = None
         self.widgets = []
@@ -191,6 +193,7 @@ class ExamPanel(QWidget):
         self.timer.start(1000)
 
     def reload(self):
+        self.image_cache.clear()
         if (
             self.state and not self.drafts()
             and any(item["status"] != "published" for item in self.state["questions"])
@@ -216,9 +219,22 @@ class ExamPanel(QWidget):
         if self.papers.count():
             self.papers.setCurrentIndex(0)
 
-    def start(self):
+    def _can_start(self):
         if self.session and self.state and not self.state["submitted"]:
             self.summary.setText("请先完成当前模考，可继续作答或交卷。")
+            return False
+        try:
+            unfinished = self.service.unfinished()
+        except (OSError, sqlite3.Error) as exc:
+            self.summary.setText(f"无法检查未交卷记录，请稍后重试。{exc}")
+            return False
+        if unfinished:
+            self.summary.setText("有尚未交卷的模考，请点击「续做最近试卷」继续。")
+            return False
+        return True
+
+    def start(self):
+        if not self._can_start():
             return
         try:
             self.session = self.service.start(self.papers.currentData(), self.drafts())
@@ -229,19 +245,23 @@ class ExamPanel(QWidget):
     def resume(self):
         if self.session and not self.save():
             return
-        latest = self.service.latest()
-        if not latest:
+        try:
+            latest = self.service.unfinished() or self.service.latest()
+            if not latest:
+                self.summary.setText("暂无可续做的模考记录。")
+                return
+            state = self.service.state(latest)
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            self.summary.setText(f"无法读取模考记录，请稍后重试。{exc}")
             return
-        state = self.service.state(latest)
         if not self.drafts() and any(item["status"] != "published" for item in state["questions"]):
             self.summary.setText("请先开启待审核内容预览。")
             return
         self.session = latest
-        self.load()
+        self.load(state=state)
 
     def start_custom(self):
-        if self.session and self.state and not self.state["submitted"]:
-            self.summary.setText("请先完成当前模考，可继续作答或交卷。")
+        if not self._can_start():
             return
         dialog = CustomExamDialog(self.module(), self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
@@ -258,10 +278,12 @@ class ExamPanel(QWidget):
         except Exception as error:
             self.summary.setText(str(error))
 
-    def load(self, index=0):
-        self.state = self.service.state(self.session)
+    def load(self, index=None, *, state=None):
+        self.state = self.service.state(self.session) if state is None else state
         module = self.state.get("active_module")
         questions = self.state["questions"]
+        if index is None:
+            index = next((i for i, q in enumerate(questions) if q["id"] == self.state.get("position")), 0)
         if module and questions[index]["module"] != module:
             index = next(i for i, question in enumerate(questions) if question["module"] == module)
         self.nav.blockSignals(True)
@@ -358,6 +380,11 @@ class ExamPanel(QWidget):
     def show_question(self, index):
         self.current_index = index
         self.question = question = self.state["questions"][index]
+        if not self.state["submitted"]:
+            try:
+                self.service.remember_position(self.session, question["id"])
+            except (OSError, sqlite3.Error) as exc:
+                self.summary.setText(f"未能保存续做位置，请检查存储空间。{exc}")
         self.update_navigation()
         content = [m["title"] + "\n\n" + m["body_markdown"] for m in question.get("materials", [])]
         content.append(question["stem"])
@@ -426,12 +453,14 @@ class ExamPanel(QWidget):
         self.content.markdown("\n\n".join(content), images=images)
 
     def exam_image(self, asset_id):
+        if self.image_session != self.session:
+            self.image_cache.clear()
+            self.image_session = self.session
         try:
-            content = self.service.asset(self.session, asset_id)
+            return self.image_cache.get(asset_id, lambda: self.service.asset(self.session, asset_id))
         except (OSError, ValueError, sqlite3.Error) as error:
             self.summary.setText(str(error))
             return QImage()
-        return QImage.fromData(content) if content else QImage()
 
     def open_draft(self, whole_paper):
         if not self.session or not self.question:

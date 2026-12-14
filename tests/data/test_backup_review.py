@@ -1,4 +1,5 @@
 """备份恢复和本地审核的文件安全回归。"""
+import hashlib
 import json
 import os
 import contextlib
@@ -19,6 +20,7 @@ from scripts.draft_store import DraftStore
 from xc.proposals import ProposalService
 from xc.repository import Repository
 from xc.training import TrainingService
+from xc.exams import ExamService
 from xc.file_transactions import RelocatedTransaction, create as create_transaction, inspect, pending, rollback
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -104,6 +106,47 @@ class BackupReviewTests(unittest.TestCase):
         self.assertTrue(reopened.submit(attempt)['correct'])
         retry = reopened.start(reopened_repo.get('question', question['id'], drafts=True), retry=True)
         self.assertNotEqual(retry, attempt)
+
+    def test_restore_rejects_changed_backup_and_invalid_database_before_publish(self):
+        target = self.root / 'restored'
+        archive = self.root / 'invalid.zip'
+        content = b'invalid sqlite'
+        name = 'data/user.sqlite3'
+        with ZipFile(archive, 'w') as output:
+            output.writestr(name, content)
+            output.writestr('manifest.json', json.dumps(dict(version=1, omitted=[],
+                sha256={name: hashlib.sha256(content).hexdigest()})))
+        approved = verify(snapshot(self.root, self.root / 'backups'))
+        with self.assertRaisesRegex(ValueError, '确认后发生变化'):
+            extract_archive(archive, target, expected_manifest=approved)
+        self.assertFalse(target.exists())
+        with self.assertRaisesRegex(ValueError, 'SQLite'):
+            extract_archive(archive, target, expected_manifest=verify(archive))
+        self.assertFalse(target.exists())
+
+    def test_restore_preserves_unfinished_exam_snapshot_and_position(self):
+        data = self.root / 'data'
+        repo = Repository(self.root, data / 'index.sqlite3')
+        self.assertFalse(repo.refresh().errors)
+        exams = ExamService(TrainingService(data / 'user.sqlite3'), repo)
+        session = exams.start('PAPER-ORIGINAL-000001', drafts=True)
+        qid = exams.state(session)['questions'][1]['id']
+        self.assertTrue(exams.save(session, qid, 'A'))
+        self.assertTrue(exams.remember_position(session, qid))
+        exams.set_mark(session, qid, True)
+        archive = snapshot(self.root, self.root / 'backups')
+        exams.state(session, submit=True)
+        restored = self.root / '恢复 试卷'
+        extract_archive(archive, restored, expected_manifest=verify(archive))
+        reopened = ExamService(TrainingService(restored / 'data/user.sqlite3'),
+                               Repository(restored, restored / 'data/index.sqlite3'))
+        self.assertEqual(reopened.unfinished(), session)
+        state = reopened.state(session)
+        self.assertEqual(state['position'], qid)
+        self.assertEqual(state['answers'][qid], 'A')
+        self.assertEqual(state['marks'], [qid])
+        self.assertIsNone(state['results'])
+        self.assertTrue(exams.state(session)['submitted'])
 
     def test_interrupted_transaction_can_be_reviewed_after_backup_relocation(self):
         node = next((self.root / 'knowledge/verbal_reasoning').rglob('*.md'))

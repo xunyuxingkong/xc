@@ -327,7 +327,7 @@ class Repository:
     def paper_slots(self, paper_id, *, drafts=False, offset=0, limit=200):
         """Slots of one paper in original order; a slot without a question is kept.
 
-        `limit=None` returns every slot, which the paper reading view needs
+        `limit=None` returns every slot from offset, which the paper reading view needs
         because a full paper must not be silently truncated at one page.
         """
         return self._read_slots(paper_id, drafts=drafts, offset=offset, limit=limit)
@@ -349,9 +349,8 @@ class Repository:
                     FROM paper_occurrences o
                     LEFT JOIN entries q ON q.kind='question' AND q.id=o.question_id AND q.status IN ({marks})
                     WHERE o.paper_id=? AND o.status IN ({marks})
-                    ORDER BY o.ordinal, o.occurrence_id"""
-                + (" LIMIT ? OFFSET ?" if limit is not None else ""),
-                (*statuses, paper_id, *statuses, *( (limit, offset) if limit is not None else () ))).fetchall()
+                    ORDER BY o.ordinal, o.occurrence_id LIMIT ? OFFSET ?""",
+                (*statuses, paper_id, *statuses, -1 if limit is None else limit, offset)).fetchall()
             slots = []
             for row in rows:
                 occurrence = json.loads(row["slot"])
@@ -522,6 +521,11 @@ class Repository:
         return path if path.is_relative_to(self.root / "knowledge") and path.is_file() else None
 
     def asset_path(self, identifier):
+        verified = self.verified_asset(identifier)
+        return verified[0] if verified else None
+
+    def verified_asset(self, identifier):
+        """Return the path, digest and exact bytes checked against the index."""
         asset = self.get("asset", identifier)
         if not asset:
             return None
@@ -529,4 +533,5 @@ class Repository:
         path = (base / asset["path"]).resolve()
         if not path.is_relative_to(base) or not path.is_file() or path.stat().st_size > 25 * 1024 * 1024:
             return None
-        return path if sha(path.read_bytes()) == asset["sha256"] else None
+        data = path.read_bytes()
+        return (path, asset["sha256"], data) if sha(data) == asset["sha256"] else None

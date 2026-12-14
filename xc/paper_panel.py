@@ -15,7 +15,7 @@ from .learning.browse import (
     LAYER_LABELS, LAYER_ORDER, BrowseScope, paper_label, paper_tree, slot_label, slot_markdown,
     slot_number_label,
 )
-from .rich_text import RichText, read_raster
+from .rich_text import RasterCache, RichText
 from .ui_common import ROLE, placeholder
 
 
@@ -25,6 +25,7 @@ class PaperBrowsePanel(QWidget):
     def __init__(self, repository, drafts, open_training, *, open_knowledge=None, open_drill=None, can_reveal=None):
         super().__init__()
         self.repo = repository
+        self.image_cache = RasterCache()
         self.open_drill = open_drill
         self.drafts = drafts
         self.open_training = open_training
@@ -126,6 +127,7 @@ class PaperBrowsePanel(QWidget):
         self.reload()
 
     def reload(self, *_):
+        self.image_cache.clear()
         papers = self.repo.search('paper', drafts=self.drafts(), limit=-1)
         self.papers = {paper['id']: paper for paper in papers}
         selected = self.current_paper
@@ -420,8 +422,8 @@ class PaperBrowsePanel(QWidget):
         pictures = {}
         for aid in assets:
             try:
-                path = self.repo.asset_path(aid)
-                picture = read_raster(path) if path else None
+                verified = self.repo.verified_asset(aid)
+                picture = self.image_cache.get(verified[1], lambda: verified[2]) if verified else None
             except (OSError, ValueError, RuntimeError):
                 picture = None
             pictures[f'xc-asset:{aid}'] = picture

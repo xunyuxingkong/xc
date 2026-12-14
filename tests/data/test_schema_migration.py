@@ -48,6 +48,22 @@ class SchemaMigrationTests(unittest.TestCase):
             self.assertIsNone(current.execute("SELECT name FROM sqlite_master WHERE name='review'").fetchone())
         self.assertEqual(len(list((self.database.parent / 'upgrade-backups').glob('*.sqlite3'))), 1)
 
+    def test_exam_position_upgrade_keeps_existing_session(self):
+        training = TrainingService(self.database)
+        ExamService(training, object())
+        with training._connection() as conn:
+            conn.execute('DROP TABLE exam_positions')
+            conn.execute("DELETE FROM xc_schema_migrations WHERE component='exam_positions'")
+            conn.execute("INSERT INTO exams VALUES ('old','paper','{}',1,2,2)")
+        service = ExamService(training, object())
+        self.assertEqual(service.latest(), 'old')
+        with training._connection() as conn:
+            path = conn.execute("SELECT backup_file FROM xc_schema_migrations "
+                                "WHERE component='exam_positions'").fetchone()[0]
+        with sqlite3.connect(path) as backup:
+            self.assertEqual(backup.execute('SELECT id FROM exams').fetchone(), ('old',))
+            self.assertIsNone(backup.execute("SELECT name FROM sqlite_master WHERE name='exam_positions'").fetchone())
+
     def test_exam_tables_are_backed_up_and_created_idempotently(self):
         training = TrainingService(self.database)
         with training._connection() as conn:

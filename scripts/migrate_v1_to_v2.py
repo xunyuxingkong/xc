@@ -189,6 +189,10 @@ def apply(root, changes, originals, journal_dir=None, *, validate_candidate=Fals
                 if originals[path] != former:
                     raise ValueError(f"迁移期间文件已变更：{path}")
                 replace(dest, data)
+            if validate_candidate:
+                for path, data in changes.items():
+                    if target_path(root, path).read_bytes() != data:
+                        raise ValueError(f"提交前文件内容与预演不一致：{path}")
             commit(folder)
         except BaseException as error:
             try:

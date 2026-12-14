@@ -96,15 +96,17 @@ class BackupJob(QRunnable):
 
 
 class RestoreJob(QRunnable):
-    def __init__(self, archive, destination, apply=False):
+    def __init__(self, archive, destination, apply=False, *, expected_manifest=None):
         super().__init__()
         self.archive, self.destination, self.apply = archive, destination, apply
+        self.expected_manifest = expected_manifest
         self.signals = IndexSignals()
 
     def run(self):
         from scripts.backup_v2_baseline import extract_archive, verify
         try:
-            manifest = extract_archive(self.archive, self.destination) if self.apply else verify(self.archive)
+            manifest = (extract_archive(self.archive, self.destination, expected_manifest=self.expected_manifest)
+                        if self.apply else verify(self.archive))
             result = (self.apply, self.archive, self.destination, manifest, None)
         except Exception as exc:
             logging.exception('Restore failed')
@@ -323,6 +325,9 @@ class MainWindow(QMainWindow):
         destination = QFileDialog.getExistingDirectory(self, "选择备份保存目录", str(self.data))
         if not destination:
             return
+        if not self.practice.save() or not self.exam.save():
+            self.statusBar().showMessage("当前作答未成功保存，已暂停备份，请检查后重试。", 8000)
+            return
         self.backup_job = BackupJob(self.repo.root, self.data, Path(destination))
         self.backup_job.signals.result.connect(self.backup_ready)
         self.statusBar().showMessage("正在备份资料与学习记录…")
@@ -390,7 +395,7 @@ class MainWindow(QMainWindow):
         if QMessageBox.question(self, '确认恢复', summary) != QMessageBox.StandardButton.Yes:
             self.statusBar().showMessage('已取消恢复。', 8000)
             return
-        self.restore_job = RestoreJob(archive, destination, apply=True)
+        self.restore_job = RestoreJob(archive, destination, apply=True, expected_manifest=manifest)
         self.restore_job.signals.result.connect(self.restore_ready)
         self.statusBar().showMessage('正在恢复备份…')
         QThreadPool.globalInstance().start(self.restore_job)

@@ -71,6 +71,11 @@ class D1QueryTests(unittest.TestCase):
         self.assertEqual(len(first["slots"]), 2)
         self.assertEqual(len(second["slots"]), 1)
         self.assertEqual(second["slots"][0]["slot"]["ordinal"], 3)
+        tail = self.repo.paper_slots("PAPER-D1-DEMO-001", drafts=True, offset=2, limit=None)
+        self.assertEqual(tail, second)
+        end = self.repo.paper_slots("PAPER-D1-DEMO-001", drafts=True, offset=3, limit=None)
+        self.assertEqual(end["slots"], [])
+        self.assertEqual(end["total"], 3)
 
     def test_slots_reject_invalid_pagination(self):
         with self.assertRaises(ValueError):

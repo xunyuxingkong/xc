@@ -90,7 +90,9 @@ def pending(directory):
         except (OSError, ValueError):
             found.append((folder.name, 'unreadable'))
             continue
-        if manifest.get('state') != 'committed':
+        if not isinstance(manifest, dict):
+            found.append((folder.name, 'unreadable'))
+        elif manifest.get('state') != 'committed':
             found.append((folder.name, manifest.get('state', 'unreadable')))
     return found
 

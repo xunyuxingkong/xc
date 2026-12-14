@@ -185,11 +185,66 @@ def desktop_measurements(root, questions):
         app.processEvents()
 
 
-def benchmark(nodes, questions, images, samples, *, desktop=False):
+def generate_papers(root, questions):
+    from contextlib import ExitStack
+    papers = {}
+    with ExitStack() as stack:
+        streams = {}
+        for kind in ('paper', 'profile', 'occurrence'):
+            folder = root / 'questions' / kind
+            folder.mkdir(exist_ok=True)
+            streams[kind] = stack.enter_context((folder / 'synthetic.jsonl').open('w', encoding='utf-8'))
+        for start in range(0, questions, 125):
+            key = f'BENCH-{start // 125:06}'
+            pid = 'PAPER-' + key
+            ids = [f'Q-BENCH-{i:08}' for i in range(start, min(start + 125, questions))]
+            papers[pid] = ids
+            common = dict(revision=1, status='draft', source_refs=[])
+            profile = dict(common, id='PROFILE-' + key, title='合成测试卷 ' + key,
+                           sections=[dict(module='verbal_reasoning', count=len(ids), duration_seconds=None)],
+                           duration_seconds=3600, allow_multiple_choice=False)
+            paper = dict(common, id=pid, profile_id=profile['id'], sequence=ids, question_ids=ids,
+                         group_ids=[], expected_slots=len(ids), observed_slots=len(ids), completeness='complete')
+            print(json.dumps(profile), file=streams['profile'])
+            print(json.dumps(paper), file=streams['paper'])
+            for n, qid in enumerate(ids, 1):
+                slot = dict(schema_version=1, revision=1, status='draft', id=f'OCC-{key}-{n:03}',
+                            paper_id=pid, slot_key=f'S{n:03}', ordinal=n, source_number=str(n),
+                            number_basis='source_order', module='verbal_reasoning', module_basis='overview_table',
+                            question_id=qid, question_revision=1, completeness='present', reason=None,
+                            option_key_map=None, answer_in_paper=None, material_ids=[], group_id=None,
+                            source_locator=dict(path='synthetic.jsonl', line_start=start+n, line_end=start+n),
+                            source_ref=None)
+                print(json.dumps(slot), file=streams['occurrence'])
+    return papers
+
+
+def measure_pages(repo, papers):
+    times = []
+    revision = repo.revision()
+    total = sum(map(len, papers.values()))
+    counts = repo.occurrence_counts(drafts=True)
+    if counts != dict(slots=total, questions=total, missing_slots=0):
+        raise ValueError(f'题位数量异常：{counts}')
+    for pid, ids in papers.items():
+        for offset in range(0, len(ids), 25):
+            start = time.perf_counter()
+            page = repo.paper_slots(pid, drafts=True, offset=offset, limit=25)
+            times.append((time.perf_counter() - start) * 1000)
+            actual = [(x['slot']['ordinal'], x['question']['id']) for x in page['slots']]
+            if (page['revision'] != revision or page['total'] != len(ids)
+                    or actual != list(enumerate(ids[offset:offset+25], offset+1))):
+                raise ValueError(f'题位分页不一致：{pid} offset={offset}')
+    return dict(papers=len(papers), slots=total, pages=len(times),
+                page_p50_ms=round(percentile(times, .5), 3), page_p95_ms=round(percentile(times, .95), 3))
+
+
+def benchmark(nodes, questions, images, samples, *, desktop=False, papers=False):
     with tempfile.TemporaryDirectory(prefix='xc-benchmark-') as temporary:
         root = Path(temporary).resolve()
         start = time.perf_counter()
         generate(root, nodes, questions, images)
+        expected = generate_papers(root, questions) if papers else {}
         generation_seconds = time.perf_counter() - start
         size_bytes = sum(path.stat().st_size for base in ('knowledge', 'questions', 'schemas')
                          for path in (root / base).rglob('*') if path.is_file())
@@ -207,6 +262,13 @@ def benchmark(nodes, questions, images, samples, *, desktop=False):
         edit_seconds = time.perf_counter() - start
         if status.errors or not status.updated or len(changed) != 1:
             raise ValueError('单文件更新未生效：' + '\n'.join(status.errors[:20]))
+        revision = repo.revision()
+        start = time.perf_counter()
+        status = repo.refresh()
+        idle_seconds = time.perf_counter() - start
+        if status.errors or status.updated or repo.revision() != revision:
+            raise ValueError('无改动刷新异常')
+        metrics = measure_pages(repo, expected) if papers else {}
         peak_bytes = peak_working_set()
         queries = [('question', 'Q-BENCH-00000000'), ('question', '检索样本'),
                    ('question', '样本'), ('node', 'VR-PERF-01-000000'), ('node', '合成')]
@@ -222,6 +284,8 @@ def benchmark(nodes, questions, images, samples, *, desktop=False):
                     images=images, source_bytes=size_bytes, generation_seconds=round(generation_seconds, 3),
                     full_index_seconds=round(build_seconds, 3), process_peak_working_set_bytes=peak_bytes,
                     single_note_refresh_seconds=round(edit_seconds, 3),
+                    unchanged_refresh_seconds=round(idle_seconds, 3),
+                    index_bytes=(root / 'data/index.sqlite3').stat().st_size, **metrics,
                     search_samples=samples, search_p50_ms=round(percentile(timings, .5), 3),
                     search_p95_ms=round(percentile(timings, .95), 3), synthetic=True,
                     **(desktop_measurements(root, questions) if desktop else {}))
@@ -233,11 +297,13 @@ def main():
     parser.add_argument('--questions', type=int, default=10000)
     parser.add_argument('--images', type=int, default=10)
     parser.add_argument('--samples', type=int, default=50)
+    parser.add_argument('--papers', action='store_true', help='每卷最多 125 题，逐页核对全部合成题位')
     parser.add_argument('--desktop', action='store_true', help='同时测量 Qt 窗口和题目末页')
     args = parser.parse_args()
     if not 1 <= args.nodes <= 10000 or not 1 <= args.questions <= 100000 or not 0 <= args.images <= 1000 or not 1 <= args.samples <= 10000:
         parser.error('合成规模超出允许范围')
-    print(json.dumps(benchmark(args.nodes, args.questions, args.images, args.samples, desktop=args.desktop),
+    print(json.dumps(benchmark(args.nodes, args.questions, args.images, args.samples, desktop=args.desktop,
+                               papers=args.papers),
                      ensure_ascii=False, indent=2))
 
 

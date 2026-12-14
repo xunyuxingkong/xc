@@ -41,7 +41,7 @@ class ExamService:
         self.training, self.repo = training, repository
         with self.training._connection() as conn:
             backup = backup_before_schema_change(conn, self.training.database, {'exams', 'exam_answers', 'exam_marks', 'exam_assets',
-                                                                                'xc_schema_migrations'})
+                                                                                'exam_positions', 'xc_schema_migrations'})
             quoted_backup = conn.execute('SELECT quote(?)', (str(backup) if backup else None,)).fetchone()[0]
             script = """
                 BEGIN IMMEDIATE;
@@ -61,10 +61,15 @@ class ExamService:
                     exam_id TEXT NOT NULL REFERENCES exams(id), asset_id TEXT NOT NULL,
                     sha256 TEXT NOT NULL, content BLOB NOT NULL, PRIMARY KEY(exam_id,asset_id)
                 );
+                CREATE TABLE IF NOT EXISTS exam_positions(
+                    exam_id TEXT PRIMARY KEY REFERENCES exams(id) ON DELETE CASCADE,
+                    question_id TEXT NOT NULL
+                );
                 -- MIGRATION_LOG
                 COMMIT;
             """
             log = f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('exams',1,{quoted_backup});"
+            log += f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('exam_positions',1,{quoted_backup});"
             conn.executescript(script.replace('-- MIGRATION_LOG', log))
 
     def _freeze_question(self, question, drafts):
@@ -278,6 +283,22 @@ class ExamService:
         profile = {'title': title, 'duration_seconds': total_duration, 'sections': normalized_sections}
         return self._create('CUSTOM', paper, profile, items)
 
+    def unfinished(self):
+        with self.training._connection() as conn:
+            row = conn.execute("SELECT id FROM exams WHERE submitted IS NULL AND deadline>? "
+                               "ORDER BY rowid DESC LIMIT 1", (int(time.time()),)).fetchone()
+            return row["id"] if row else None
+
+    def remember_position(self, session_id, qid):
+        with self.training._connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row, snapshot = self._load(conn, session_id)
+            if not self._can_edit(row, snapshot, qid):
+                return False
+            conn.execute("INSERT OR REPLACE INTO exam_positions(exam_id,question_id) VALUES (?,?)",
+                         (session_id, qid))
+            return True
+
     def latest(self):
         with self.training._connection() as conn:
             row = conn.execute("SELECT id FROM exams ORDER BY rowid DESC LIMIT 1").fetchone()
@@ -321,6 +342,8 @@ class ExamService:
             marks = [item["question_id"] for item in conn.execute(
                 "SELECT question_id FROM exam_marks WHERE exam_id=? ORDER BY question_id", (session_id,))]
             items = snapshot["items"]
+            position = conn.execute("SELECT question_id FROM exam_positions WHERE exam_id=?",
+                                    (session_id,)).fetchone()
             results = {
                 q["id"]: {"correct": grade(q, answers.get(q["id"])), "answers": q["correct_answer"],
                           "grading": q.get("grading"), "solutions": q["solutions"],
@@ -328,6 +351,7 @@ class ExamService:
                 for q in items
             } if submitted else None
             return {"questions": [public_question(q) for q in items], "remaining": remaining,
+                    "position": position[0] if position and not submitted else None,
                     "active_module": section['module'] if section else None,
                     "section_remaining": section['deadline'] - now if section else None,
                     "answers": answers, "submitted": bool(submitted), "results": results,

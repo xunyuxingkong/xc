@@ -320,6 +320,45 @@ class PracticeAutosaveTests(unittest.TestCase):
             self.assertEqual(panel.papers.currentData(), sample['id'])
             self.assertTrue(panel.start_button.isEnabled())
 
+    def test_open_practice_locks_during_exam(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in ('knowledge', 'questions', 'schemas'):
+                shutil.copytree(ROOT / name, root / name,
+                                ignore=shutil.ignore_patterns('.obsidian', 'private', '.trash'))
+            data = root / 'data'
+            repo = Repository(root, data / 'index.sqlite3')
+            self.assertFalse(repo.refresh().errors)
+            practice = PracticePanel(root, data, repo, lambda: 'quantitative', lambda: True)
+            exam = ExamPanel(practice, repo, lambda: True)
+            practice.can_practice = lambda key: not exam.service.active_question(key)
+            item = QListWidgetItem()
+            item.setData(ROLE, 'Q-ORIGINAL-NA-000001')
+            try:
+                practice.open_question(item)
+                attempt = practice.attempt
+                practice.inputs[0].setText('999')
+                exam.reload()
+                paper = exam.papers.currentData()
+                session = exam.service.start(paper, drafts=True)
+                with patch.object(practice.training, 'submit') as submit:
+                    practice.submit()
+                    submit.assert_not_called()
+                self.assertIsNone(practice.question)
+                exam.service.state(session, submit=True)
+                practice.open_question(item)
+                self.assertEqual(practice.attempt, attempt)
+                self.assertEqual(practice.inputs[0].text(), '999')
+                practice.submit()
+                self.assertIsNotNone(practice.question)
+                exam.service.start(paper, drafts=True)
+                practice.show()
+                self.assertIsNone(practice.question)
+                self.assertFalse(practice.submit_button.isEnabled())
+            finally:
+                practice.close()
+                exam.close()
+
     def test_exam_navigation_and_mark_use_persistent_state(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -341,6 +380,22 @@ class PracticeAutosaveTests(unittest.TestCase):
             self.assertEqual(panel.current_index, 1)
             self.assertIn('当前', panel.nav.item(1).text())
             self.assertEqual(panel.service.state(panel.session)['marks'], [first])
+            restored = ExamPanel(practice, repo, lambda: True)
+            restored.reload()
+            restored.start()
+            self.assertIsNone(restored.session)
+            self.assertIn('续做最近试卷', restored.summary.text())
+            with patch.object(restored, 'drafts', return_value=False):
+                restored.resume()
+                self.assertIsNone(restored.session)
+                self.assertIn('待审核', restored.summary.text())
+            restored.resume()
+            self.assertEqual(restored.session, panel.session)
+            self.assertEqual(restored.current_index, 1)
+            self.assertEqual(restored.question['id'], panel.question['id'])
+            self.assertEqual(restored.state['marks'], [first])
+            restored.timer.stop()
+            restored.close()
             practice.scratch.exe = root / 'test-xournalpp.exe'
             with patch('xc.exam_panel.xournal_recovery_file', return_value=None), \
                     patch('scripts.draft_store.subprocess.Popen') as launch:
@@ -425,7 +480,14 @@ class PracticeAutosaveTests(unittest.TestCase):
             question = panel.state['questions'][0]
             question['assets'] = ['ASSET-TEST']
             question['options'][0]['asset_ids'] = ['ASSET-TEST']
-            panel.show_question(0)
+            with patch.object(panel.service, 'asset', wraps=panel.service.asset) as read:
+                panel.show_question(0)
+                panel.show_question(0)
+                read.assert_called_once_with(panel.session, 'ASSET-TEST')
+                previous = panel.session
+                panel.session = 'other-session'
+                self.assertTrue(panel.exam_image('ASSET-TEST').isNull())
+                panel.session = previous
             resource = panel.content.native.loadResource(QTextDocument.ResourceType.ImageResource, QUrl('xc-image:0'))
             self.assertIsInstance(resource, QImage)
             self.assertEqual(resource.pixelColor(0, 0), QColor(Qt.GlobalColor.red))
@@ -436,6 +498,18 @@ class PracticeAutosaveTests(unittest.TestCase):
             panel.deleteLater()
             practice.deleteLater()
             self.app.processEvents()
+
+    def test_backup_stops_when_current_answer_cannot_be_saved(self):
+        window = MagicMock()
+        window.backup_job = None
+        window.practice.save.return_value = True
+        window.exam.save.return_value = False
+        with patch('xc.desktop.QFileDialog.getExistingDirectory', return_value='backups'), patch(
+                'xc.desktop.BackupJob') as job:
+            MainWindow.backup_data(window)
+            window.practice.save.assert_called_once()
+            window.exam.save.assert_called_once()
+            job.assert_not_called()
 
     def test_desktop_backup_job_reports_verified_archive(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -461,7 +535,7 @@ class PracticeAutosaveTests(unittest.TestCase):
             inspect.run()
             self.assertIsNone(inspected[0][-1])
             self.assertFalse(destination.exists())
-            restore = RestoreJob(Path(path), destination, apply=True)
+            restore = RestoreJob(Path(path), destination, apply=True, expected_manifest=inspected[0][3])
             restored = []
             restore.signals.result.connect(restored.append)
             restore.run()

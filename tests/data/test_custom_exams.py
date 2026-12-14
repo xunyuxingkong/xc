@@ -35,6 +35,28 @@ class CustomExamTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.service = ExamService(TrainingService(Path(self.temp.name) / 'user.sqlite3'), FakeRepository())
 
+    def test_resume_prefers_live_session_and_preserves_deadline(self):
+        service = self.service
+        with patch('xc.exams.time.time', return_value=1000):
+            active = service.start_custom('quantitative', 3, 600, seed=19, drafts=True)
+            qid = service.state(active)['questions'][1]['id']
+            self.assertTrue(service.save(active, qid, 'A'))
+            self.assertTrue(service.remember_position(active, qid))
+            other = service.start_custom('quantitative', 3, 600, seed=20, drafts=True)
+            service.state(other, submit=True)
+        with patch('xc.exams.time.time', return_value=1120):
+            restored = ExamService(service.training, service.repo)
+            self.assertEqual(restored.unfinished(), active)
+            state = restored.state(active)
+            self.assertEqual(state['remaining'], 480)
+            self.assertEqual(state['position'], qid)
+            self.assertEqual(state['answers'][qid], 'A')
+            self.assertIsNone(state['results'])
+        with patch('xc.exams.time.time', return_value=1600):
+            self.assertIsNone(restored.unfinished())
+            self.assertFalse(restored.remember_position(active, qid))
+            self.assertTrue(restored.state(active)['submitted'])
+
     def test_group_is_not_split_and_same_seed_repeats_order(self):
         first = self.service.start_custom('quantitative', 3, 600, seed=19, drafts=True)
         second = self.service.start_custom('quantitative', 3, 600, seed=19, drafts=True)
