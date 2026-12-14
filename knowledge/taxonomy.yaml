@@ -99,6 +99,15 @@ modules:
       - id: GK-LAW-01-004
         name: 刑法
         status: draft
+      - id: GK-LAW-01-005
+        name: 劳动法
+        status: draft
+      - id: GK-LAW-01-006
+        name: 法理学
+        status: draft
+      - id: GK-LAW-01-007
+        name: 诉讼法
+        status: draft
   - id: GK-ECO
     name: 经济常识
     models:
