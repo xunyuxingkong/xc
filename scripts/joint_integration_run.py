@@ -29,8 +29,8 @@ sys.path.insert(0, str(ROOT))
 from scripts.catalog import MODULES, knowledge_paths  # noqa: E402
 from scripts.validation import ValidationService  # noqa: E402
 
-A_PATHS = ('xc', 'tests', 'scripts')
-B_PATHS = ('knowledge', 'questions', 'schemas')
+A_PATHS = ('xc', 'tests', 'scripts', 'schemas')
+B_PATHS = ('knowledge', 'questions')
 CONFIG_FILES = ('requirements.txt', 'requirements-desktop.txt',
                 'scripts/check_all.py', 'scripts/joint_integration_run.py',
                 'scripts/benchmark_papers_real.py')
