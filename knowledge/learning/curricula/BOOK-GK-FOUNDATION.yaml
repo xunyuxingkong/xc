@@ -8,6 +8,6 @@ chapters:
   - id: CH-GK-FOUNDATION-01
     title: 科技常识中的量和单位
     goals: [能区分时间、长度、质量并匹配对应的 SI 基本单位]
-    node_ids: [GK-SCI-01-001]
-    required_node_ids: [GK-SCI-01-001]
+    node_ids: [GK-SCI-01-002]
+    required_node_ids: [GK-SCI-01-002]
     prerequisite_chapter_ids: []
