@@ -48,6 +48,10 @@ formulas:
     meaning: 第二个量的现期值
   - symbol: b
     meaning: 第二个量的同比增速
+  exceptions:
+  - "两个量须同口径、同时期；增速不同却用同一分母（用郑州增速 28.9% 除大连的量）是典型错法"
+  - "先减后除（(A−B) 除以单一增速）在增速不同时方向可能翻转"
+
 - id: F-DA-BASE-02-001-02
   name: 交叉相乘通分式
   latex: \frac{A}{1+a}-\frac{B}{1+b}=\frac{A(1+b)-B(1+a)}{(1+a)(1+b)}
@@ -57,6 +61,10 @@ formulas:
   variables:
   - symbol: A(1+b)-B(1+a)
     meaning: 交叉相乘后的分子差，符号即基期差的方向
+  exceptions:
+  - "分母近似为 1+a+b 仅用于判方向与定档，精算仍须用 (1+a)(1+b)"
+  - "分子近似到两位有效数字只在选项宽松时安全，选项密时须保留更多位"
+
 - id: F-DA-BASE-02-001-03
   name: 增速相同时的合并式
   latex: \frac{A}{1+r}-\frac{B}{1+r}=\frac{A-B}{1+r}
@@ -66,6 +74,10 @@ formulas:
   variables:
   - symbol: r
     meaning: 两个量共同的增速
+  exceptions:
+  - "只在 a=b 时成立；增速只是接近时不能合并，须分别除"
+  - "两量单位不同（万手 vs 亿手）时须先换算再比较"
+
 - id: F-DA-BASE-02-001-04
   name: 增速不同时的错误合并
   latex: \frac{A-B}{1+\bar{r}}\quad(\text{错误示范})
@@ -75,6 +87,9 @@ formulas:
   variables:
   - symbol: \bar{r}
     meaning: 两个增速的任意平均，缺乏数学依据
+  exceptions:
+  - "这是错误示范，任何情况下不得作为算法使用：a≠b 时会产生系统偏差，增速差异足以翻转「多/少」方向"
+
 rules:
 - id: R-DA-BASE-02-001-01
   title: 先各自除，再相减；不能先减现期量再除

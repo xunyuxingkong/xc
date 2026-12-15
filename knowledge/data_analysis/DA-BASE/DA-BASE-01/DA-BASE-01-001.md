@@ -39,6 +39,11 @@ formulas:
   variables:
   - symbol: r
     meaning: 同比增长率（小数形式）
+  exceptions:
+  - "r 为下降时取负值，分母为 1−|r|；把下降当增长会得到方向相反的结果（基期应大于现期）"
+  - "用现期×(1−r) 替代除法在 r 大时严重低估（r=50% 时低估 25%）"
+  - "r 接近 −100% 时分母趋近 0、基期趋于无穷，应标记数据异常"
+
 - id: F-DA-BASE-01-001-02
   name: 化除为乘的截断展开
   latex: \frac{1}{1+r}\approx 1-r+r^2
@@ -48,6 +53,10 @@ formulas:
   variables:
   - symbol: r
     meaning: 增长率，取值同上
+  exceptions:
+  - "只适用于 |r|<10%；不得截断成 1−r"
+  - "r 为负时幂次项符号交替，截断为 1−r 方向错误（基期应大于现期）"
+
 rules:
 - id: R-DA-BASE-01-001-01
   title: 基期量等于现期量除以一加增长率

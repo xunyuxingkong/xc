@@ -85,6 +85,10 @@ formulas:
     meaning: 一期的增长量（现期量 − 基期量）
   - symbol: n
     meaning: 距基期的期数
+  exceptions:
+  - "只适用于题干明说「增量不变」「每年同比增长固定增量」；写「增速不变」时须改用 F-DA-BASE-03-001-02"
+  - "n 为期数（年/月/季），起点年不计入；n 算错会少推一期"
+
 - id: F-DA-BASE-03-001-02
   name: 增速不变时的等比外推
   latex: \text{末期量}=\text{基期量}\times(1+r)^n
@@ -94,6 +98,10 @@ formulas:
   variables:
   - symbol: r
     meaning: 增长率（小数形式）
+  exceptions:
+  - "只适用于题干明说「增速不变」「按年均增长率增长」；线性增量题不能用复利"
+  - "r 为负时按 (1−|r|)^n 处理，不能写成 (1+r)^n 后取绝对值"
+
 - id: F-DA-BASE-03-001-03
   name: 双列追赶的比较式
   latex: A_0+n\Delta_A \;>\; B_0+n\Delta_B \iff n>\frac{B_0-A_0}{\Delta_A-\Delta_B}
@@ -105,6 +113,11 @@ formulas:
     meaning: 两列的基期量
   - symbol: \Delta_A, \Delta_B
     meaning: 两列各自的每期增量
+  exceptions:
+  - "分母 Δ_A−Δ_B 必须为正；≤0 时前者永远追不上，不等式无解"
+  - "两列增速或增量随时间变化时不能直接用线性比较式"
+  - "占比型复合外推（总量 + 占比）须分两段算，漏掉占比段会落到错项"
+
 rules:
 - id: R-DA-BASE-03-001-01
   title: 先认「增量」还是「增速」，这两个字决定整道题

@@ -28,6 +28,18 @@ formulas:
   conditions:
   - 基期量非零
   - 两期统计口径一致
+  variables:
+  - symbol: "g"
+    meaning: "增长率（小数）"
+  - symbol: "V_t"
+    meaning: "现期量"
+  - symbol: "V_0"
+    meaning: "基期量"
+  exceptions:
+  - "V_0=0 时无意义，增长率不可计算"
+  - "两期口径不一致（规模以上 vs 全部、不同时期）时不能直接相减后除以基期"
+  - "问「是几倍」或「增长几倍」时不能直接把 g 当答案，须看清问法"
+
 source_refs: []
 learning:
   objectives:
