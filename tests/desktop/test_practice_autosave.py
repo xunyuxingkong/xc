@@ -79,7 +79,8 @@ class PracticeAutosaveTests(unittest.TestCase):
                 ]
                 self.assertIsNone(window.repo.get('node', 'GK-SCI-01-001', drafts=True))
                 old_question = window.repo.get('question', 'Q-ORIGINAL-NA-000007', drafts=True)
-                self.assertEqual(old_question['primary_node_id'], 'GK-SCI-01-001')
+                self.assertEqual(old_question['primary_node_id'], 'GK-SCI-01-002')
+                self.assertEqual(old_question['revision'], 2)
                 window.module.setCurrentIndex(window.module.findData('general_knowledge'))
                 self.assertTrue(window.knowledge.next.isEnabled())
                 window.knowledge.next.click()
