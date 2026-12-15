@@ -1,0 +1,504 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "module": {
+      "enum": [
+        "political_theory",
+        "general_knowledge",
+        "verbal_reasoning",
+        "quantitative",
+        "logical_reasoning",
+        "data_analysis"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "original",
+            "user_provided",
+            "exam"
+          ]
+        },
+        "exam": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ]
+        },
+        "region": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ]
+        },
+        "year": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ]
+        },
+        "paper": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ]
+        },
+        "number": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ]
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "verification_state": {
+          "enum": [
+            "unverified",
+            "candidate",
+            "verified",
+            "disputed"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "exam",
+        "region",
+        "year",
+        "paper",
+        "number",
+        "reference",
+        "verified"
+      ],
+      "additionalProperties": false
+    },
+    "stem": {
+      "type": "string",
+      "minLength": 1
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "latex": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "asset_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "alt": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "text"
+            ]
+          },
+          {
+            "required": [
+              "latex"
+            ]
+          },
+          {
+            "required": [
+              "asset_ids"
+            ]
+          }
+        ]
+      },
+      "minItems": 1
+    },
+    "correct_answer": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "question_type": {
+      "enum": [
+        "single_choice",
+        "calculation",
+        "multiple_choice"
+      ]
+    },
+    "primary_node_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "related_node_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "method_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "difficulty": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "target_time_seconds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "solutions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "standard",
+              "shortcut"
+            ]
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "type",
+          "content"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "pitfalls": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "verified",
+        "published",
+        "deprecated"
+      ]
+    },
+    "schema_version": {
+      "const": 2
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "group_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "material_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "uniqueItems": true
+    },
+    "paper_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "uniqueItems": true
+    },
+    "explanation_status": {
+      "enum": [
+        "draft",
+        "verified",
+        "published",
+        "deprecated"
+      ]
+    },
+    "source_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "content_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "grading": {
+      "type": "object",
+      "properties": {
+        "answers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "units": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "tolerance": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "answers",
+        "units",
+        "tolerance"
+      ],
+      "additionalProperties": false
+    },
+    "answer_status": {
+      "enum": [
+        "provided",
+        "unknown",
+        "disputed",
+        "ambiguous"
+      ]
+    },
+    "answer_dispute_reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 1000,
+      "pattern": "\\S"
+    },
+    "node_links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "\\S"
+          },
+          "relation": {
+            "enum": [
+              "primary",
+              "related"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 1000,
+            "pattern": "\\S"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "verified",
+              "published",
+              "deprecated"
+            ]
+          }
+        },
+        "required": [
+          "node_id",
+          "relation",
+          "reason",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "id",
+    "module",
+    "source",
+    "stem",
+    "options",
+    "correct_answer",
+    "question_type",
+    "primary_node_id",
+    "related_node_ids",
+    "method_ids",
+    "difficulty",
+    "target_time_seconds",
+    "solutions",
+    "pitfalls",
+    "assets",
+    "status"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "schema_version"
+        ]
+      },
+      "then": {
+        "required": [
+          "revision",
+          "group_id",
+          "material_ids",
+          "paper_refs",
+          "explanation_status",
+          "source_ref"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "question_type": {
+                  "const": "calculation"
+                }
+              }
+            },
+            "then": {
+              "if": {
+                "properties": {
+                  "answer_status": {
+                    "enum": [
+                      "unknown",
+                      "disputed",
+                      "ambiguous"
+                    ]
+                  }
+                },
+                "required": [
+                  "answer_status"
+                ]
+              },
+              "else": {
+                "required": [
+                  "grading"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "else": {
+        "properties": {
+          "module": {
+            "const": "quantitative"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "answer_status": {
+            "enum": [
+              "unknown",
+              "disputed",
+              "ambiguous"
+            ]
+          }
+        },
+        "required": [
+          "answer_status"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "grading"
+          ]
+        },
+        "required": [
+          "answer_dispute_reason"
+        ],
+        "properties": {
+          "answer_dispute_reason": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "correct_answer": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ]
+}
