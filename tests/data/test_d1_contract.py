@@ -158,6 +158,12 @@ class D1ContractTests(unittest.TestCase):
             if changed:
                 path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
+    def edit_occurrence(self, index=0, **changes):
+        path = self.root / "questions/occurrence/d1-demo.jsonl"
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        rows[index].update(changes)
+        self.write_jsonl("questions/occurrence/d1-demo.jsonl", rows)
+
     # ---------- 基线与 schema 本身 ----------
 
     def test_baseline_copy_still_validates(self):
@@ -401,6 +407,55 @@ class D1ContractTests(unittest.TestCase):
             {"kind": "question", "id": "Q-ORIGINAL-NA-000010", "relation": "variant", "note": None},
         ]))
         self.assertTrue(any("模块不一致" in message for message in self.errors()))
+
+    # ---------- 题号语义（A2-02） ----------
+
+    def test_original_number_is_optional_and_kept_apart_from_source_order(self):
+        self.seed()
+        self.edit_occurrence(0, original_number="45")
+        self.assertEqual(self.errors(), [])
+        result = ValidationService(self.root).validate()
+        self.assertEqual(result.records["occurrence"]["OCC-D1-DEMO-001-001"]["original_number"], "45")
+        self.assertEqual(result.records["occurrence"]["OCC-D1-DEMO-001-001"]["number_basis"], "source_order")
+
+    def test_legacy_original_number_basis_without_optional_field_is_valid(self):
+        self.seed()
+        self.edit_occurrence(0, number_basis="original_number")
+        self.assertEqual(self.errors(), [])
+
+    def test_source_order_cannot_be_recorded_as_original_number(self):
+        self.seed()
+        self.edit_occurrence(0, original_number="1")
+        messages = self.errors()
+        self.assertTrue(any("来源序号不能作为原卷题号" in message for message in messages), messages)
+
+    def test_original_number_basis_must_match_source_number(self):
+        self.seed()
+        self.edit_occurrence(0, number_basis="original_number", original_number="2")
+        messages = self.errors()
+        self.assertTrue(any("原卷题号与题号依据不一致" in message for message in messages), messages)
+
+    def test_original_number_basis_requires_a_number(self):
+        self.seed()
+        self.edit_occurrence(0, number_basis="original_number", source_number=None)
+        messages = self.errors()
+        self.assertTrue(any("source_number" in message for message in messages), messages)
+
+    def test_duplicate_source_registry_id_rejected(self):
+        self.seed()
+        import yaml
+        path = self.root / "knowledge/sources.yaml"
+        sources = yaml.safe_load(path.read_text(encoding="utf-8"))
+        sources.append(dict(sources[0]))
+        path.write_text(yaml.safe_dump(sources, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        messages = self.errors()
+        self.assertTrue(any("ID 重复" in message and sources[0]["id"] in message for message in messages), messages)
+
+    def test_unknown_source_reference_rejected(self):
+        self.seed()
+        self.edit_occurrence(0, source_ref="SRC-NOT-REGISTERED-001")
+        messages = self.errors()
+        self.assertTrue(any("来源不存在 SRC-NOT-REGISTERED-001" in message for message in messages), messages)
 
     # ---------- 兼容性 ----------
 

@@ -398,6 +398,15 @@ class ValidationService:
                 error(oid, f"题位序号重复 {occ['ordinal']}")
             seen_slots.add(slot)
             seen_ordinals.add(ordinal)
+            basis, source_number = occ["number_basis"], occ.get("source_number")
+            original_number = occ.get("original_number")
+            if basis == "original_number" and not source_number:
+                error(oid, "原卷题号依据缺少题号")
+            if original_number is not None:
+                if basis == "original_number" and original_number != source_number:
+                    error(oid, f"原卷题号与题号依据不一致 {original_number} ≠ {source_number}")
+                if basis != "original_number" and original_number == source_number:
+                    error(oid, f"来源序号不能作为原卷题号 {source_number}")
             qid = occ["question_id"]
             question = questions.get(qid) if qid else None
             if qid and question is None:

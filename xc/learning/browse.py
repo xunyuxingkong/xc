@@ -200,8 +200,13 @@ def paper_label(paper):
 def slot_number_label(slot):
     number = slot.get("source_number")
     basis = slot.get("number_basis")
+    original = slot.get("original_number")
     if number and basis == "original_number":
         return f"原卷第 {number} 题"
+    if original:
+        if number and basis == "source_order":
+            return f"来源序号 {number} · 原卷第 {original} 题"
+        return f"原卷第 {original} 题"
     if number and basis == "source_order":
         return f"来源序号 {number}（原卷题号未知）"
     if number:

@@ -29,7 +29,7 @@ else:
     from catalog import MODULES, RECORD_TYPES, ROOT, knowledge_paths, markdown, record_schema
     from validation import ValidationService
 
-VERSION = "G1-D1-R2"
+VERSION = "G1-D1-R3"
 NEW_SCHEMAS = ("occurrence", "analysis", "strategy", "strategy_link", "variation")
 
 
@@ -65,6 +65,7 @@ def sample_occurrence(**overrides):
         "schema_version": 1, "id": "OCC-SAMPLE-000001-001",
         "paper_id": "PAPER-SAMPLE-000001", "slot_key": "S001", "ordinal": 1,
         "source_number": "46", "number_basis": "source_order",
+        "original_number": None,
         "module": "quantitative", "module_basis": "overview_table",
         "question_id": "Q-ORIGINAL-NA-000011", "question_revision": 1,
         "completeness": "present", "reason": None,
@@ -179,6 +180,14 @@ def rejected_samples():
         ("occurrence-answer-mismatch",
          {"kind": "occurrence", "record": sample_occurrence(id="OCC-REJECT-000005", answer_in_paper=["A"])},
          "本卷答案与规范答案不一致"),
+        ("occurrence-source-order-as-original",
+         {"kind": "occurrence", "record": sample_occurrence(
+             id="OCC-REJECT-000006", original_number="46")},
+         "来源序号不能作为原卷题号"),
+        ("occurrence-original-number-mismatch",
+         {"kind": "occurrence", "record": sample_occurrence(
+             id="OCC-REJECT-000007", number_basis="original_number", original_number="45")},
+         "原卷题号与题号依据不一致"),
         ("analysis-source-origin-without-source",
          {"kind": "analysis", "record": sample_analysis(
              id="ANA-REJECT-000001", origin="source_analysis", source_ref=None)},
@@ -405,6 +414,11 @@ def _readme(inventory):
 
 - **题位**：`question_id` 可为 `null`，此时 `completeness` 必须为 `missing` 且必须写 `reason`；
   缺题题位永远不生成可计分题。`completeness` 与审核 `status` 正交。
+- **题号**：`number_basis` 说明 `source_number` 的依据：`original_number`（已核对原卷号）、
+  `source_order`（上游来源序号）或 `unknown`（口径待核）。可选字段 `original_number`
+  仅在核对原卷后填写；`source_order` 下不得把来源序号抄作 `original_number`，
+  `original_number` 依据时若填写须与 `source_number` 一致；未核对保持 `null`，
+  界面显示「来源序号 N（原卷题号未知）」，不得由序号推算原卷题号。旧记录可缺省该字段。
 - **选项顺序**：`option_key_map` 是「本卷键 → 规范键」的一一映射；`answer_in_paper`
   必须经映射后与规范答案一致。没有映射时不得登记本卷答案。
 - **答案状态**：`answer_status` 取 `provided | unknown | disputed | ambiguous`；
@@ -478,6 +492,8 @@ python scripts/import_batch.py <批次目录> --root <资料根目录> --apply  
 | 旧题（无 `answer_status`） | 视为 `provided`，可计分 |
 | 旧卷（无题位） | 按 `sequence` 校验，`paper_slots` 返回 0 |
 | 新卷（有题位） | 题位守恒：题位题目集合 = 卷投影题目集合 |
+| 旧题位（无 `original_number`） | 原卷题号未核，按 `number_basis` 显示来源序号或口径待核 |
+| 同时登记原卷号与来源序号 | `original_number` 与 `source_number` 分开保存，不互相推算 |
 | 缺题题位 | 保留在原卷顺序中，`question` 为 `null` |
 | 非 `provided` 答案 | 可阅读、可归类，练习与模考入口拒绝 |
 | 未核实来源的草稿 | 允许填写考试信息 |

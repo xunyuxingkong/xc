@@ -8,7 +8,7 @@ from pathlib import Path
 from scripts.catalog import ROOT
 from xc.learning.browse import (
     AXES, BrowseScope, paper_label, paper_source_line, paper_tree, scope_question_ids,
-    slot_label, slot_markdown,
+    slot_label, slot_markdown, slot_number_label,
 )
 from xc.repository import Repository
 
@@ -93,6 +93,17 @@ class PaperTreeTests(unittest.TestCase):
 
 
 class PaperLabelTests(unittest.TestCase):
+    def test_slot_number_label_keeps_source_order_and_original_number_apart(self):
+        self.assertEqual(slot_number_label(occurrence()), "来源序号 1（原卷题号未知）")
+        self.assertEqual(slot_number_label(occurrence(original_number="9")),
+                         "来源序号 1 · 原卷第 9 题")
+        self.assertEqual(slot_number_label(occurrence(number_basis="original_number", source_number="9")),
+                         "原卷第 9 题")
+        self.assertEqual(slot_number_label(occurrence(number_basis="unknown", source_number="2")),
+                         "来源编号 2（编号口径待核）")
+        self.assertIn("原卷题号未知",
+                      slot_number_label(occurrence(source_number=None, number_basis="unknown")))
+
     def test_label_shows_variant_completeness_and_slot_counts(self):
         label = paper_label(paper(id="PAPER-A", status="draft", expected_slots=10, observed_slots=8))
         self.assertIn("待审核", label)
@@ -254,6 +265,23 @@ class ScopeQuestionTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("".join(json.dumps(item, ensure_ascii=False) + "\n" for item in items),
                         encoding="utf-8")
+
+    def test_public_slots_keep_original_number_without_answer_mapping(self):
+        self.write_jsonl("questions/occurrence/d2-demo.jsonl", [
+            occurrence(original_number="45"),
+            occurrence(id="OCC-D1-DEMO-001-002", slot_key="S002", ordinal=2, source_number="2",
+                       question_id=None, question_revision=None, completeness="missing",
+                       reason="来源未收录本题", option_key_map=None, answer_in_paper=None),
+            occurrence(id="OCC-D1-DEMO-001-003", slot_key="S003", ordinal=3, source_number="3",
+                       question_id="Q-ORIGINAL-NA-000001", completeness="present",
+                       option_key_map={"A": "A"}, answer_in_paper=["A"]),
+        ])
+        self.assertEqual(self.repo.refresh(full=True).errors, ())
+        slot = self.repo.paper_slots("PAPER-D1-DEMO-001", drafts=True)["slots"][0]["slot"]
+        self.assertEqual(slot["number_basis"], "source_order")
+        self.assertEqual(slot["original_number"], "45")
+        self.assertNotIn("answer_in_paper", slot)
+        self.assertNotIn("option_key_map", slot)
 
     def test_paper_axis_keeps_slot_order_and_skips_missing(self):
         scope = BrowseScope(axis="paper", paper_id="PAPER-D1-DEMO-001", drafts=True)

@@ -24,9 +24,9 @@ PUBLIC_QUESTION_FIELDS = frozenset({
 })
 PUBLIC_OCCURRENCE_FIELDS = frozenset({
     "schema_version", "id", "paper_id", "slot_key", "ordinal", "source_number",
-    "number_basis", "module", "module_basis", "question_id", "question_revision",
-    "completeness", "reason", "material_ids", "group_id", "source_locator",
-    "source_ref", "status", "revision",
+    "number_basis", "original_number", "module", "module_basis", "question_id",
+    "question_revision", "completeness", "reason", "material_ids", "group_id",
+    "source_locator", "source_ref", "status", "revision",
 })
 PUBLIC_ANALYSIS_FIELDS = frozenset({
     "schema_version", "id", "question_id", "question_revision", "solution_key", "role",

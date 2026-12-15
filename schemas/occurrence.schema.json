@@ -54,6 +54,15 @@
         "unknown"
       ]
     },
+    "original_number": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "\\S"
+    },
     "module": {
       "enum": [
         "political_theory",
@@ -300,6 +309,25 @@
         "properties": {
           "option_key_map": {
             "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "number_basis": {
+            "const": "original_number"
+          }
+        },
+        "required": [
+          "number_basis"
+        ]
+      },
+      "then": {
+        "properties": {
+          "source_number": {
+            "type": "string"
           }
         }
       }
