@@ -2,9 +2,10 @@
 import sqlite3
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from .rich_text import RichText, read_raster
+from .ui_common import section_label
 
 
 class RecognitionPanel(QWidget):
@@ -20,6 +21,7 @@ class RecognitionPanel(QWidget):
         self.missing_images = False
 
         self.status = QLabel("先判断题目的主考点，提交判断后再解题。")
+        self.status.setObjectName("PageLead")
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.face = RichText()
@@ -43,20 +45,30 @@ class RecognitionPanel(QWidget):
         self.judgment.hide()
 
         self.next_button = QPushButton("开始辨型")
+        self.next_button.setProperty("variant", "primary")
         self.next_button.clicked.connect(self.next_question)
         self.solve = QPushButton("进入解题")
-        self.solve.setProperty("variant", "primary")
         self.solve.clicked.connect(self.open_solution_attempt)
         self.solve.hide()
         actions = QHBoxLayout()
         actions.addWidget(self.next_button)
         actions.addWidget(self.solve)
         actions.addStretch()
+        card = QFrame()
+        card.setObjectName("HeroCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(26, 22, 26, 22)
+        card_layout.setSpacing(14)
+        card_layout.addWidget(section_label("辨型练习"))
+        card_layout.addWidget(self.status)
+        card_layout.addWidget(self.face, 1)
+        card_layout.addWidget(self.judgment)
+        card_layout.addLayout(actions)
+        card_layout.addStretch()
         layout = QVBoxLayout(self)
-        layout.addWidget(self.status)
-        layout.addWidget(self.face, 1)
-        layout.addWidget(self.judgment)
-        layout.addLayout(actions)
+        layout.setContentsMargins(0, 2, 0, 0)
+        layout.addWidget(card)
+        layout.addStretch()
 
     def showEvent(self, event):
         super().showEvent(event)

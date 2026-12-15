@@ -1,10 +1,10 @@
 """Drill sets: frozen membership, explicit skips, continue and 回学."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QSplitter, QVBoxLayout, QWidget,
+    QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QSplitter, QVBoxLayout, QWidget,
 )
 
-from .ui_common import ROLE, placeholder
+from .ui_common import ROLE, placeholder, section_label
 
 STATE_LABELS = {"pending": "待做", "skipped": "已跳过", "answered": "已作答"}
 KIND_LABELS = {"paper": "整卷", "paper_excerpt": "原卷节选", "occurrence": "单题位",
@@ -41,14 +41,18 @@ class DrillPanel(QWidget):
         self.refresh_button = QPushButton('刷新')
         self.refresh_button.clicked.connect(self.reload)
 
-        left = QWidget()
+        left = QFrame()
+        left.setObjectName("PaneCard")
         left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.addWidget(QLabel('题集'))
+        left_layout.setContentsMargins(16, 14, 16, 14)
+        left_layout.setSpacing(8)
+        left_layout.addWidget(section_label('我的题集'))
         left_layout.addWidget(self.sets)
-        right = QWidget()
+        right = QFrame()
+        right.setObjectName("PaneCard")
         right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setContentsMargins(20, 16, 20, 16)
+        right_layout.setSpacing(10)
         right_layout.addWidget(self.summary)
         right_layout.addWidget(self.items, 1)
         actions = QHBoxLayout()

@@ -10,8 +10,10 @@ Push-Location (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..'))
 try {
     $xcMode = if ($Console) { '--console' } else { '--windowed' }
     $katexDirectory = Join-Path (Get-Location).Path 'xc/assets/katex'
+    $uiDirectory = Join-Path (Get-Location).Path 'xc/assets/ui'
     $xcArguments = @('-m', 'PyInstaller', '--name', 'xc', '--onedir', $xcMode, '--noconfirm', '--paths', '.',
-        '--add-data', "$katexDirectory;xc/assets/katex", '--distpath', (Join-Path $Output 'dist'),
+        '--add-data', "$katexDirectory;xc/assets/katex", '--add-data', "$uiDirectory;xc/assets/ui",
+        '--distpath', (Join-Path $Output 'dist'),
         '--workpath', (Join-Path $Output 'work'), '--specpath', $Output, 'scripts/desktop_entry.py')
     & $Python @xcArguments
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

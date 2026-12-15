@@ -3,10 +3,11 @@ import sqlite3
 from time import monotonic
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QRadioButton, QVBoxLayout, QWidget)
 
 from .rich_text import RichText, read_raster
+from .ui_common import section_label
 
 NO_STRATEGY = "不套用套路（按常规解法）"
 ROLE_TITLES = {"standard": "常规解", "shortcut": "速解", "alternative": "其他可行解"}
@@ -31,15 +32,19 @@ class MethodPanel(QWidget):
         self.started = 0
 
         self.status = QLabel("选择一条套路，开始同法练习。")
+        self.status.setObjectName("PageLead")
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.strategy_choice = QComboBox()
         self.strategy_choice.setAccessibleName("练习套路")
+        self.strategy_choice.setMaximumWidth(460)
         self.start_button = QPushButton("开始练习")
         self.start_button.clicked.connect(self.start_practice)
         picker = QHBoxLayout()
+        picker.setSpacing(8)
         picker.addWidget(self.strategy_choice, 1)
         picker.addWidget(self.start_button)
+        picker.addStretch()
 
         self.face = RichText()
         self.face.hide()
@@ -93,17 +98,27 @@ class MethodPanel(QWidget):
         footer.addWidget(self.back_button)
         footer.addStretch()
 
+        card = QFrame()
+        card.setObjectName("HeroCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(26, 22, 26, 22)
+        card_layout.setSpacing(14)
+        card_layout.addWidget(section_label("同法练习"))
+        card_layout.addWidget(self.status)
+        card_layout.addLayout(picker)
+        card_layout.addWidget(self.face, 1)
+        card_layout.addWidget(self.selection_row)
+        card_layout.addWidget(self.answer_box)
+        card_layout.addWidget(self.hint_view)
+        card_layout.addWidget(self.answer_row)
+        card_layout.addWidget(self.result_view, 1)
+        card_layout.addWidget(self.extra)
+        card_layout.addLayout(footer)
+        card_layout.addStretch()
         layout = QVBoxLayout(self)
-        layout.addWidget(self.status)
-        layout.addLayout(picker)
-        layout.addWidget(self.face, 1)
-        layout.addWidget(self.selection_row)
-        layout.addWidget(self.answer_box)
-        layout.addWidget(self.hint_view)
-        layout.addWidget(self.answer_row)
-        layout.addWidget(self.result_view, 1)
-        layout.addWidget(self.extra)
-        layout.addLayout(footer)
+        layout.setContentsMargins(0, 2, 0, 0)
+        layout.addWidget(card)
+        layout.addStretch()
 
     # ---------- state ----------
 
@@ -257,6 +272,7 @@ class MethodPanel(QWidget):
             field = QLineEdit()
             field.setPlaceholderText("填写计算结果")
             field.setAccessibleName("作答内容")
+            field.setProperty("variant", "calculation")
             self.answer_layout.addWidget(field)
             self.inputs.append(field)
         else:
@@ -267,6 +283,7 @@ class MethodPanel(QWidget):
                 text = option.get("text") or option.get("alt") or option.get("latex", "")
                 field = widget(f"{option['key']}  {text}")
                 field.setProperty("answer", option["key"])
+                field.setProperty("variant", "option")
                 self.choices.addButton(field)
                 self.answer_layout.addWidget(field)
                 self.inputs.append(field)

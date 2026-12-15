@@ -3,11 +3,12 @@ import sqlite3
 
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QHBoxLayout,
-    QLabel, QMessageBox, QPushButton, QSpinBox, QVBoxLayout, QWidget,
+    QCheckBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
+    QLabel, QMessageBox, QProgressBar, QPushButton, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from scripts.catalog import MODULES
+from .ui_common import card, section_label
 
 
 class HomePanel(QWidget):
@@ -22,18 +23,26 @@ class HomePanel(QWidget):
         title = QLabel('学习首页')
         title.setObjectName('PageTitle')
         self.summary = QLabel()
+        self.summary.setObjectName('PageLead')
         self.summary.setWordWrap(True)
         self.latest_text = QLabel()
+        self.latest_text.setObjectName('Caption')
         self.latest_text.setWordWrap(True)
         self.reading_text = QLabel('尚无教材阅读记录。')
         self.reading_text.setWordWrap(True)
         self.reading_resume = QPushButton('继续教材学习')
         self.reading_resume.setEnabled(False)
         self.reading_resume.clicked.connect(self.resume_reading)
+        self.reading_bar = QProgressBar()
+        self.reading_bar.setTextVisible(False)
+        self.reading_bar.setRange(0, 100)
+        self.reading_bar.setFixedHeight(8)
+        self.reading_bar.hide()
         self.reading_progress = None
         self.learning_snapshot = None
         self.open_reading = None
         self.plan_text = QLabel()
+        self.plan_text.setObjectName('HeroPlan')
         self.plan_text.setWordWrap(True)
         self.recommendation = QLabel()
         self.recommendation.setWordWrap(True)
@@ -57,24 +66,74 @@ class HomePanel(QWidget):
         memory.clicked.connect(open_memory_cards or self.open_review)
         edit_plan = QPushButton('编辑学习计划')
         edit_plan.clicked.connect(self.configure_plan)
-        controls = QHBoxLayout()
-        controls.addWidget(self.resume)
-        controls.addWidget(self.reading_resume)
-        controls.addWidget(review)
-        controls.addWidget(memory)
-        controls.addWidget(edit_plan)
-        controls.addWidget(self.weak_point)
-        controls.addStretch()
+
+        hero, hero_layout = card('HeroCard', margins=(26, 22, 26, 22), spacing=10)
+        hero_layout.addWidget(section_label('今日计划'))
+        hero_layout.addWidget(self.plan_text)
+        self.note = QFrame()
+        self.note.setObjectName('Note')
+        note_layout = QVBoxLayout(self.note)
+        note_layout.setContentsMargins(14, 9, 14, 9)
+        note_layout.addWidget(self.recommendation)
+        hero_layout.addWidget(self.note)
+        resume_row = QHBoxLayout()
+        resume_row.setSpacing(12)
+        resume_row.addWidget(self.resume)
+        resume_row.addWidget(self.latest_text, 1)
+        hero_layout.addLayout(resume_row)
+
+        reading_card, reading_layout = card('Card', margins=(20, 20, 20, 20), spacing=8)
+        reading_layout.addWidget(section_label('教材阅读'))
+        reading_layout.addWidget(self.reading_text)
+        reading_layout.addWidget(self.reading_bar)
+        reading_row = QHBoxLayout()
+        reading_row.addWidget(self.reading_resume)
+        reading_row.addStretch()
+        reading_layout.addLayout(reading_row)
+        reading_layout.addStretch()
+
+        weak_card, weak_layout = card('Card', margins=(20, 20, 20, 20), spacing=8)
+        weak_layout.addWidget(section_label('重点知识'))
+        weak_layout.addWidget(self.weak_point_text)
+        weak_row = QHBoxLayout()
+        weak_row.addWidget(self.weak_point)
+        weak_row.addStretch()
+        weak_layout.addLayout(weak_row)
+        weak_layout.addStretch()
+
+        review_card, review_layout = card('Card', margins=(20, 20, 20, 20), spacing=12)
+        review_layout.addWidget(section_label('复习与记忆'))
+        review_actions = QHBoxLayout()
+        review_actions.setSpacing(8)
+        review_actions.addWidget(review)
+        review_actions.addWidget(memory)
+        review_actions.addStretch()
+        review_layout.addLayout(review_actions)
+        plan_actions = QHBoxLayout()
+        plan_actions.setSpacing(8)
+        plan_actions.addWidget(edit_plan)
+        plan_actions.addWidget(self.recommendations_toggle)
+        plan_actions.addStretch()
+        review_layout.addLayout(plan_actions)
+        review_layout.addStretch()
+
+        columns = QHBoxLayout()
+        columns.setSpacing(14)
+        columns.addWidget(hero, 3)
+        columns.addWidget(reading_card, 2)
+        bottom = QHBoxLayout()
+        bottom.setSpacing(14)
+        bottom.addWidget(weak_card, 3)
+        bottom.addWidget(review_card, 2)
+
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(2, 6, 2, 4)
+        layout.setSpacing(12)
         layout.addWidget(title)
         layout.addWidget(self.summary)
-        layout.addWidget(self.plan_text)
-        layout.addWidget(self.recommendation)
-        layout.addWidget(self.weak_point_text)
-        layout.addWidget(self.recommendations_toggle)
-        layout.addWidget(self.latest_text)
-        layout.addWidget(self.reading_text)
-        layout.addLayout(controls)
+        layout.addSpacing(2)
+        layout.addLayout(columns)
+        layout.addLayout(bottom)
         layout.addStretch()
         self.reload()
 
@@ -91,8 +150,9 @@ class HomePanel(QWidget):
         question_target = round(plan['daily_questions'] * weight / 100)
         minute_target = round(plan['daily_minutes'] * weight / 100)
         deadline = f" · 目标日期 {plan['target_date']}" if plan['target_date'] else ''
-        self.plan_text.setText(f"今日计划：本模块约 {question_target} 题、{minute_target} 分钟（模块比重 {weight}%）"
-                               f"；全局 {plan['daily_questions']} 题、{plan['daily_minutes']} 分钟{deadline}。")
+        self.plan_text.setText(
+            f"本模块约 {question_target} 题 · {minute_target} 分钟（模块比重 {weight}%）\n"
+            f"全局 {plan['daily_questions']} 题 · {plan['daily_minutes']} 分钟{deadline}")
         attempts = (stats['first'] + stats['repeat']) if stats else 0
         correct = (stats['first_correct'] + stats['repeat_correct']) if stats else 0
         weak_points = [item for item in self.training.knowledge_statistics(module=module, drafts=drafts)
@@ -125,6 +185,7 @@ class HomePanel(QWidget):
             recommendation = "本地规则建议：按模块比重完成今日练习；当前样本不足以判断薄弱点。"
         self.recommendation.setText(recommendation)
         self.recommendation.setVisible(self.recommendations_enabled)
+        self.note.setVisible(self.recommendations_enabled)
         self.latest = unfinished[0] if unfinished else None
         self.resume.setEnabled(bool(self.latest))
         self.latest_text.setText(f"最近未完成：{self.latest['question_id']}"
@@ -135,17 +196,24 @@ class HomePanel(QWidget):
             self.reading_latest = self.reading_progress.resume() if self.reading_progress else None
             item = self.reading_latest
             self.reading_resume.setEnabled(bool(item and self.open_reading))
-            text = f"继续阅读：{item['node_id']}" if item else '尚无教材阅读记录。'
+            text = f"继续阅读：{item['node_id']}" if item else '尚无教材阅读记录'
+            self.reading_bar.hide()
             if self.reading_progress and self.learning_snapshot:
                 counts = self.reading_progress.course_counts(self.learning_snapshot(), self.module())
                 total = counts['published_total']
                 published = f"{counts['published_read']}/{total}" if total else '暂无发布必修内容'
-                text += (f" · 发布课程已读 {published}；草稿必修已读 "
-                         f"{counts['draft_read']}/{counts['draft_total']}。")
-            self.reading_text.setText(text)
+                text += (f" · 发布课程已读 {published}，草稿必修已读 "
+                         f"{counts['draft_read']}/{counts['draft_total']}")
+                progress_total = total or counts['draft_total']
+                progress_read = counts['published_read'] if total else counts['draft_read']
+                if progress_total:
+                    self.reading_bar.setValue(round(progress_read * 100 / progress_total))
+                    self.reading_bar.show()
+            self.reading_text.setText(text + '。')
         except (OSError, sqlite3.Error, ValueError):
             self.reading_latest = None
             self.reading_resume.setEnabled(False)
+            self.reading_bar.hide()
             self.reading_text.setText('无法读取教材进度。')
 
     def resume_reading(self):
@@ -157,6 +225,7 @@ class HomePanel(QWidget):
         if self.settings:
             self.settings.setValue('show_learning_recommendations', self.recommendations_enabled)
         self.recommendation.setVisible(self.recommendations_enabled)
+        self.note.setVisible(self.recommendations_enabled)
 
     def open_weak_point(self):
         if self.weak_point_id and self.open_knowledge:

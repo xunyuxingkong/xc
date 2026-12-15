@@ -1,6 +1,10 @@
 """Native settings and local integration actions for the desktop client."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QFormLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QCheckBox, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
+)
+
+from .ui_common import card, section_label
 
 
 class SettingsPanel(QWidget):
@@ -11,6 +15,8 @@ class SettingsPanel(QWidget):
         title = QLabel('系统设置')
         title.setObjectName('PageTitle')
         paths = QFormLayout()
+        paths.setHorizontalSpacing(18)
+        paths.setVerticalSpacing(10)
         self.root_path = QLabel(str(root))
         self.data_path = QLabel(str(data))
         self.xournal_location = QLabel()
@@ -20,6 +26,9 @@ class SettingsPanel(QWidget):
         paths.addRow('资料根目录', self.root_path)
         paths.addRow('学习数据目录', self.data_path)
         paths.addRow('Xournal++', self.xournal_location)
+        location_card, location_layout = card('Card', margins=(22, 18, 22, 18), spacing=12)
+        location_layout.addWidget(section_label('资料位置'))
+        location_layout.addLayout(paths)
 
         self.dark = QCheckBox('深色主题')
         self.dark.setChecked(settings.value('dark', False, type=bool))
@@ -34,16 +43,28 @@ class SettingsPanel(QWidget):
         restore_button.clicked.connect(restore)
         refresh_button = QPushButton('重建资料索引')
         refresh_button.clicked.connect(lambda: refresh(full=True))
-        integrations = QHBoxLayout()
-        for button in (xournal, obsidian, backup_button, restore_button, refresh_button):
-            integrations.addWidget(button)
+        integrations = QGridLayout()
+        integrations.setHorizontalSpacing(10)
+        integrations.setVerticalSpacing(10)
+        for index, button in enumerate((xournal, obsidian, backup_button, restore_button, refresh_button)):
+            row, column = divmod(index, 3)
+            integrations.addWidget(button, row, column)
+        for column in range(3):
+            integrations.setColumnStretch(column, 1)
+        tool_card, tool_layout = card('Card', margins=(22, 18, 22, 18), spacing=12)
+        tool_layout.addWidget(section_label('外观与工具'))
+        tool_layout.addWidget(self.dark)
+        tool_layout.addLayout(integrations)
+
         note = QLabel('个人设置保存在学习数据目录；资料与用户数据库仍分开管理。更换资料根目录请重新启动时选择目标目录。')
+        note.setObjectName('Caption')
         note.setWordWrap(True)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(2, 6, 2, 4)
+        layout.setSpacing(12)
         layout.addWidget(title)
-        layout.addLayout(paths)
-        layout.addWidget(self.dark)
-        layout.addLayout(integrations)
+        layout.addWidget(location_card)
+        layout.addWidget(tool_card)
         layout.addWidget(note)
         layout.addStretch()
         self.reload()

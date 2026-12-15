@@ -26,6 +26,7 @@ from .learning.method_practice import MethodPracticeService
 from .method_panel import MethodPanel
 
 from .ui_common import ROLE, placeholder
+from .nav_rail import NavRail
 from .learning.catalog import LearningCatalog
 from .learning.handbook import KnowledgePanel
 from .learning.workbench import VIEWS, Workbench
@@ -145,20 +146,23 @@ class MainWindow(QMainWindow):
         for key, (label, _, _) in MODULES.items():
             self.module.addItem(label, key)
         self.module.setCurrentIndex(max(0, self.module.findData(self.settings.value("module", "quantitative"))))
+        self.module.setMinimumWidth(156)
         self.drafts = QCheckBox("查看待审核内容")
         self.reload_button = QPushButton("刷新资料索引")
         self.reload_button.setProperty("variant", "ghost")
         self.reload_button.clicked.connect(lambda: self.refresh(full=True))
         controls = QHBoxLayout()
-        controls.setContentsMargins(12, 8, 12, 8)
+        controls.setContentsMargins(0, 0, 0, 0)
         controls.setSpacing(10)
-        controls.addWidget(QLabel("模块"))
+        module_label = QLabel("模块")
+        module_label.setObjectName("HeaderLabel")
+        controls.addWidget(module_label)
         controls.addWidget(self.module)
         controls.addWidget(self.drafts)
         controls.addStretch()
         controls.addWidget(self.reload_button)
         toolbar = QWidget()
-        toolbar.setObjectName("Toolbar")
+        toolbar.setObjectName("Header")
         toolbar.setLayout(controls)
         self.recovery_warning = QLabel()
         self.recovery_warning.setWordWrap(True)
@@ -211,6 +215,7 @@ class MainWindow(QMainWindow):
                                    self.settings, self.set_module, exercises, self.reading_progress)
         self.practice.return_learning.clicked.connect(self.return_to_reading)
         self.training_origin = None
+        self.tabs.currentChanged.connect(self.tab_changed)
         self.home.reading_progress = self.reading_progress
         self.home.learning_snapshot = self.knowledge.catalog.snapshot
         self.home.open_reading = self.resume_reading
@@ -234,16 +239,29 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.review, "内容审核")
         self.tabs.addTab(self.settings_panel, "系统设置")
         self.active_tab = self.tabs.currentIndex()
-        self.tabs.currentChanged.connect(self.tab_changed)
+        self.tabs.tabBar().hide()
+        self.nav = NavRail([self.tabs.tabText(index) for index in range(self.tabs.count())],
+                           dark=self.settings.value("dark", False, type=bool))
+        self.nav.selected.connect(self.tabs.setCurrentIndex)
+        self.nav.theme_toggled.connect(self.set_dark)
+        self.tabs.currentChanged.connect(self.nav.set_current)
+        self.nav.set_current(self.active_tab)
+        content = QWidget()
+        content.setObjectName("Content")
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(24, 12, 22, 12)
+        content_layout.setSpacing(12)
+        content_layout.addWidget(toolbar)
+        content_layout.addWidget(self.recovery_warning)
+        content_layout.addWidget(self.projection_warning)
+        content_layout.addWidget(self.tabs, 1)
         host = QWidget()
         host.setObjectName("Root")
-        layout = QVBoxLayout(host)
-        layout.setContentsMargins(14, 12, 14, 10)
-        layout.setSpacing(10)
-        layout.addWidget(toolbar)
-        layout.addWidget(self.recovery_warning)
-        layout.addWidget(self.projection_warning)
-        layout.addWidget(self.tabs)
+        layout = QHBoxLayout(host)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self.nav)
+        layout.addWidget(content, 1)
         self.setCentralWidget(host)
         self.last_module_index = self.module.currentIndex()
         self.module.currentIndexChanged.connect(self.module_changed)
@@ -279,6 +297,8 @@ class MainWindow(QMainWindow):
             self.theme_action.blockSignals(True)
             self.theme_action.setChecked(bool(dark))
             self.theme_action.blockSignals(False)
+        if hasattr(self, 'nav'):
+            self.nav.set_theme(dark)
         if hasattr(self, 'settings_panel'):
             self.settings_panel.sync_theme(dark)
         self.knowledge.apply_theme()
