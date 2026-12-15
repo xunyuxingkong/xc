@@ -54,11 +54,16 @@ def _sha(path):
     return sha.hexdigest()
 
 
+def _text_sha(path):
+    """Identity hash for text files; CRLF/LF checkout differences are normalized."""
+    return hashlib.sha256(Path(path).read_bytes().replace(b'\r\n', b'\n')).hexdigest()
+
+
 def _manifest_sha(root, pattern):
     sha = hashlib.sha256()
     for path in sorted(Path(root).rglob(pattern)):
         sha.update(str(path.relative_to(root)).replace('\\', '/').encode())
-        sha.update(_sha(path).encode())
+        sha.update(_text_sha(path).encode())
     return sha.hexdigest()
 
 
@@ -73,7 +78,7 @@ def _tree_sha(root):
         if any(part in IGNORE_PARTS for part in relative.parts):
             continue
         sha.update(relative.as_posix().encode())
-        sha.update(_sha(path).encode())
+        sha.update(_text_sha(path).encode())
     return sha.hexdigest()
 
 
@@ -98,7 +103,7 @@ def freeze():
         webengine = 'available'
     except ImportError:
         webengine = 'not installed in this interpreter'
-    config_files = {name: _sha(ROOT / name) for name in CONFIG_FILES if (ROOT / name).is_file()}
+    config_files = {name: _text_sha(ROOT / name) for name in CONFIG_FILES if (ROOT / name).is_file()}
     config_sha = hashlib.sha256(
         '\n'.join(f'{name}:{digest}' for name, digest in sorted(config_files.items())).encode()
     ).hexdigest()
@@ -122,7 +127,7 @@ def freeze():
         'schema_fingerprint': _manifest_sha(ROOT / 'schemas', '*.json'),
         'question_snapshot_id': 'repo-questions-' + _manifest_sha(ROOT / 'questions', '*.jsonl')[:12],
         'question_snapshot_sha256': _manifest_sha(ROOT / 'questions', '*.jsonl'),
-        'taxonomy_sha256': _sha(ROOT / 'knowledge/taxonomy.yaml'),
+        'taxonomy_sha256': _text_sha(ROOT / 'knowledge/taxonomy.yaml'),
         'knowledge_manifest_sha256': _manifest_sha(ROOT / 'knowledge', '*.md'),
         'vault_snapshot_id': 'vault-' + vault_sha[:12],
         'vault_snapshot_sha256': vault_sha,
@@ -254,7 +259,7 @@ def build_fixture(copy_root):
         'papers': list(FIXTURE_PAPERS), 'occurrences': sum(FIXTURE_PAPERS.values()),
         'variations': ['VAR-INT-000001'],
         'description': '仅写入一次性隔离测试副本，不修改源 knowledge/questions',
-        'files_sha256': {str(path.relative_to(copy_root)).replace('\\', '/'): _sha(path)
+        'files_sha256': {str(path.relative_to(copy_root)).replace('\\', '/'): _text_sha(path)
                          for path in written},
     }
 
@@ -1973,7 +1978,7 @@ def report_markdown(manifest, report):
         f"- taxonomy_sha256: `{manifest['taxonomy_sha256']}`",
         f"- knowledge_manifest_sha256: `{manifest['knowledge_manifest_sha256']}`",
         f"- vault_snapshot: `{manifest['vault_snapshot_id']}` / `{manifest['vault_snapshot_sha256']}`"
-        f"（隔离副本一致：{manifest.get('vault_copy_verified')}）",
+        f"（隔离副本一致：{manifest.get('vault_copy_verified')}；文本哈希按 LF 归一化）",
         f"- asset_manifest_sha256: `{manifest['asset_manifest_sha256']}`",
         f"- config_sha256: `{manifest['config_sha256']}`",
         '',
