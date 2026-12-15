@@ -1258,8 +1258,8 @@ def smoke(root, run, manifest):
             raise AssertionError(f'WikiLink 悬空：{len(broken)} 条 ' + repr(broken[:3]))
         paper_note = files['原卷/PAPER-INT-000001.md']
         question_note = files['题目/Q-ORIGINAL-NA-000001.md']
-        if '101' not in paper_note or 'Q-ORIGINAL-NA-000001' not in paper_note:
-            raise AssertionError('原卷笔记缺少题位或题目摘要')
+        if '1. 原卷第 101 题' not in paper_note or '6. 原卷第 106 题' not in paper_note:
+            raise AssertionError('原卷笔记缺少题位或卷面顺序')
         if '[[QR-ENG-01-001]]' not in question_note:
             raise AssertionError('题目笔记缺少知识节点 WikiLink')
         if '[[PAPER-INT-000001|' not in question_note or '原卷第 104 题' not in question_note:
