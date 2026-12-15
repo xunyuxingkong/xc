@@ -45,4 +45,4 @@ A 只在「一次性测试副本」和性能基准副本中补 `source_refs: []`
 2. 重跑 `tests/data`、`tests/desktop`；
 3. 用新的 A/B Commit SHA 重新生成 `integration_run_id` 并复跑联合测试。
 
-修复 Commit：`（待 B 填写）`。
+修复 Commit：`ef813f55d39f9ff4a273e972dcdf253957b06dfa`（B 侧 source_refs 补齐，cherry-pick 后落在本分支；`b-jint-backup` 为原始修复提交 `e1d633e` 的永久备份引用）。
