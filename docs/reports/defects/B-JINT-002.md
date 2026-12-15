@@ -61,4 +61,4 @@ A 未修改 `knowledge/`、`questions/` 下任何正式文件，也未放宽 INT
 2. 重跑联合测试，确认 INT-PAPER-005、INT-OBS-002 通过且无新增悬空 WikiLink；
 3. 用新的 A/B Commit SHA 生成新的 `integration_run_id`。
 
-修复 Commit：待 B 修复后回填。
+修复 Commit：`56829fe19695f02015b2f1d4131a0f636f8583ff`（B 侧修复：按方案 1 将 `Q-ORIGINAL-NA-000007` 主考点迁至现行节点 `GK-SCI-01-002`，`revision` 1→2；同步两节点 `question_ids`、`BOOK-GK-FOUNDATION.yaml` 课程引用；`validate.py` 通过 487/159/134/14/12）。
