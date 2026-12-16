@@ -244,7 +244,7 @@ class MainWindow(QMainWindow):
                            dark=self.settings.value("dark", False, type=bool))
         self.nav.selected.connect(self.tabs.setCurrentIndex)
         self.nav.theme_toggled.connect(self.set_dark)
-        self.tabs.currentChanged.connect(self.nav.set_current)
+        self.tabs.currentChanged.connect(self.sync_nav)
         self.nav.set_current(self.active_tab)
         content = QWidget()
         content.setObjectName("Content")
@@ -450,6 +450,11 @@ class MainWindow(QMainWindow):
         if self.method_panel.isVisible():
             self.method_panel.reload()
 
+    def sync_nav(self, *_):
+        # currentChanged carries the originally requested index; a rejected switch
+        # rolls the stack back inside tab_changed, so always read the live index.
+        self.nav.set_current(self.tabs.currentIndex())
+
     def tab_changed(self, index):
         previous = self.tabs.widget(self.active_tab)
         target = self.tabs.widget(index)
@@ -459,8 +464,11 @@ class MainWindow(QMainWindow):
             self.tabs.blockSignals(True)
             self.tabs.setCurrentIndex(self.active_tab)
             self.tabs.blockSignals(False)
+            self.nav.set_current(self.active_tab)
             if blocked:
                 self.statusBar().showMessage('当前训练题属于尚未交卷的模考。', 8000)
+            elif previous is not target:
+                self.statusBar().showMessage('当前页面的作答尚未保存，已留在原页面。', 8000)
             return
         self.active_tab = index
         if previous is self.practice:

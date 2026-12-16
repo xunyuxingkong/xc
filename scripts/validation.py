@@ -19,6 +19,10 @@ else:
     from catalog import MODULES, NODE_NAME, RECORD_TYPES, knowledge_paths, markdown, module_tree, read_jsonl, record_paths, record_schema
 
 
+# 与 B 侧约定的跨模块主考点白名单：原卷模块保持不变，仅允许常识判断挂政治理论主节点。
+CROSS_MODULE_PRIMARY = frozenset({("general_knowledge", "political_theory")})
+
+
 @dataclass
 class ValidationResult:
     errors: list = field(default_factory=list)
@@ -354,7 +358,8 @@ class ValidationService:
                     error(qid, f"知识引用不存在 {nid}")
                 elif qid not in node["question_ids"]:
                     error(qid, f"知识未反向引用题目 {nid}")
-                if node and nid == q["primary_node_id"] and q["module"] != node["module"]:
+                if (node and nid == q["primary_node_id"] and q["module"] != node["module"]
+                        and (q["module"], node["module"]) not in CROSS_MODULE_PRIMARY):
                     error(qid, "主知识节点模块不一致")
             refs(qid, q["method_ids"], result.methods, "方法")
             refs(qid, q.get("material_ids", []), records["material"], "材料", q["module"])

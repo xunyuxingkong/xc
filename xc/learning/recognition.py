@@ -8,6 +8,10 @@ from ..projections import is_gradable
 from ..repository import canonical
 from .exercises import question_materials
 
+# Keep in sync with scripts/validation.py: a question stays in its source module
+# while only this whitelisted pair may point at another module's primary node.
+CROSS_MODULE_PRIMARY = frozenset({("general_knowledge", "political_theory")})
+
 
 def label_status(question):
     """Use reviewed labels, or original drafts in explicit preview mode."""
@@ -87,14 +91,22 @@ class RecognitionService:
                  self.repo.search("node", module=module, drafts=drafts, limit=-1)}
         questions = self.repo.search("question", module=module, drafts=drafts, limit=-1,
                                      matches=lambda item: bool(label_status(item) and is_gradable(item)
-                                                               and item.get("primary_node_id") in nodes))
+                                                               and item.get("primary_node_id")))
         seen = self.seen.setdefault((module, drafts), set())
         self.rng.shuffle(questions)
         for question in sorted(questions, key=lambda item: item["id"] in seen):
             if not self.can_practice(question["id"]):
                 continue
-            reference = nodes[question["primary_node_id"]]
-            candidates = candidate_nodes(nodes, reference, question.get("related_node_ids"), self.rng)
+            reference = nodes.get(question["primary_node_id"])
+            candidate_nodes_pool = nodes
+            if reference is None:
+                node = self.repo.get("node", question["primary_node_id"], drafts=drafts)
+                if not node or (module, node["meta"]["module"]) not in CROSS_MODULE_PRIMARY:
+                    continue
+                reference = node["meta"]
+                candidate_nodes_pool = {**nodes, reference["id"]: reference}
+            candidates = candidate_nodes(candidate_nodes_pool, reference,
+                                         question.get("related_node_ids"), self.rng)
             if not candidates:
                 continue
             group, materials = question_materials(self.repo, question, drafts=drafts)
@@ -119,8 +131,9 @@ class RecognitionService:
             raise ValueError("本题属于尚未交卷的模考。")
         current = self.repo.get("question", identifier, drafts=drafts)
         reference = self.repo.get("node", question["primary_node_id"], drafts=drafts)
-        if (current != question or not reference or reference["meta"]["module"] != module
-                or question["module"] != module):
+        allowed = (not reference or reference["meta"]["module"] == module
+                   or (module, reference["meta"]["module"]) in CROSS_MODULE_PRIMARY)
+        if current != question or not reference or not allowed or question["module"] != module:
             self.discard()
             raise ValueError("题目或学习范围已变化，请重新抽题。")
         reference_id = question["primary_node_id"]
