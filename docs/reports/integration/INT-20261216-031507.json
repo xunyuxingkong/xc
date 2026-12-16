@@ -1,0 +1,477 @@
+{
+  "version": {
+    "integration_run_id": "INT-20261216-031507",
+    "repository": "xunyuxingkong/xc",
+    "branch": "main",
+    "main_head_sha": "7a4c50e20c2f639cbd12c52e4e04fda1a62f163e",
+    "agent_a_commit_sha": "7a4c50e20c2f639cbd12c52e4e04fda1a62f163e",
+    "agent_a_commit_subject": "feat(agent-a): 跨模块主节点白名单、导航回滚修复与 G1-D1-R4 冻结",
+    "agent_a_commit_paths": [
+      "xc",
+      "tests",
+      "scripts",
+      "schemas"
+    ],
+    "agent_a_worktree_clean": true,
+    "agent_b_commit_sha": "5b613583d889dd9fd6ca38a6488ae0387344f621",
+    "agent_b_commit_subject": "docs(agent-b): 深化 PT-INS-01-001 举措正误（四问判据、真题例与反例）",
+    "agent_b_commit_paths": [
+      "knowledge",
+      "questions"
+    ],
+    "agent_b_worktree_clean": true,
+    "schema_version": 3,
+    "schema_fingerprint": "19d1503cc779b21570369bd1274adeb955161b6e5192f1375561532150f0905d",
+    "question_snapshot_id": "repo-questions-142be9c31b4c",
+    "question_snapshot_sha256": "142be9c31b4c16292741170dba1ce0aa9c471941ae0b6079a3e48f4d1cf16a9d",
+    "taxonomy_sha256": "ce9998e447e6bb4c9723be9c7ea006fc59459f0f0d0cea7ca095df23becd9511",
+    "knowledge_manifest_sha256": "c84c9923c2ed0150fc03cecca993b255c66d4f64862e153d531e541fb113f412",
+    "vault_snapshot_id": "vault-05330f1aa172",
+    "vault_snapshot_sha256": "05330f1aa172d635d619af87643316e3cc3d1611ca4cdc0e2367b29094c0e732",
+    "asset_manifest_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "config_files": {
+      "requirements.txt": "16f17997ef5adc9e25624aad7f8ab03c32bd5305fee0a8379f2833a3313501ac",
+      "requirements-desktop.txt": "34d1665ddcf7cd44b9b002b061471f9ed77dafdad68979ad11e3e7e70f6195c0",
+      "scripts/check_all.py": "7dd4f1656d9480b80df0e21b907032134a4d088db4720661e2fffebd20c757ec",
+      "scripts/joint_integration_run.py": "8fd4f53ed03bf71c8e4fe4daea8d30212147fa5780a108ddc91375c3d80eaa2e",
+      "scripts/benchmark_papers_real.py": "4d86c50ce858ddc710041c707926b56313e3aa72e1a374fc011c9a75277341f7"
+    },
+    "config_sha256": "82806c5c2c85ba136e09a1c528d06bf1bd918c420119429826febd2cd457689a",
+    "test_suite_sha256": "f9ebefe877140a4f75ed408f6b53bf4f751b97009f15f89da1aab7f04ff3f9b8",
+    "os_version": "Windows-11-10.0.26200-SP0",
+    "python_version": "3.13.14",
+    "pyside6_version": "6.8.3",
+    "qt_webengine": "available",
+    "sqlite_version": "3.53.1",
+    "started_at": "2026-12-16T03:15:08.298453+00:00",
+    "executed_by": "Agent A",
+    "frozen_node_count": 159,
+    "fixture_only_repairs": [],
+    "vault_isolated_copy_sha256": "05330f1aa172d635d619af87643316e3cc3d1611ca4cdc0e2367b29094c0e732",
+    "vault_copy_verified": true,
+    "synthetic_fixtures": {
+      "papers": [
+        "PAPER-INT-000001",
+        "PAPER-INT-000002"
+      ],
+      "occurrences": 8,
+      "variations": [
+        "VAR-INT-000001"
+      ],
+      "description": "仅写入一次性隔离测试副本，不修改源 knowledge/questions",
+      "files_sha256": {
+        "knowledge/learning/variations/VAR-INT-000001.yaml": "b68a1d3f6f5df46ee9f5b2c128a3439d740dc1ae89b5db6c7fbe510409aab1f9",
+        "questions/profile/fixture.jsonl": "4952bde0e503ca7e0102ea6cdf43a8685321b2214022d247ae2ff09263d06299",
+        "questions/paper/fixture.jsonl": "50113615e2452f5d4993d5e7acf9da2d1638142d533224128b2459caebe9e672",
+        "questions/occurrence/fixture.jsonl": "04427938f663c2aa9572655d580c29ee45962b8b31a3e34ebbfaadff6b5a8bc1"
+      }
+    },
+    "native_qt_python": "C:\\Users\\XUGU\\AppData\\Local\\Temp\\xc-qtvenv\\Scripts\\python.exe",
+    "qt_platform": "windows",
+    "desktop_screen": [
+      1920,
+      1080
+    ],
+    "desktop_native_seconds": 27.805,
+    "xournalpp": {
+      "path": "D:\\Xournal++\\xournalpp-1.3.8-windows-portable-AMD64\\bin\\xournalpp.exe",
+      "version": "xournalpp 1.3.8 (938bdb8d from /)"
+    },
+    "finished_at": "2026-12-16T03:16:19.204076+00:00",
+    "duration_seconds": 70.906
+  },
+  "cases": [
+    {
+      "case_id": "INT-KB-001",
+      "module": "知识加载",
+      "status": "PASS",
+      "duration_ms": 0.46,
+      "detail": "v2 六模块 / 45 分类 / 103 模型 / 339 节点，ID 唯一"
+    },
+    {
+      "case_id": "INT-KB-002",
+      "module": "知识加载",
+      "status": "PASS",
+      "duration_ms": 19.42,
+      "detail": "159 个节点文件与解析节点一一对应"
+    },
+    {
+      "case_id": "INT-KB-003",
+      "module": "知识加载",
+      "status": "PASS",
+      "duration_ms": 0.1,
+      "detail": "状态分布 deprecated 1 / draft 152 / verified 6"
+    },
+    {
+      "case_id": "INT-KB-004",
+      "module": "知识加载",
+      "status": "PASS",
+      "duration_ms": 1.66,
+      "detail": "134 公式 / 542 规则 ID 唯一，套路引用无悬空"
+    },
+    {
+      "case_id": "INT-KB-005",
+      "module": "知识加载",
+      "status": "PASS",
+      "duration_ms": 34.03,
+      "detail": "421 条来源引用与定位均解析到 67 个登记来源"
+    },
+    {
+      "case_id": "INT-KB-007",
+      "module": "知识加载",
+      "status": "PASS",
+      "duration_ms": 3144.12,
+      "detail": "6 条错误，均含重复 ID 与损坏文件定位"
+    },
+    {
+      "case_id": "INT-LEARN-001",
+      "module": "学习工作台",
+      "status": "PASS",
+      "duration_ms": 42.12,
+      "detail": "六模块节点数 政治理论 6 / 常识判断 19 / 言语理解与表达 17 / 数量关系 55 / 判断推理 45 / 资料分析 16"
+    },
+    {
+      "case_id": "INT-LEARN-002",
+      "module": "学习工作台",
+      "status": "PASS",
+      "duration_ms": 20.84,
+      "detail": "50 条结果均含检索词；空查询 0 条"
+    },
+    {
+      "case_id": "INT-LEARN-003",
+      "module": "学习工作台",
+      "status": "PASS",
+      "duration_ms": 2.28,
+      "detail": "DA-AMT-01-002：2 公式 / 3 规则 / 1 来源"
+    },
+    {
+      "case_id": "INT-LEARN-004",
+      "module": "学习工作台",
+      "status": "PASS",
+      "duration_ms": 34.33,
+      "detail": "2 个关联节点均可打开且反向可追溯"
+    },
+    {
+      "case_id": "INT-LEARN-005",
+      "module": "学习工作台",
+      "status": "PASS",
+      "duration_ms": 3.58,
+      "detail": "正式 0 / 含草稿 158，草稿未伪装为发布"
+    },
+    {
+      "case_id": "INT-KB-006",
+      "module": "知识加载",
+      "status": "PASS",
+      "duration_ms": 9.04,
+      "detail": "2 卷 8 题位全部可追溯到题目、原卷题号与来源行"
+    },
+    {
+      "case_id": "INT-LEARN-006",
+      "module": "学习工作台",
+      "status": "PASS",
+      "duration_ms": 29.87,
+      "detail": "QR-ENG-01-001 → 1 题，当前 Q-ORIGINAL-NA-000001"
+    },
+    {
+      "case_id": "INT-LEARN-007",
+      "module": "学习工作台",
+      "status": "PASS",
+      "duration_ms": 69.43,
+      "detail": "内容/状态变化区分成功；课程进度 1/5 (草稿)"
+    },
+    {
+      "case_id": "INT-PAPER-001",
+      "module": "真题检索",
+      "status": "PASS",
+      "duration_ms": 0.07,
+      "detail": "3 卷按考试类型/地区/年份/场次分组：PAPER-INT-000001=国考/CN-11/2025 年/上午卷, PAPER-INT-000002=省考/CN-44/2024 年/下午卷, PAPER-ORIGINAL-000001=未标注/未标注/未标注/未标注"
+    },
+    {
+      "case_id": "INT-PAPER-002",
+      "module": "真题检索",
+      "status": "PASS",
+      "duration_ms": 20.35,
+      "detail": "2025→['PAPER-INT-000001'] (6 题位)；2024→['PAPER-INT-000002']"
+    },
+    {
+      "case_id": "INT-PAPER-003",
+      "module": "真题检索",
+      "status": "PASS",
+      "duration_ms": 13.86,
+      "detail": "六模块筛选题量 政治理论 1 / 常识判断 1 / 言语理解与表达 1 / 数量关系 7 / 判断推理 1 / 资料分析 1"
+    },
+    {
+      "case_id": "INT-PAPER-004",
+      "module": "真题检索",
+      "status": "PASS",
+      "duration_ms": 2.36,
+      "detail": "QR-CMB-02-001 → 2 题：Q-ORIGINAL-NA-000011, Q-UNVERIFIED-NA-000001"
+    },
+    {
+      "case_id": "INT-PAPER-005",
+      "module": "真题检索",
+      "status": "PASS",
+      "duration_ms": 29.49,
+      "detail": "12 道题主考点与关联知识全部可反查"
+    },
+    {
+      "case_id": "INT-PAPER-006",
+      "module": "真题检索",
+      "status": "PASS",
+      "duration_ms": 5.01,
+      "detail": "8 个题位显示原卷题号：原卷第 101 题, 原卷第 102 题, 原卷第 103 题, 原卷第 104 题, 原卷第 105 题, 原卷第 106 题 等"
+    },
+    {
+      "case_id": "INT-PAPER-007",
+      "module": "真题检索",
+      "status": "PASS",
+      "duration_ms": 7.89,
+      "detail": "8 个题位来源定位可回溯到隔离副本 JSONL 行"
+    },
+    {
+      "case_id": "INT-DRILL-001",
+      "module": "训练与错题",
+      "status": "PASS",
+      "duration_ms": 21.63,
+      "detail": "QR-CMB-02-001 → 2 题（主考点优先）：Q-ORIGINAL-NA-000011, Q-UNVERIFIED-NA-000001"
+    },
+    {
+      "case_id": "INT-DRILL-002",
+      "module": "训练与错题",
+      "status": "PASS",
+      "duration_ms": 98.26,
+      "detail": "Q-ORIGINAL-NA-000001:6→True；Q-ORIGINAL-NA-000001:999999→False；Q-ORIGINAL-NA-000011:C→True；Q-ORIGINAL-NA-000011:B→False"
+    },
+    {
+      "case_id": "INT-DRILL-003",
+      "module": "训练与错题",
+      "status": "PASS",
+      "duration_ms": 26.26,
+      "detail": "提交前公开投影剥离答案/解析/判分；提交后返回解析与参考答案"
+    },
+    {
+      "case_id": "INT-DRILL-004",
+      "module": "训练与错题",
+      "status": "PASS",
+      "duration_ms": 65.24,
+      "detail": "错题集 3 题，与历史错误作答一致；正确答案未记入"
+    },
+    {
+      "case_id": "INT-DRILL-005",
+      "module": "训练与错题",
+      "status": "PASS",
+      "duration_ms": 89.27,
+      "detail": "提示后作答 independent_answer=0、hint_count=1；普通作答无上下文记录，提交后禁止追加提示"
+    },
+    {
+      "case_id": "INT-DRILL-006",
+      "module": "训练与错题",
+      "status": "PASS",
+      "duration_ms": 8.93,
+      "detail": "VAR-INT-000001：节点+2 变式题均解析一致，成员反查与题位关联通过"
+    },
+    {
+      "case_id": "INT-EXAM-001",
+      "module": "模考与统计",
+      "status": "PASS",
+      "duration_ms": 19.86,
+      "detail": "自定义模拟 · 数量关系 · 3 题：Q-ORIGINAL-NA-000005, Q-ORIGINAL-NA-000003, Q-ORIGINAL-NA-000002，剩余 60s"
+    },
+    {
+      "case_id": "INT-EXAM-002",
+      "module": "模考与统计",
+      "status": "PASS",
+      "duration_ms": 1040.41,
+      "detail": "整卷 6 题快照在题库修订与重建索引后保持不变，随后已还原隔离副本"
+    },
+    {
+      "case_id": "INT-EXAM-003",
+      "module": "模考与统计",
+      "status": "PASS",
+      "duration_ms": 62.23,
+      "detail": "自定义模拟 · 言语理解与表达 · 1 题：计时 60s，答案已保存/交卷判对且锁定"
+    },
+    {
+      "case_id": "INT-EXAM-004",
+      "module": "模考与统计",
+      "status": "PASS",
+      "duration_ms": 70.88,
+      "detail": "新仓库/新服务实例恢复场次 ab041ab3… 题位 Q-ORIGINAL-NA-000011 与答案"
+    },
+    {
+      "case_id": "INT-EXAM-005",
+      "module": "模考与统计",
+      "status": "PASS",
+      "duration_ms": 111.84,
+      "detail": "已交卷场次不再出现在未交卷列表，续做位置清空且拒绝编辑"
+    },
+    {
+      "case_id": "INT-EXAM-006",
+      "module": "模考与统计",
+      "status": "PASS",
+      "duration_ms": 20.15,
+      "detail": "9 条学习记录 / 1 模块 / 6 知识点，题次、独立题、正确率、耗时与知识点统计逐项复算一致"
+    },
+    {
+      "case_id": "INT-EXAM-007",
+      "module": "模考与统计",
+      "status": "PASS",
+      "duration_ms": 80.03,
+      "detail": "模块统计仅含目标模块；知识点 6 条计数一致；建议 4 条均限定数量关系"
+    },
+    {
+      "case_id": "INT-OBS-001",
+      "module": "Obsidian",
+      "status": "PASS",
+      "duration_ms": 1437.45,
+      "detail": "183 个投影文件与清单一致：原卷 4, 模块 6, 知识点 158, 索引 2, 题目 13"
+    },
+    {
+      "case_id": "INT-OBS-002",
+      "module": "Obsidian",
+      "status": "PASS",
+      "duration_ms": 0.75,
+      "detail": "193 条 WikiLink 全部可解析，含显示名与原卷题号标签"
+    },
+    {
+      "case_id": "INT-OBS-003",
+      "module": "Obsidian",
+      "status": "PASS",
+      "duration_ms": 29.94,
+      "detail": "题目↔原卷、模块↔节点反向可追踪；知识链接双向 10 项一致"
+    },
+    {
+      "case_id": "INT-OBS-004",
+      "module": "Obsidian",
+      "status": "PASS",
+      "duration_ms": 110.6,
+      "detail": "183 个文件重复导出全部 unchanged，用户笔记保持不变"
+    },
+    {
+      "case_id": "INT-OBS-005",
+      "module": "Obsidian",
+      "status": "PASS",
+      "duration_ms": 2829.18,
+      "detail": "节点修订后 183 个笔记更新（含节点笔记），新增悬空链接 0（既有 B-JINT-002 悬空 0 条未扩散）"
+    },
+    {
+      "case_id": "INT-OBS-006",
+      "module": "Obsidian",
+      "status": "PASS",
+      "duration_ms": 1407.02,
+      "detail": "冲突 1 个路径保留用户原文，其余 182 个笔记正常生成"
+    },
+    {
+      "case_id": "INT-OBS-007",
+      "module": "Obsidian",
+      "status": "PASS",
+      "duration_ms": 1602.28,
+      "detail": "183 个生成笔记从同一索引重建逐字节一致（212de4a9171478bc…），用户笔记不参与"
+    },
+    {
+      "case_id": "INT-BR-001",
+      "module": "备份恢复",
+      "status": "PASS",
+      "duration_ms": 804.17,
+      "detail": "归档 baseline-20261216T031525544200Z.zip 含 226 个文件，覆盖知识/题库/Schema/用户数据库，omit 5 项"
+    },
+    {
+      "case_id": "INT-BR-002",
+      "module": "备份恢复",
+      "status": "PASS",
+      "duration_ms": 35.53,
+      "detail": "226 个归档条目逐字节 SHA256 复核一致"
+    },
+    {
+      "case_id": "INT-BR-003",
+      "module": "备份恢复",
+      "status": "PASS",
+      "duration_ms": 909.66,
+      "detail": "恢复到全新目录 test-root-restored（226 文件），原目录逐字节未变"
+    },
+    {
+      "case_id": "INT-BR-004",
+      "module": "备份恢复",
+      "status": "PASS",
+      "duration_ms": 9.18,
+      "detail": "PRAGMA quick_check=ok；attempts 9 / exams 5 与备份前一致"
+    },
+    {
+      "case_id": "INT-BR-005",
+      "module": "备份恢复",
+      "status": "PASS",
+      "duration_ms": 2183.72,
+      "detail": "恢复后重建索引、检索、作答、模考流程全部可用"
+    },
+    {
+      "case_id": "INT-BR-006",
+      "module": "备份恢复",
+      "status": "PASS",
+      "duration_ms": 60.96,
+      "detail": "SHA256 被篡改与数据库损坏两类归档均被拒绝，且未发布半成品目录"
+    },
+    {
+      "case_id": "INT-XJ-001",
+      "module": "Xournal++",
+      "status": "PASS",
+      "duration_ms": 3281.6,
+      "detail": "Q-ORIGINAL-NA-000001.xopp - Xournal++（Q-ORIGINAL-NA-000001.xopp，208 字节）"
+    },
+    {
+      "case_id": "INT-XJ-002",
+      "module": "Xournal++",
+      "status": "PASS",
+      "duration_ms": 6914.32,
+      "detail": "画笔工具拖拽产生笔画并 Ctrl+S 保存，XML 增长 4974 字符，笔画点数≈140"
+    },
+    {
+      "case_id": "INT-XJ-003",
+      "module": "Xournal++",
+      "status": "PASS",
+      "duration_ms": 3998.61,
+      "detail": "重开仍含笔画且 SHA256 未变；预览 Q-ORIGINAL-NA-000001.png PNG 有效、stale=False"
+    },
+    {
+      "case_id": "INT-XJ-004",
+      "module": "Xournal++",
+      "status": "PASS",
+      "duration_ms": 3298.47,
+      "detail": "两题草稿独立：Q-ORIGINAL-NA-000001.xopp 含笔画，Q-ORIGINAL-NA-000011.xopp 空白且窗口标题正确"
+    },
+    {
+      "case_id": "INT-XJ-005",
+      "module": "Xournal++",
+      "status": "PASS",
+      "duration_ms": 1701.52,
+      "detail": "题位迁入新卷后草稿路径/内容/时间戳哈希不变；重置前留 1 份备份并可恢复笔画"
+    }
+  ],
+  "defects": [],
+  "desktop_checks": [
+    {
+      "name": "Qt 整卷模考作答/交卷/续做",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "真实 windows 平台 Qt 窗口交互通过"
+    },
+    {
+      "name": "Qt 原卷树与题位浏览",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "真实 windows 平台 Qt 窗口交互通过"
+    },
+    {
+      "name": "Qt 键盘作答自动保存与重启续做",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "真实 windows 平台 Qt 窗口交互通过"
+    },
+    {
+      "name": "Qt 原生窗口显示与渲染",
+      "status": "PASS",
+      "duration_ms": 0.0,
+      "detail": "真实 windows 平台 Qt 窗口交互通过"
+    }
+  ],
+  "conclusion": "PASS"
+}
