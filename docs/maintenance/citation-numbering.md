@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `number_basis` | 当前数字依据哪一种编号 | `original_number` / `source_order` / `unknown` |
 | `source_number` | 上游来源中印出的序号，原样保存 | 字符串；不得改写成推算题号 |
-| `original_number`（待 A 契约确认） | 官方原卷题号；仅在核对原卷后填写 | 字符串或空 |
+| `original_number`（A 已确认契约，2026-12-15） | 官方原卷题号；仅在核对原卷后填写 | 字符串（1–32 字符）或空 |
 
 本批 64 套卷的实际情况：
 
@@ -16,6 +16,8 @@
 - 原卷题号已核对 **0 处**；
 - 163 处来源明确未收录原卷题号，1 处来源未给题号基准，标 `unknown`，不得补猜；
 - 因此 `#70`、`来源序号 70` 只表示上游连续序号，不得写成「原卷第 70 题」。
+
+> 契约状态（2026-12-16 同步）：A 侧已确认 `original_number` 为 occurrence 的可选字段（`schemas/occurrence.schema.json`，string|null，1–32 字符），并在校验中规定 `number_basis=original_number` 时 `source_number` 须为字符串；非原卷依据下 `original_number` 若与 `source_number` 相同会报「来源序号不能作为原卷题号」。因此本批两套卷全部 `number_basis=source_order`、不填 `original_number`，知识节点引用行继续写「原卷题号：未收录」，不得为「填满字段」而回填上游序号。
 
 ## 2. 引用行格式
 
