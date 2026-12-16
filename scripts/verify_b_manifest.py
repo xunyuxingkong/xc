@@ -91,11 +91,17 @@ def verify_files(manifest_dir, root, manifest, errors):
         if name not in files:
             errors.append({"code": "manifest_file_unlisted", "message": f"manifest.files 缺少 {name}"})
     checked = 0
-    for relative, expected in sorted(files.items()):
+    valid_entries = []
+    for relative, expected in files.items():
+        if not isinstance(relative, str) or not relative.strip():
+            errors.append({"code": "manifest_file_invalid", "message": f"manifest.files 文件键无效：{relative!r}"})
+            continue
+        valid_entries.append((relative, expected))
+    for relative, expected in sorted(valid_entries, key=lambda item: item[0]):
         if not isinstance(expected, dict):
             errors.append({"code": "manifest_file_invalid", "message": f"{relative} 条目不是对象"})
             continue
-        base = root if str(relative).startswith(("knowledge/", "schemas/")) else manifest_dir
+        base = root if relative.startswith(("knowledge/", "schemas/")) else manifest_dir
         try:
             path = safe_path(base, relative)
         except ValueError as error:
@@ -112,7 +118,10 @@ def verify_files(manifest_dir, root, manifest, errors):
         if "bytes" in expected and (type(expected["bytes"]) is not int or expected["bytes"] != len(data)):
             errors.append({"code": "file_size_mismatch",
                            "message": f"{relative} 大小 {len(data)} 与清单 {expected['bytes']} 不一致"})
-        if expected.get("sha256") != hashlib.sha256(data).hexdigest():
+        sha_expected = expected.get("sha256")
+        if not isinstance(sha_expected, str) or not SHA256_PATTERN.fullmatch(sha_expected):
+            errors.append({"code": "manifest_file_invalid", "message": f"{relative} sha256 字段无效"})
+        elif sha_expected != hashlib.sha256(data).hexdigest():
             errors.append({"code": "file_hash_mismatch", "message": f"{relative} SHA256 与清单不一致"})
         checked += 1
     return checked
@@ -152,7 +161,11 @@ def verify_nodes(manifest_dir, root, manifest, errors):
         if not node_path.is_file():
             errors.append({"code": "node_file_missing", "message": f"节点 {node_id} 文件不存在：{relative}"})
             continue
-        data = node_path.read_bytes()
+        try:
+            data = node_path.read_bytes()
+        except OSError as error:
+            errors.append({"code": "node_file_unreadable", "message": f"节点 {node_id} 读取失败：{error}"})
+            continue
         if hashlib.sha256(data).hexdigest() != record.get("file_sha256"):
             errors.append({"code": "node_file_hash_mismatch", "message": f"节点 {node_id} 文件哈希与记录不一致"})
         try:
@@ -207,8 +220,6 @@ def verify_slots(manifest_dir, manifest, node_map, errors):
         number = row["number"]
         if not isinstance(question_key, str) or not question_key.strip():
             errors.append({"code": "slot_field_invalid", "message": f"第 {index} 行 question_key 为空"})
-        elif question_key in seen_questions:
-            errors.append({"code": "slot_duplicate", "message": f"题目标识重复：{question_key}"})
         else:
             seen_questions.add(question_key)
         if not isinstance(paper_key, str) or not paper_key.strip():

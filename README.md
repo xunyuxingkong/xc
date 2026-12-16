@@ -1,6 +1,8 @@
 # 行测研习室
 
-项目当前以 [v4.0.1 统一架构](docs/roadmap/xc_architecture_v4.0.1_unified.md) 为唯一实施依据，形态为全行测独立桌面客户端。[v2.0 架构](docs/decisions/xc_architecture_v2.0.md)、[v1.1](xingce_project_design_v1.1.md) 和 HTML 原型是历史设计参考，与 v4.0.1 冲突时以 v4.0.1 为准。目前六模块共有 29 个知识草稿、12 道题目草稿及一份原创模拟样卷，其中 16 个数量关系草稿由两份 PDF 讲义整理而来。在桌面端开启「查看待审核内容」可体验这些内容。迁移期的离线网页与草稿服务已按设计废弃并移除，正式形态只有 Qt 客户端。
+项目当前以 [v4.0.1 统一架构](docs/roadmap/xc_architecture_v4.0.1_unified.md) 为唯一实施依据，形态为全行测独立桌面客户端。[v2.0 架构](docs/decisions/xc_architecture_v2.0.md)、[v1.1](xingce_project_design_v1.1.md) 和 HTML 原型是历史设计参考，与 v4.0.1 冲突时以 v4.0.1 为准。迁移期的离线网页与草稿服务已按设计废弃并移除，正式形态只有 Qt 客户端。
+
+统计口径见[当前内容](#当前内容)：截至契约 `G1-D1-R4`，公开树为 **487 个分类 / 159 个知识节点文件 / 14 个通用方法 / 12 道题目草稿**。这里的「知识节点文件」指 `knowledge/` 下全部已建节点（含各模块笔记与原创样例），「题目草稿」指 `questions/` 下可经结构校验的题目记录；二者多数仍为 `draft` 状态，需在桌面端开启「查看待审核内容」才可见，均不代表人工审核通过或官方认证。真实真题、答案、机构解析、原图及用户学习记录属于私有或受限资料，不随公开树统计、也不提交到本仓库；隔离导入只在仓库外的私有资料根进行。
 
 ## 启动桌面客户端
 
@@ -46,11 +48,12 @@ python scripts/xournal_link_check.py --root <资料根目录> --data-dir <数据
 
 ## 当前内容
 
-- `knowledge/taxonomy.yaml` 是分类权威来源；`candidate` 仅表示目录候选，`draft` 表示已有草稿，不代表审核通过。
-- `knowledge/quantitative/` 保存 23 个知识草稿（7 个原创或项目整理、16 个由 PDF 讲义整理）；`knowledge/methods/` 保存 14 个通用方法草稿。
-- `questions/` 包含 1 道来源未核实的整理题和 11 道原创练习。整理题依据设计文档，题意中的直接返回及双向同耗时是整理假设。
-- `schemas/` 定义分类、知识 front matter 和题目格式；`templates/` 提供新增模板。
-- `scripts/validate.py` 检查格式、ID、状态、主要引用和题目基本约束；`scripts/report.py` 从源文件输出分类统计和公式索引，不另存权威副本。
+- `knowledge/taxonomy.yaml` 是分类权威来源（当前 487 个分类）；`candidate` 仅表示目录候选，`draft` 表示已有草稿，不代表审核通过。
+- `knowledge/` 六模块合计 **159 个知识节点文件**（含数量关系中由 PDF 讲义整理的样例与其余模块笔记）；`knowledge/methods/` 保存 **14 个通用方法草稿**。旧文中的「29 个知识草稿」仅指早期数量关系样例子集，不等于全部节点数，已按当前口径更正。
+- `questions/` 包含 **12 道题目草稿**（1 道来源未核实的整理题和 11 道原创练习）。整理题依据设计文档，题意中的直接返回及双向同耗时是整理假设。
+- `schemas/` 定义分类、知识 front matter 和题目格式；`templates/` 提供新增模板。跨模块主节点仅允许「常识判断 → 政治理论」单向白名单，题位模块始终与原卷一致（见决策 0038）。
+- `scripts/validate.py` 检查格式、ID、状态、主要引用和题目基本约束；`scripts/report.py` 从源文件输出分类统计和公式索引，不另存权威副本。交互契约版本为 `G1-D1-R4`（见 `snapshots/contracts/`），R3 及更早版本保留为历史，不覆盖。
+- `scripts/verify_b_manifest.py` 只读校验 Agent B 的交付清单（节点/题位映射、跨模块标记与摘要），`scripts/verify_learning_chain.py` 在隔离资料根预演真实学习链路；二者都不写正式资料根、不打印题目正文。
 - `tests/math/` 独立枚举验证同和值特殊公式；自动测试通过不等于人工审核或证明所有适用条件。
 
 ## 环境与命令

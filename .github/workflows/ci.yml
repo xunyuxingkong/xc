@@ -1,0 +1,86 @@
+name: XC software regression
+
+# A-N06: automated software checks only. This workflow never imports private
+# batches, never writes a formal data root, and never touches question/knowledge
+# content owned by Agent B. Windows-native Qt interaction, Xournal++ docking and
+# Obsidian GUI are NOT covered here and are reported separately by humans.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xc-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-desktop.txt
+
+      - name: Report toolchain versions
+        run: |
+          python --version
+          python -m pip --version
+          python -c "import PySide6, yaml, jsonschema, markdown_it; print('PySide6', PySide6.__version__, 'Qt', __import__('PySide6.QtCore', fromlist=['qVersion']).qVersion())"
+
+      - name: Structure validation (validate.py)
+        run: python scripts/validate.py
+
+      - name: Contract package + target root (G1-D1-R4)
+        # With --root this checks both package integrity and adaptation to the
+        # current data root (schema/taxonomy/ID/method/source digests), not just
+        # the package in isolation.
+        run: python scripts/contract_package.py verify --package snapshots/contracts/g1-d1-r4 --root .
+
+      - name: Data tests
+        run: python -m unittest discover -s tests/data -v
+
+      # verify_b_manifest / verify_learning_chain are read-only tools for private
+      # isolated roots and are not run in public CI: no private manifest is present
+      # in the public tree. Their unit tests still run in the data suite above.
+
+      - name: Math tests
+        run: python -m unittest discover -s tests/math -v
+
+      - name: Desktop tests (Qt offscreen)
+        run: python -m unittest discover -s tests/desktop -v
+
+      - name: Desktop smoke (Qt offscreen)
+        run: |
+          d="$(mktemp -d)"
+          QT_QPA_PLATFORM=offscreen python -m xc --smoke --data-dir "$d"
+
+      - name: Report environment gaps
+        if: always()
+        run: |
+          echo "NOT_RUN (environment): Windows-native Qt interaction, Xournal++ native editing/docking, Obsidian GUI, clean-machine installation."
+          echo "These require a Windows desktop and are recorded by humans, not treated as CI skips."
+
+  toolchain-note:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Scope note
+        run: echo "A-N06 CI runs software regression only; no private data, no formal-root writes."

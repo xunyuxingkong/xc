@@ -239,8 +239,8 @@ class HandoffManifestTests(unittest.TestCase):
     def test_rejects_duplicate_and_incomplete_slot_rows(self):
         rows = [
             slot("Q-DUP-001"),
-            slot("Q-DUP-001", number=2),
-            slot("Q-DUP-001", number=1, paper_key="PAPER-CHECK-002"),
+            slot("Q-DUP-001", number=1),
+            slot("Q-OTHER-001", number=1),
             slot("Q-DUP-001", number=3, answer=()),
             slot("Q-DUP-001", number=4, answer=[""]),
             slot("Q-DUP-001", number=5, content_sha256="xyz"),
@@ -291,6 +291,60 @@ class HandoffManifestTests(unittest.TestCase):
         self.write_handoff(nodes=nodes)
         report = verify_manifest(self.handoff, self.root)
         self.assertIn("node_file_invalid", self.codes(report))
+
+    def test_allows_canonical_question_reuse_across_papers_and_slots(self):
+        rows = [
+            slot("Q-SHARED-001", paper_key="PAPER-A", number=1),
+            slot("Q-SHARED-001", paper_key="PAPER-B", number=1),
+            slot("Q-SHARED-001", paper_key="PAPER-A", number=2),
+        ]
+        self.write_handoff(rows=rows)
+        report = verify_manifest(self.handoff, self.root)
+        self.assertTrue(report["ok"], report["errors"])
+        self.assertEqual(report["slots"], 3)
+        self.assertEqual(report["distinct_questions"], 1)
+        self.assertEqual(report["distinct_papers"], 2)
+
+    def test_rejects_duplicate_paper_number_slot_for_same_or_different_question(self):
+        for second_key in ("Q-SHARED-001", "Q-DIFFERENT-002"):
+            with self.subTest(second_key=second_key):
+                rows = [
+                    slot("Q-SHARED-001", paper_key="PAPER-A", number=1),
+                    slot(second_key, paper_key="PAPER-A", number=1),
+                ]
+                self.write_handoff(rows=rows)
+                report = verify_manifest(self.handoff, self.root)
+                self.assertFalse(report["ok"])
+                self.assertIn("slot_duplicate", self.codes(report))
+
+    def test_rejects_invalid_manifest_file_keys_and_entries_without_crashing(self):
+        self.write_handoff()
+        manifest_path = self.handoff / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["files"][""] = {"sha256": "0" * 64, "bytes": 0}
+        manifest["files"]["bad_entry"] = "not-an-object"
+        manifest["files"]["nodes.jsonl"]["sha256"] = "not-a-sha"
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+        report = verify_manifest(self.handoff, self.root)
+        self.assertFalse(report["ok"])
+        self.assertIn("manifest_file_invalid", self.codes(report))
+
+        # Direct dict with integer / None keys (in-memory caller or YAML/Python dict)
+        from scripts.verify_b_manifest import verify_files
+        errors = []
+        verify_files(self.handoff, self.root, {"files": {1: {}, None: {}, "": {}, "nodes.jsonl": []}}, errors)
+        self.assertTrue(any(e["code"] == "manifest_file_invalid" for e in errors))
+
+    def test_rejects_backslash_and_drive_paths(self):
+        self.write_handoff(files={
+            "nodes.jsonl": {"sha256": "0" * 64, "bytes": 1},
+            "slot_map.jsonl": {"sha256": "0" * 64, "bytes": 1},
+            "sub\\escape.txt": {"sha256": "0" * 64, "bytes": 1},
+            "C:/abs.txt": {"sha256": "0" * 64, "bytes": 1},
+        })
+        report = verify_manifest(self.handoff, self.root)
+        self.assertFalse(report["ok"])
+        self.assertIn("unsafe_path", self.codes(report))
 
 
 if __name__ == "__main__":
