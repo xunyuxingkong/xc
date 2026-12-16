@@ -123,6 +123,50 @@ class AssetBatchTests(unittest.TestCase):
         self.write_jsonl("assets.jsonl", assets if assets is not None else [
             asset(ASSET_SHARED, "a2/shared.png"), asset(ASSET_OPTION, "a2/option.png")])
 
+    def test_multiple_encoded_formats_roundtrip(self):
+        # Encoded 1x1 samples keep this test independent of installed image codecs.
+        samples = {
+            "jpeg": base64.b64decode(
+                "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4n"
+                "ICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIy"
+                "MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAA"
+                "AAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABQf/xAAUEQEA"
+                "AAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCOALiMf//Z"),
+            "gif": base64.b64decode(
+                "R0lGODdhAQABAIEAAAAA/wAAAAAAAAAAACwAAAAAAQABAAAIBAABBAQAOw=="),
+            "webp": base64.b64decode(
+                "UklGRjoAAABXRUJQVlA4IC4AAACQAQCdASoBAAEAAUAmJaACdLoAA5gA/vtV4/+lwf/S4P/pcH/pcH8bss4b"
+                "pAAA"),
+        }
+        self.seed()
+        path = self.batch / "manifest.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        records = []
+        expected = {}
+        manifest["assets"] = []
+        for index, ext in enumerate(("jpg", "jpeg", "webp", "gif"), 1):
+            fmt = "jpeg" if ext == "jpg" else ext
+            data = samples[fmt]
+            identifier = f"ASSET-BATCH-{index:03d}"
+            filename = f"sample{index}.{ext}"
+            digest = hashlib.sha256(data).hexdigest()
+            (self.batch / "images" / filename).write_bytes(data)
+            manifest["assets"].append({"source": "images/" + filename,
+                                       "target": "questions/assets/a2/" + filename,
+                                       "sha256": digest})
+            record = asset(identifier, "a2/" + filename, media_type="image/" + fmt)
+            record["sha256"] = digest
+            records.append(record)
+            expected[identifier] = data
+        self.write_jsonl("assets.jsonl", records)
+        self.write_manifest(manifest["files"], manifest["assets"])
+        changes, originals, _ = prepare(self.root, self.batch)
+        apply(self.root, changes, originals, validate_candidate=True)
+        repo = Repository(self.root, self.root / "data/index.sqlite3")
+        self.assertEqual(repo.refresh().errors, ())
+        for identifier, data in expected.items():
+            self.assertEqual(repo.verified_asset(identifier)[2], data)
+
     def test_batch_imports_shared_material_and_image_options(self):
         self.seed()
         changes, originals, report = prepare(self.root, self.batch)

@@ -3,6 +3,8 @@ import json
 from contextlib import closing
 import shutil
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +15,7 @@ from scripts.import_batch import FORMAT, prepare
 from scripts.migrate_v1_to_v2 import apply
 from scripts.validation import ValidationService
 from xc.exams import ExamService
-from xc.file_transactions import pending
+from xc.file_transactions import pending, rollback
 from xc.repository import Repository
 from xc.training import TrainingService
 
@@ -52,6 +54,70 @@ class BatchAtomicTests(unittest.TestCase):
         return {path.relative_to(self.root).as_posix(): path.read_bytes()
                 for path in sorted(self.root.rglob("*"))
                 if path.is_file() and "data" not in path.relative_to(self.root).parts}
+
+    def run_crash(self, body):
+        result = subprocess.run([sys.executable, "-c", """
+import os, sys
+from pathlib import Path
+from scripts import migrate_v1_to_v2 as migration
+from scripts.import_batch import prepare
+from xc.repository import Repository
+root, batch = map(Path, sys.argv[1:])
+""" + body, str(self.root), str(self.batch)], cwd=ROOT, timeout=180,
+                                capture_output=True)
+        self.assertEqual(result.returncode, 73, result.stderr)
+
+    def test_crash_after_replace_allows_explicit_recovery_and_retry(self):
+        self.seed_batch()
+        before = self.snapshot_content()
+        self.run_crash("""
+changes, originals, _ = prepare(root, batch)
+replace = migration.replace
+def interrupt(path, data):
+    replace(path, data)
+    os._exit(73)
+migration.replace = interrupt
+migration.apply(root, changes, originals, validate_candidate=True)
+""")
+        directory = self.root / "data/file-transactions"
+        transactions = pending(directory)
+        self.assertEqual(len(transactions), 1)
+        self.assertNotEqual(self.snapshot_content(), before)
+        self.assertEqual(rollback(self.root, directory, transactions[0][0]), [])
+        self.assertEqual(pending(directory), [])
+        self.assertEqual(self.snapshot_content(), before)
+        changes, originals, _ = prepare(self.root, self.batch)
+        apply(self.root, changes, originals, validate_candidate=True)
+        self.assertEqual(ValidationService(self.root).validate().errors, [])
+
+    def test_crash_before_index_commit_preserves_previous_snapshot(self):
+        self.seed_batch()
+        repo = Repository(self.root, self.root / "data/index.sqlite3")
+        old = repo.refresh()
+        self.assertFalse(old.errors)
+        questions = repo.search("question", drafts=True, limit=-1)
+        changes, originals, _ = prepare(self.root, self.batch)
+        apply(self.root, changes, originals, validate_candidate=True)
+        self.run_crash("""
+import sqlite3
+connect = sqlite3.connect
+def traced(*args, **kwargs):
+    conn = connect(*args, **kwargs)
+    def trace(sql):
+        if sql.startswith("INSERT OR REPLACE INTO metadata"):
+            os._exit(73)
+    conn.set_trace_callback(trace)
+    return conn
+sqlite3.connect = traced
+Repository(root, root / "data/index.sqlite3").refresh(full=True)
+""")
+        with closing(sqlite3.connect(repo.database)) as conn:
+            self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            revision = conn.execute("SELECT value FROM metadata WHERE key='revision'").fetchone()[0]
+            self.assertEqual(json.loads(revision), old.revision)
+        self.assertEqual(repo.search("question", drafts=True, limit=-1), questions)
+        self.assertEqual(repo.refresh(full=True).revision, old.revision + 1)
+        self.assertGreater(len(repo.search("question", drafts=True, limit=-1)), len(questions))
 
     def test_disk_write_failure_mid_apply_rolls_back_and_clears_journal(self):
         self.seed_batch()
