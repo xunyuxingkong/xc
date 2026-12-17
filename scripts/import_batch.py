@@ -215,7 +215,20 @@ def prepare(root, directory):
         originals[target] = path.read_bytes() if path.exists() else None
         return target
 
-    for kind, name in sorted(files.items()):
+    # A kind may declare several files (strategy/variation are one YAML
+    # declaration per file, so a batch needs a list to carry more than one).
+    declared = []
+    for kind, names in sorted(files.items()):
+        if isinstance(names, str):
+            names = [names]
+        if not isinstance(names, list) or not names or not all(
+                isinstance(name, str) and name for name in names):
+            raise ValueError(f"批次清单 files.{kind} 必须是文件名或非空文件名数组")
+        if len(names) != len(set(names)):
+            raise ValueError(f"批次清单 files.{kind} 包含重复文件名")
+        declared.extend((kind, name) for name in names)
+
+    for kind, name in declared:
         if kind in YAML_FOLDERS:
             path = _batch_file(directory, name)
             item = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
@@ -238,7 +251,8 @@ def prepare(root, directory):
             _check_record(kind, item, where, seen, existing.get(kind, set()))
             if kind == "question":
                 needs_review |= not original_question(item)
-                for nid in [item["primary_node_id"], *item.get("related_node_ids", [])]:
+                for nid in [n for n in [item.get("primary_node_id"),
+                                        *item.get("related_node_ids", [])] if n]:
                     node = current.nodes.get(nid)
                     if not node:
                         raise ValueError(f"{where}：知识节点不存在 {nid}")
@@ -251,8 +265,11 @@ def prepare(root, directory):
             lines.append(_json_line(item))
         if kind == "source":
             continue
-        target = reserve(f"questions/{JSONL_FOLDERS[kind]}/{batch_id}.jsonl")
-        changes[target] = (originals[target] or b"") + "".join(lines).encode("utf-8")
+        target = f"questions/{JSONL_FOLDERS[kind]}/{batch_id}.jsonl"
+        if target not in changes:
+            reserve(target)
+            changes[target] = originals[target] or b""
+        changes[target] += "".join(lines).encode("utf-8")
         counts[kind] = counts.get(kind, 0) + len(records)
 
     if sources:

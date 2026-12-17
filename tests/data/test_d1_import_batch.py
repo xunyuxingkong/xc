@@ -241,6 +241,33 @@ class BatchImportTests(unittest.TestCase):
             self.assertEqual(item["action"], "modify" if item["before"] else "create")
             self.assertEqual(len(item["after"]), 64)
 
+    def test_batch_carries_multiple_strategy_and_variation_declarations(self):
+        self.seed(files={"strategy": ["STR-BATCH-001.yaml", "STR-BATCH-002.yaml"],
+                         "variation": ["VAR-BATCH-001.yaml", "VAR-BATCH-002.yaml"]})
+        for index in (1, 2):
+            strategy = {"schema_version": 1, "id": f"STR-BATCH-00{index}",
+                        "module": "quantitative", "title": f"合成套路{index}",
+                        "method_ids": ["M-001"], "node_ids": ["QR-ENG-01-001"],
+                        "reference_ids": ["F-ENG-01-001-01"], "conditions": ["合成条件"],
+                        "exclusions": [], "steps": ["合成步骤"], "counterexamples": [],
+                        "source_refs": [], "status": "draft", "version": 1}
+            (self.batch / f"STR-BATCH-00{index}.yaml").write_text(
+                yaml.safe_dump(strategy, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            variation = {"schema_version": 1, "id": f"VAR-BATCH-00{index}",
+                         "module": "quantitative", "title": f"合成变式{index}",
+                         "origin": "original",
+                         "members": [{"kind": "question", "id": "Q-ORIGINAL-NA-000011",
+                                      "relation": "original", "note": None},
+                                     {"kind": "node", "id": "QR-CMB-02-001",
+                                      "relation": "variant", "note": None}],
+                         "changed_conditions": ["合成变化"], "source_refs": [],
+                         "status": "draft", "version": 1}
+            (self.batch / f"VAR-BATCH-00{index}.yaml").write_text(
+                yaml.safe_dump(variation, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        _, _, report = prepare(self.root, self.batch)
+        self.assertEqual(report["counts"]["strategy"], 2)
+        self.assertEqual(report["counts"]["variation"], 2)
+
     def test_dry_run_plan_validates_as_a_whole(self):
         self.seed()
         changes, originals, _ = prepare(self.root, self.batch)

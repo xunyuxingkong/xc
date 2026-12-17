@@ -21,7 +21,8 @@ from scripts.catalog import MODULES  # noqa: E402
 from scripts.validation import CROSS_MODULE_PRIMARY  # noqa: E402
 
 HANDOFF_FILES = ("nodes.jsonl", "slot_map.jsonl")
-BASIS_VALUES = frozenset({"rule", "slot_override", "cross_module_politics"})
+BASIS_VALUES = frozenset({"rule", "slot_override", "cross_module_politics", "unclassified"})
+CLASSIFICATION_VALUES = frozenset({"classified", "unclassified"})
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 REQUIRED_ROW_FIELDS = ("paper_key", "number", "question_key", "module", "primary_node_id",
                        "basis", "matched_label", "answer_status", "content_sha256")
@@ -209,6 +210,7 @@ def verify_slots(manifest_dir, manifest, node_map, errors):
     seen_questions = set()
     seen_slots = set()
     used_nodes = set()
+    unclassified_rows = 0
     for index, row in enumerate(rows, 1):
         missing = [field for field in REQUIRED_ROW_FIELDS if field not in row]
         if missing:
@@ -243,7 +245,32 @@ def verify_slots(manifest_dir, manifest, node_map, errors):
         if basis == "slot_override" and (not isinstance(row.get("override_reason"), str)
                                          or not row["override_reason"].strip()):
             errors.append({"code": "override_reason_missing", "message": f"第 {index} 行 slot_override 缺少理由"})
+        # R5: a slot whose source gave no tested-point label is delivered
+        # explicitly as unclassified (primary_node_id null, basis
+        # "unclassified", matched_label may be empty); never guess a node.
+        classification = row.get("classification_status", "classified")
+        if classification not in CLASSIFICATION_VALUES:
+            errors.append({"code": "slot_classification_invalid",
+                           "message": f"第 {index} 行 classification_status 无效：{classification}"})
+            classification = "classified"
+        unclassified = classification == "unclassified"
+        if unclassified:
+            unclassified_rows += 1
+            if row["primary_node_id"] is not None:
+                errors.append({"code": "slot_classification_mismatch",
+                               "message": f"第 {index} 行 unclassified 但 primary_node_id 非空"})
+            if basis != "unclassified":
+                errors.append({"code": "slot_classification_mismatch",
+                               "message": f"第 {index} 行 unclassified 但 basis 不是 unclassified"})
+            if row.get("cross_module") is True:
+                errors.append({"code": "slot_classification_mismatch",
+                               "message": f"第 {index} 行 unclassified 但 cross_module 为真"})
+        elif basis == "unclassified":
+            errors.append({"code": "slot_classification_mismatch",
+                           "message": f"第 {index} 行 basis 为 unclassified 但未声明 classification_status"})
         for field in ("primary_node_id", "matched_label", "answer_status"):
+            if unclassified and field in ("primary_node_id", "matched_label"):
+                continue
             if not isinstance(row[field], str) or not row[field].strip():
                 errors.append({"code": "slot_field_invalid", "message": f"第 {index} 行 {field} 为空"})
         if not isinstance(row["content_sha256"], str) or not SHA256_PATTERN.fullmatch(row["content_sha256"]):
@@ -294,8 +321,11 @@ def verify_slots(manifest_dir, manifest, node_map, errors):
         errors.append({"code": "count_mismatch", "message": "override 与实际覆盖题位数不一致"})
     if counts.get("mapped") != mapped:
         errors.append({"code": "count_mismatch", "message": f"mapped {mapped} 与清单 {counts.get('mapped')} 不一致"})
-    if counts.get("slot_with_label") != mapped:
-        errors.append({"code": "count_mismatch", "message": "slot_with_label 与 slot_map 行数不一致"})
+    if counts.get("slot_with_label") != mapped - unclassified_rows:
+        errors.append({"code": "count_mismatch",
+                       "message": "slot_with_label 与 slot_map 已分类行数不一致"})
+    if "unclassified" in counts and counts["unclassified"] != unclassified_rows:
+        errors.append({"code": "count_mismatch", "message": "unclassified 与实际未分类题位数不一致"})
     if counts.get("slot_empty_label") is not None and counts.get("slots_total") is not None:
         if mapped + counts["slot_empty_label"] != counts["slots_total"]:
             errors.append({"code": "count_mismatch", "message": "slots_total 与 mapped + slot_empty_label 不一致"})
@@ -308,7 +338,8 @@ def verify_slots(manifest_dir, manifest, node_map, errors):
     for field in ("node_missing", "no_rule"):
         if field in counts and counts[field] not in (0, None):
             errors.append({"code": "count_mismatch", "message": f"清单 {field}={counts[field]}，存在未映射项"})
-    return {"slots": len(rows), "basis": dict(basis_counts), "cross_module": cross_rows,
+    return {"slots": len(rows), "unclassified": unclassified_rows,
+            "basis": dict(basis_counts), "cross_module": cross_rows,
             "distinct_questions": len(seen_questions), "distinct_papers": len({p for p, _ in seen_slots}),
             "distinct_primary_nodes": len(used_nodes)}
 

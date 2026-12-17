@@ -347,5 +347,33 @@ class HandoffManifestTests(unittest.TestCase):
         self.assertIn("unsafe_path", self.codes(report))
 
 
+    def test_accepts_explicit_unclassified_slot_r5(self):
+        rows = [
+            slot("Q-CHECK-001"),
+            slot("Q-CHECK-060", number=60, primary=None, basis="unclassified",
+                 classification_status="unclassified", matched_label=None),
+        ]
+        self.write_handoff(rows=rows, counts={"slot_with_label": 1, "unclassified": 1})
+        report = verify_manifest(self.handoff, self.root)
+        self.assertTrue(report["ok"], report["errors"])
+        self.assertEqual(report["unclassified"], 1)
+        self.assertEqual(report["basis"], {"rule": 1, "unclassified": 1})
+
+    def test_rejects_null_primary_without_unclassified_declaration(self):
+        rows = [slot("Q-CHECK-060", number=60, primary=None, matched_label=None)]
+        self.write_handoff(rows=rows, counts={"slot_with_label": 0})
+        report = verify_manifest(self.handoff, self.root)
+        self.assertFalse(report["ok"])
+        self.assertIn("slot_field_invalid", self.codes(report))
+
+    def test_rejects_unclassified_slot_with_primary_node(self):
+        rows = [slot("Q-CHECK-060", number=60, basis="unclassified",
+                     classification_status="unclassified", matched_label=None)]
+        self.write_handoff(rows=rows, counts={"slot_with_label": 0, "unclassified": 1})
+        report = verify_manifest(self.handoff, self.root)
+        self.assertFalse(report["ok"])
+        self.assertIn("slot_classification_mismatch", self.codes(report))
+
+
 if __name__ == "__main__":
     unittest.main()

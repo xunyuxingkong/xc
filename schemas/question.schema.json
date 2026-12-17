@@ -169,7 +169,10 @@
       ]
     },
     "primary_node_id": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "minLength": 1
     },
     "related_node_ids": {
@@ -384,6 +387,13 @@
         "additionalProperties": false
       },
       "uniqueItems": true
+    },
+    "classification_status": {
+      "enum": [
+        "classified",
+        "unclassified"
+      ],
+      "description": "R5: unclassified = source gives no tested-point label; primary_node_id must be null. Absent means classified (pre-R5 records)."
     }
   },
   "required": [
@@ -498,6 +508,55 @@
             "minItems": 1
           }
         }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "classification_status": {
+            "const": "unclassified"
+          }
+        },
+        "required": [
+          "classification_status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "primary_node_id": {
+            "const": null
+          },
+          "related_node_ids": {
+            "maxItems": 0
+          },
+          "status": {
+            "not": {
+              "const": "published"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "primary_node_id": {
+            "const": null
+          }
+        },
+        "required": [
+          "primary_node_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "classification_status": {
+            "const": "unclassified"
+          }
+        },
+        "required": [
+          "classification_status"
+        ]
       }
     }
   ]

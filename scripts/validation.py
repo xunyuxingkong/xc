@@ -352,7 +352,9 @@ class ValidationService:
                 if nid in seen_links:
                     error(qid, f"知识关联重复 {nid}")
                 seen_links.add(nid)
-            for nid in [q["primary_node_id"], *q["related_node_ids"]]:
+            if q.get("classification_status") == "unclassified" and q["status"] == "published":
+                error(qid, "未分类题目不能发布")
+            for nid in [n for n in [q["primary_node_id"], *q["related_node_ids"]] if n]:
                 node = nodes.get(nid, {}).get("meta")
                 if node is None:
                     error(qid, f"知识引用不存在 {nid}")
@@ -502,7 +504,10 @@ class ValidationService:
                 current_revision(lid, link, question, "关联")
             if link["strategy_id"] not in records.get("strategy", {}):
                 error(lid, f"套路不存在 {link['strategy_id']}")
-            key = (link["question_id"], link["question_revision"], link["strategy_id"])
+            # Same strategy may be preferred for one solution and rejected for
+            # another; uniqueness is per solution and role.
+            key = (link["question_id"], link["question_revision"], link["strategy_id"],
+                   link["solution_key"], link["role"])
             if key in seen_links:
                 error(lid, f"题目与套路关联重复 {link['strategy_id']}")
             seen_links.add(key)

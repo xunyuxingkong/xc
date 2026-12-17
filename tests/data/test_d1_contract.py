@@ -1,5 +1,6 @@
 """D1 增量契约：原卷题位、深度解析、速解套路与答案状态的校验规则。"""
 import copy
+import pathlib
 import json
 import shutil
 import tempfile
@@ -371,6 +372,45 @@ class D1ContractTests(unittest.TestCase):
         self.write_jsonl("questions/strategy_links/d1-demo.jsonl", [
             strategy_link(), strategy_link(id="QSL-D1-DEMO-002")])
         self.assertTrue(any("关联重复" in message for message in self.errors()))
+
+    def test_strategy_link_rejected_coexists_with_preferred(self):
+        self.seed()
+        self.write_jsonl("questions/strategy_links/d1-demo.jsonl", [
+            strategy_link(),
+            strategy_link(id="QSL-D1-DEMO-002", role="rejected",
+                          applicability="inapplicable", matched_conditions=[],
+                          verification="verified")])
+        self.assertFalse(any("关联重复" in message for message in self.errors()))
+
+    def _unclassified_question(self, **changes):
+        import glob as _glob
+        for name in _glob.glob(str(self.root / "questions/**/*.jsonl"), recursive=True):
+            for line in pathlib.Path(name).read_text(encoding="utf-8").splitlines():
+                item = json.loads(line)
+                if item.get("id") == "Q-ORIGINAL-NA-000001":
+                    item = copy.deepcopy(item)
+                    item.update(id="Q-SYNTH-UNCLASS-000001", primary_node_id=None,
+                                related_node_ids=[], classification_status="unclassified",
+                                node_links=[], status="draft")
+                    item.update(changes)
+                    return item
+        raise AssertionError("seed question not found")
+
+    def test_unclassified_question_without_primary_node_is_valid(self):
+        self.write_jsonl("questions/imported/unclassified.jsonl",
+                         [self._unclassified_question()])
+        self.assertEqual(self.errors(), [])
+
+    def test_unclassified_question_may_not_be_published(self):
+        self.write_jsonl("questions/imported/unclassified.jsonl",
+                         [self._unclassified_question(status="published")])
+        self.assertTrue(self.errors())
+
+    def test_null_primary_requires_unclassified_status(self):
+        item = self._unclassified_question()
+        del item["classification_status"]
+        self.write_jsonl("questions/imported/unclassified.jsonl", [item])
+        self.assertTrue(self.errors())
 
     def test_strategy_reference_must_belong_to_node(self):
         self.seed()
