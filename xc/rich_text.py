@@ -135,7 +135,7 @@ def render_markdown_math(self, tokens, index, options, env):
         return f'<code>{escape(source)}</code>'
     size = len(source.encode('utf-8'))
     if size > 10_000 or env['math_bytes'] + size > 100_000 or env['math_count'] >= 50:
-        return '<code>公式超出渲染上限，可复制原始 Markdown 查看。</code>'
+        return '<code>公式超出渲染上限</code>'
     env['math_bytes'] += size
     env['math_count'] += 1
     return formula_markup(source, display=tokens[index].type != 'math_inline',
@@ -159,7 +159,18 @@ class NativeText(QTextBrowser):
         self.images = {}
         self.setOpenLinks(False)
         self.setOpenExternalLinks(False)
-        self.document().setDefaultStyleSheet('p { margin-bottom: 7px; line-height: 160%; }')
+        self.document().setDefaultStyleSheet(
+            'body { line-height: 165%; }'
+            'h1, h2, h3, h4 { margin-top: 12px; margin-bottom: 6px; font-weight: 600; }'
+            'h1 { font-size: 18px; } h2 { font-size: 16px; } h3 { font-size: 14px; }'
+            'p { margin-top: 0; margin-bottom: 8px; line-height: 165%; }'
+            'ul, ol { margin-top: 2px; margin-bottom: 8px; }'
+            'li { margin-bottom: 3px; }'
+            'blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid #C7CCC0; }'
+            'code { font-family: "Cascadia Mono", Consolas, monospace; }'
+            'table { border-collapse: collapse; margin: 8px 0; }'
+            'th, td { padding: 5px 10px; border: 1px solid #C7CCC0; }'
+        )
 
     def loadResource(self, resource_type, url):
         return self.images.get(url.toString(), QByteArray())
@@ -352,7 +363,7 @@ class RichText(QStackedWidget):
             self.unavailable()
 
     def unavailable(self):
-        self.native.append('离线公式暂不可渲染，正文保留 LaTeX 源码。')
+        self.native.append('公式暂不可渲染，正文保留 LaTeX 源码。')
         self.height_changed.emit()
 
     def apply_theme(self):

@@ -69,13 +69,16 @@ for (const item of document.querySelectorAll('.formula')) {
     csp = ("default-src 'none'; script-src 'nonce-xc-render'; style-src 'unsafe-inline'; "
            "font-src data:; img-src data:; base-uri 'none'; form-action 'none'")
     layout = "padding:0;text-align:center;font-size:18px;" if centered else (
-        "padding:8px;font:14px/1.6 'Microsoft YaHei UI','Segoe UI',sans-serif;"
+        "padding:10px 12px;font:14px/1.68 'Microsoft YaHei UI','PingFang SC','Noto Sans SC','Segoe UI',sans-serif;"
         "overflow-wrap:anywhere;")
     return ("<!doctype html><meta charset='utf-8'><meta http-equiv='Content-Security-Policy' content=\""
             + csp + "\"><style>" + style
             + "html,body{margin:0;background:" + background + ';color:' + foreground + ";}body{" + layout + "}"
-            + "a{color:inherit;}p{margin:0 0 .7em;}pre{overflow:auto;}"
-            + "table{border-collapse:collapse;}td,th{border:1px solid gray;padding:3px 8px;}"
+            + "a{color:inherit;}p{margin:0 0 .75em;}h1,h2,h3,h4{margin:.85em 0 .4em;line-height:1.35;}"
+            + "ul,ol{margin:0 0 .75em;padding-left:1.5em;}li{margin-bottom:.25em;}"
+            + "blockquote{margin:.6em 0;padding-left:10px;border-left:3px solid rgba(128,128,128,.45);}"
+            + "pre{overflow:auto;}table{border-collapse:collapse;margin:.6em 0;}"
+            + "td,th{border:1px solid rgba(128,128,128,.35);padding:5px 10px;}"
             + "img{max-width:100%;height:auto;}.formula-error{white-space:pre-wrap;word-break:break-word;}"
             + "</style><body>" + content + '<script nonce="xc-render">' + script
             + '</script><script nonce="xc-render">'

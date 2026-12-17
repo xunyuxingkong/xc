@@ -27,7 +27,7 @@ class DrillPanel(QWidget):
         self.sets = QListWidget()
         self.sets.itemActivated.connect(self.open_set)
         self.sets.itemClicked.connect(self.open_set)
-        self.summary = QLabel('还没有题集。可从原卷阅读页或题库把当前范围组成题集。')
+        self.summary = QLabel('暂无题集，可从题库或原卷中创建')
         self.summary.setWordWrap(True)
         self.items = QListWidget()
         self.items.itemActivated.connect(self.open_item)
@@ -88,7 +88,7 @@ class DrillPanel(QWidget):
             if row['id'] == selected:
                 self.sets.setCurrentItem(item)
         if not self.sets.count():
-            self.summary.setText('还没有题集。可从原卷阅读页或题库把当前范围组成题集。')
+            self.summary.setText('暂无题集，可从题库或原卷中创建')
             self.items.clear()
             self.set_buttons(False)
             return

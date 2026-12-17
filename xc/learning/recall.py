@@ -2,7 +2,7 @@
 import sqlite3
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+from PySide6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                                QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget)
 
 from ..rich_text import RichText
@@ -25,9 +25,11 @@ class MemoryCardPanel(QWidget):
         self.card_due_only = QCheckBox('只看新卡和到期卡')
         self.card_due_only.setChecked(settings.value("learning/recall/due", True, type=bool) if settings else True)
         self.card_due_only.toggled.connect(self.reload_memory_cards)
-        left = QWidget()
+        left = QFrame()
+        left.setObjectName("PaneCard")
         left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setContentsMargins(16, 14, 16, 14)
+        left_layout.setSpacing(8)
         self.all_module = QCheckBox("整个模块")
         self.all_module.setVisible(settings is not None)
         self.all_module.setChecked(settings.value("learning/recall/module", False, type=bool) if settings else False)
@@ -39,10 +41,10 @@ class MemoryCardPanel(QWidget):
         left_layout.addWidget(self.card_due_only)
         left_layout.addWidget(self.card_list)
 
-        self.card_title = QLabel('选择一张公式或规则卡')
+        self.card_title = QLabel('选择公式或规则卡')
         self.card_title.setTextFormat(Qt.TextFormat.PlainText)
         self.card_title.setObjectName('PageTitle')
-        self.card_prompt = QLabel('先尝试主动回忆，再显示原知识内容。')
+        self.card_prompt = QLabel('先尝试回忆，再点击「显示答案」')
         self.card_prompt.setTextFormat(Qt.TextFormat.PlainText)
         self.card_prompt.setWordWrap(True)
         self.card_answer = RichText()
@@ -67,9 +69,11 @@ class MemoryCardPanel(QWidget):
             self.open_source.clicked.connect(self.follow_source)
             actions.addWidget(self.open_source)
         actions.addStretch()
-        right = QWidget()
+        right = QFrame()
+        right.setObjectName("PaneCard")
         right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setContentsMargins(20, 16, 20, 16)
+        right_layout.setSpacing(10)
         right_layout.addWidget(self.card_title)
         right_layout.addWidget(self.card_prompt)
         right_layout.addWidget(self.card_answer, 1)

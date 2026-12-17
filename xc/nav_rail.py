@@ -17,7 +17,7 @@ class NavRail(QWidget):
     def __init__(self, titles, dark=False, parent=None):
         super().__init__(parent)
         self.setObjectName("NavRail")
-        self.setFixedWidth(212)
+        self.setFixedWidth(196)
         self.buttons = {}
         brand = QHBoxLayout()
         brand.setContentsMargins(4, 0, 0, 0)
@@ -26,17 +26,10 @@ class NavRail(QWidget):
         seal.setObjectName("Seal")
         seal.setFixedSize(30, 30)
         seal.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        names = QVBoxLayout()
-        names.setContentsMargins(0, 0, 0, 0)
-        names.setSpacing(1)
         wordmark = QLabel("行测研习室")
         wordmark.setObjectName("Wordmark")
-        subtitle = QLabel("六模块 · 本地资料")
-        subtitle.setObjectName("WordmarkSub")
-        names.addWidget(wordmark)
-        names.addWidget(subtitle)
         brand.addWidget(seal)
-        brand.addLayout(names, 1)
+        brand.addWidget(wordmark, 1)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 16, 12, 12)
@@ -67,9 +60,6 @@ class NavRail(QWidget):
                 layout.addWidget(button)
                 self.buttons[index] = button
         layout.addStretch()
-        note = QLabel("离线可用 · 数据留在本机")
-        note.setObjectName("WordmarkSub")
-        layout.addWidget(note)
         self.theme_button = QPushButton("深色主题")
         self.theme_button.setObjectName("NavTheme")
         self.theme_button.setCheckable(True)

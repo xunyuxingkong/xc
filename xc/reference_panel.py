@@ -3,11 +3,11 @@ import sqlite3
 from dataclasses import replace
 
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
+    QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
     QSplitter, QVBoxLayout, QWidget,
 )
 
-from .ui_common import ROLE, placeholder
+from .ui_common import ROLE, placeholder, section_label
 from .rich_text import RichText
 from .learning.catalog import LearningCatalog
 from .learning.scope import LearningScope
@@ -44,9 +44,11 @@ class ReferencePanel(QWidget):
         self.listing = QListWidget()
         self.listing.currentItemChanged.connect(self.show_item)
         self.listing.itemActivated.connect(self.follow)
-        left = QWidget()
+        left = QFrame()
+        left.setObjectName("PaneCard")
         left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setContentsMargins(16, 14, 16, 14)
+        left_layout.setSpacing(8)
         left_layout.addWidget(self.search)
         filters = QHBoxLayout()
         filters.addWidget(self.range, 1)
@@ -78,10 +80,12 @@ class ReferencePanel(QWidget):
         controls.addWidget(self.open)
         controls.addWidget(self.favorite)
         controls.addStretch()
-        right = QWidget()
+        right = QFrame()
+        right.setObjectName("PaneCard")
         right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.addWidget(QLabel('公式与规则详情'))
+        right_layout.setContentsMargins(18, 14, 18, 14)
+        right_layout.setSpacing(10)
+        right_layout.addWidget(section_label('公式与规则详情'))
         right_layout.addWidget(self.details)
         right_layout.addLayout(controls)
         split = QSplitter()

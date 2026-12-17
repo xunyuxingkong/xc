@@ -44,7 +44,8 @@ class Workbench(QWidget):
                 controls.addWidget(button)
             handbook.toc.itemActivated.connect(self.save_anchor)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
         layout.addLayout(controls)
         layout.addWidget(self.views)
         self.views.currentChanged.connect(self.view_changed)
@@ -56,8 +57,7 @@ class Workbench(QWidget):
 
     def context_changed(self, scope):
         row = self.handbook.tree.currentItem()
-        self.scope_label.setText((row.text(0) if row else "知识学习") +
-                                 ("  ·  包含待审核资料" if scope.drafts else ""))
+        self.scope_label.setText(row.text(0) if row else "知识学习")
         snapshot = self.handbook.snapshot
         if snapshot is not None:
             for panel, count in ((self.comparison, len(snapshot.comparisons(scope))),
@@ -84,7 +84,7 @@ class Workbench(QWidget):
             if record["content_changed"]:
                 label += " · 内容已更新"
             elif record["content_changed"] is None:
-                label += " · 内容修订未校验（旧记录）"
+                label += " · 旧记录"
             if record["status_changed"]:
                 label += " · 发布状态已变更"
             self.reading_status.setText(label)

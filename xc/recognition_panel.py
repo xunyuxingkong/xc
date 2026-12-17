@@ -20,7 +20,7 @@ class RecognitionPanel(QWidget):
         self.result = None
         self.missing_images = False
 
-        self.status = QLabel("先判断题目的主考点，提交判断后再解题。")
+        self.status = QLabel("判断题目的主考点")
         self.status.setObjectName("PageLead")
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
@@ -79,7 +79,7 @@ class RecognitionPanel(QWidget):
         if context != self.context:
             self.context = context
             self.service.discard()
-            self.show_idle("先判断题目的主考点，提交判断后再解题。")
+            self.show_idle("判断题目的主考点")
         try:
             if self.service.pending_is_locked():
                 self.service.discard()

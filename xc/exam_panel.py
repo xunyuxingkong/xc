@@ -3,8 +3,8 @@ import sqlite3
 from PySide6.QtCore import QSignalBlocker, QThreadPool, Qt, QTimer
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-    QListWidget, QMessageBox, QPushButton, QSpinBox, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QListWidget, QMessageBox, QPushButton, QSpinBox, QSplitter, QVBoxLayout, QWidget,
 )
 
 from .ui_common import placeholder
@@ -130,14 +130,14 @@ class ExamPanel(QWidget):
         self.papers = QComboBox()
         self.clock = QLabel("")
         self.clock.setObjectName("Clock")
-        self.summary = QLabel("选择试卷后开始；交卷后显示答案与解析。")
+        self.summary = QLabel("选择试卷开始模考")
         self.summary.setObjectName("Caption")
         self.summary.setWordWrap(True)
         self.nav = QListWidget()
         self.nav.currentRowChanged.connect(self.select)
         self.nav.addItem(placeholder("尚未开始模考"))
         self.content = RichText()
-        self.content.setPlainText("选择一份试卷后点击「开始模考」\n题目会显示在这里。")
+        self.content.setPlainText("选择试卷并点击「开始模考」")
         self.answer = QVBoxLayout()
 
         header = QHBoxLayout()
@@ -163,15 +163,23 @@ class ExamPanel(QWidget):
         layout.setSpacing(10)
         layout.addLayout(header)
         layout.addWidget(self.summary)
-        columns = QHBoxLayout()
-        columns.setSpacing(10)
-        columns.addWidget(self.nav, 1)
-        right = QVBoxLayout()
+        left_card = QFrame()
+        left_card.setObjectName("PaneCard")
+        left_layout = QVBoxLayout(left_card)
+        left_layout.setContentsMargins(14, 12, 14, 12)
+        left_layout.addWidget(self.nav)
+        right_card = QFrame()
+        right_card.setObjectName("PaneCard")
+        right = QVBoxLayout(right_card)
+        right.setContentsMargins(18, 14, 18, 14)
         right.setSpacing(10)
-        right.addWidget(self.content)
+        right.addWidget(self.content, 1)
         right.addLayout(self.answer)
-        columns.addLayout(right, 4)
-        layout.addLayout(columns)
+        columns = QSplitter()
+        columns.addWidget(left_card)
+        columns.addWidget(right_card)
+        columns.setSizes([240, 760])
+        layout.addWidget(columns, 1)
         navigation = QHBoxLayout()
         for label, callback in (("上一题", lambda: self.move_question(-1)),
                                 ("下一题", lambda: self.move_question(1))):
@@ -201,7 +209,7 @@ class ExamPanel(QWidget):
         ):
             self.session = self.state = self.question = None
             self.nav.clear()
-            self.content.setPlainText('选择一份试卷后点击「开始模考」')
+            self.content.setPlainText('选择试卷并点击「开始模考」')
             while self.answer.count():
                 self.answer.takeAt(0).widget().deleteLater()
             self.summary.setText("开启待审核内容预览后，可以续做原创草稿样卷。")

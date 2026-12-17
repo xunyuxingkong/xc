@@ -28,7 +28,7 @@ class HomePanel(QWidget):
         self.latest_text = QLabel()
         self.latest_text.setObjectName('Caption')
         self.latest_text.setWordWrap(True)
-        self.reading_text = QLabel('尚无教材阅读记录。')
+        self.reading_text = QLabel('暂无阅读记录')
         self.reading_text.setWordWrap(True)
         self.reading_resume = QPushButton('继续教材学习')
         self.reading_resume.setEnabled(False)
@@ -48,12 +48,12 @@ class HomePanel(QWidget):
         self.recommendation.setWordWrap(True)
         self.recommendations_enabled = (settings.value('show_learning_recommendations', True, type=bool)
                                         if settings else True)
-        self.recommendations_toggle = QCheckBox('显示本地学习建议')
+        self.recommendations_toggle = QCheckBox('学习建议')
         self.recommendations_toggle.setChecked(self.recommendations_enabled)
         self.recommendations_toggle.toggled.connect(self.set_recommendations_enabled)
-        self.weak_point_text = QLabel('样本不足，暂不判断薄弱知识。')
+        self.weak_point_text = QLabel('暂无足够作答样本')
         self.weak_point_text.setWordWrap(True)
-        self.weak_point = QPushButton('打开本模块薄弱知识')
+        self.weak_point = QPushButton('打开薄弱知识')
         self.weak_point.clicked.connect(self.open_weak_point)
         self.weak_point.setEnabled(False)
         self.weak_point_id = None
@@ -169,47 +169,46 @@ class HomePanel(QWidget):
             self.weak_point.setText(f'打开：{title}')
             self.weak_point.setEnabled(bool(self.open_knowledge and node))
         else:
-            self.weak_point_text.setText('本模块每个知识点至少积累 5 次作答后，才会显示薄弱知识。')
-            self.weak_point.setText('打开本模块薄弱知识')
+            self.weak_point_text.setText('每个知识点至少积累 5 次作答后显示薄弱项')
+            self.weak_point.setText('打开薄弱知识')
             self.weak_point.setEnabled(False)
         if due:
-            recommendation = f"本地规则建议：先完成 {len(due)} 项到期复习，再按计划练习。"
+            recommendation = f"先完成 {len(due)} 项到期复习，再按计划练习。"
         elif weak_points:
             candidate = weak_points[0]
-            recommendation = (f"本地规则建议：优先复习 {candidate['node_id']}，已有 {candidate['attempts']} 次记录，"
-                              f"正确率 {candidate['accuracy']:.0%}。")
+            recommendation = (f"优先复习 {candidate['node_id']}（{candidate['attempts']} 次记录，"
+                              f"正确率 {candidate['accuracy']:.0%}）。")
         elif attempts >= 5 and correct / attempts < 0.7:
-            recommendation = (f"本地规则建议：本模块已有 {attempts} 次作答，正确率 {correct / attempts:.0%}；"
-                              "可优先安排针对性练习。")
+            recommendation = (f"本模块已有 {attempts} 次作答，正确率 {correct / attempts:.0%}，"
+                              "建议针对性练习。")
         else:
-            recommendation = "本地规则建议：按模块比重完成今日练习；当前样本不足以判断薄弱点。"
+            recommendation = "按模块比重完成今日练习"
         self.recommendation.setText(recommendation)
         self.recommendation.setVisible(self.recommendations_enabled)
         self.note.setVisible(self.recommendations_enabled)
         self.latest = unfinished[0] if unfinished else None
         self.resume.setEnabled(bool(self.latest))
-        self.latest_text.setText(f"最近未完成：{self.latest['question_id']}"
-                                 if self.latest else '当前模块没有未完成的专项训练。')
+        self.latest_text.setText(f"未完成：{self.latest['question_id']}"
+                                 if self.latest else '无未完成训练')
 
     def reload_reading(self):
         try:
             self.reading_latest = self.reading_progress.resume() if self.reading_progress else None
             item = self.reading_latest
             self.reading_resume.setEnabled(bool(item and self.open_reading))
-            text = f"继续阅读：{item['node_id']}" if item else '尚无教材阅读记录'
+            text = f"继续：{item['node_id']}" if item else '暂无阅读记录'
             self.reading_bar.hide()
             if self.reading_progress and self.learning_snapshot:
                 counts = self.reading_progress.course_counts(self.learning_snapshot(), self.module())
                 total = counts['published_total']
-                published = f"{counts['published_read']}/{total}" if total else '暂无发布必修内容'
-                text += (f" · 发布课程已读 {published}，草稿必修已读 "
-                         f"{counts['draft_read']}/{counts['draft_total']}")
+                published = f"{counts['published_read']}/{total}" if total else '0/0'
+                text += f" · 发布 {published} · 草稿 {counts['draft_read']}/{counts['draft_total']}"
                 progress_total = total or counts['draft_total']
                 progress_read = counts['published_read'] if total else counts['draft_read']
                 if progress_total:
                     self.reading_bar.setValue(round(progress_read * 100 / progress_total))
                     self.reading_bar.show()
-            self.reading_text.setText(text + '。')
+            self.reading_text.setText(text)
         except (OSError, sqlite3.Error, ValueError):
             self.reading_latest = None
             self.reading_resume.setEnabled(False)

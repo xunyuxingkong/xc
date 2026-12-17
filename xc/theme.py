@@ -101,7 +101,7 @@ QMainWindow, QDialog { background: $rail; }
 QWidget#Root { background: $rail; }
 QWidget#Content { background: $window; }
 QWidget#NavRail { background: $rail; }
-QWidget#Header { background: transparent; }
+QWidget#Header { background: transparent; border-bottom: 1px solid $border; padding-bottom: 8px; }
 QLabel#HeaderLabel { color: $text_muted; font-size: 12px; }
 
 /* ---- chrome: menu bar and status bar share the rail colour ---- */
@@ -116,11 +116,11 @@ QStatusBar { background: $rail; color: $rail_muted; border: none; font-size: 12p
 QStatusBar::item { border: none; }
 
 /* ---- navigation rail ---- */
-QLabel#Wordmark { color: $rail_text_active; font-family: "Noto Serif SC"; font-size: 19px; font-weight: 600; }
+QLabel#Wordmark { color: $rail_text_active; font-size: 18px; font-weight: 700; }
 QLabel#WordmarkSub { color: $rail_muted; font-size: 11px; }
 QLabel#Seal {
     background: $accent; color: #FBFAF5; border-radius: 7px;
-    font-family: "Noto Serif SC"; font-size: 15px; font-weight: 700;
+    font-size: 15px; font-weight: 700;
 }
 QLabel#NavSection { color: $rail_muted; font-size: 11px; font-weight: 600; padding: 10px 12px 3px 12px; }
 QPushButton#NavItem {
@@ -199,7 +199,7 @@ QDateEdit::down-arrow { image: url($chevron); width: 12px; height: 12px; }
 QPushButton, QToolButton {
     background: $surface; color: $text;
     border: 1px solid $border_strong; border-radius: 8px;
-    padding: 7px 14px; min-height: 20px; font-weight: 500;
+    padding: 6px 13px; min-height: 20px; font-weight: 500;
 }
 QPushButton:hover, QToolButton:hover { background: $surface_hover; border-color: $primary; color: $primary; }
 QPushButton:pressed, QToolButton:pressed { background: $primary_soft; }
@@ -321,25 +321,25 @@ QTabWidget#InnerTabs::pane { border: none; background: transparent; }
 /* ---- typography hooks ---- */
 QLabel { background: transparent; }
 QLabel#PageTitle {
-    font-family: "Noto Serif SC"; font-size: 26px; font-weight: 600; color: $text;
+    font-size: 22px; font-weight: 700; color: $text;
 }
 QLabel#PageLead { color: $text_muted; font-size: 13px; }
-QLabel#HeroPlan { font-size: 15px; color: $text; }
-QLabel#SectionTitle { font-size: 12px; font-weight: 600; color: $text_subtle; }
+QLabel#HeroPlan { font-size: 15px; font-weight: 500; color: $text; }
+QLabel#SectionTitle { font-size: 12px; font-weight: 600; color: $text_muted; }
 QLabel#Caption { color: $text_muted; font-size: 12px; }
 QLabel#Clock {
     font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
     font-size: 18px; font-weight: 600; color: $accent;
 }
 QLabel#Empty { color: $text_subtle; font-size: 13px; }
-QLabel#EmptyTitle { color: $text_muted; font-size: 15px; font-weight: 600; }
+QLabel#EmptyTitle { color: $text_muted; font-size: 14px; font-weight: 600; }
 QLabel#EmptyHint { color: $text_subtle; font-size: 12px; }
 QLabel#MetricValue {
-    font-family: "Noto Serif SC"; font-size: 24px; font-weight: 600; color: $text;
+    font-size: 22px; font-weight: 700; color: $text;
 }
 QLabel#MetricLabel { color: $text_subtle; font-size: 12px; }
 QLabel#MetricValueAccent {
-    font-family: "Noto Serif SC"; font-size: 24px; font-weight: 600; color: $accent;
+    font-size: 22px; font-weight: 700; color: $accent;
 }
 QLabel#BadgePending, QLabel#BadgePublished, QLabel#BadgeCount {
     border-radius: 9px; padding: 2px 9px; font-size: 11px; font-weight: 600;

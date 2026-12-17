@@ -20,7 +20,7 @@ class ReviewPanel(QWidget):
         self.requests.currentItemChanged.connect(self.inspect)
         self.content = QPlainTextEdit()
         self.content.setReadOnly(True)
-        self.status = QLabel("导入提案后可预览差异，确认审核后写入资料文件。")
+        self.status = QLabel("导入提案 JSON 以预览差异并审核")
         self.status.setObjectName("Caption")
         self.status.setWordWrap(True)
         actions = QHBoxLayout()
@@ -54,7 +54,7 @@ class ReviewPanel(QWidget):
         except (OSError, ValueError, KeyError) as error:
             self.status.setText(f"提案列表读取失败：{error}")
         if not self.requests.count():
-            self.requests.addItem(placeholder("暂无提案。点击「导入提案」载入 JSON 后在此审核。"))
+            self.requests.addItem(placeholder("暂无提案"))
 
     def stage(self):
         path, _ = QFileDialog.getOpenFileName(self, "导入提案 JSON", "", "JSON (*.json)")

@@ -39,7 +39,7 @@ class QuestionBankPanel(QWidget):
         for value in range(1, 6):
             self.difficulty.addItem(f'难度 {value}', value)
         self.source = QComboBox()
-        for label, value in (('全部题目来源', None), ('原创', 'original'),
+        for label, value in (('全部来源', None), ('原创', 'original'),
                              ('考试类来源', 'exam'), ('用户提供', 'user_provided')):
             self.source.addItem(label, value)
         self.question_type = QComboBox()
@@ -67,7 +67,7 @@ class QuestionBankPanel(QWidget):
         self.precheck = QPushButton('预检题目 JSONL')
         self.precheck.clicked.connect(self.preflight_import)
         self.detail = RichText()
-        self.detail.setPlainText('选择题目可预览题干、材料、选项和题组信息；答案保持隐藏。')
+        self.detail.setPlainText('选择左侧题目预览（答案已隐藏）')
         self.drill_button = QPushButton('用主知识点组题集')
         self.drill_button.setEnabled(False)
         self.drill_button.setToolTip('把这道题的主知识点下所有题目冻结成题集')
@@ -244,7 +244,7 @@ class QuestionBankPanel(QWidget):
                                               and self.repo.get('node', self.knowledge_id, drafts=self.drafts())))
         self.drill_button.setEnabled(bool(self.open_drill and self.knowledge_id))
         if not question:
-            self.detail.setPlainText('选择题目可预览题干、材料、选项和题组信息；答案保持隐藏。')
+            self.detail.setPlainText('选择左侧题目预览（答案已隐藏）')
             return
         question = public_question(question)
         lines = [f"{question['id']} · {MODULES[question['module']][0]} · "

@@ -6,7 +6,7 @@ from dataclasses import replace
 from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QPen, QPolygonF
 from PySide6.QtWidgets import (
-    QComboBox, QGraphicsSimpleTextItem, QGraphicsView, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit,
+    QComboBox, QFrame, QGraphicsSimpleTextItem, QGraphicsView, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QPushButton, QSplitter, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -40,9 +40,11 @@ class GraphPanel(QWidget):
         self.search.textChanged.connect(self.reload)
         self.nodes = QListWidget()
         self.nodes.currentItemChanged.connect(self.show_graph)
-        left = QWidget()
+        left = QFrame()
+        left.setObjectName("PaneCard")
         left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setContentsMargins(14, 12, 14, 12)
+        left_layout.setSpacing(8)
         left_layout.addWidget(self.search)
         left_layout.addWidget(self.nodes)
         self.scene = QGraphicsScene(self)
@@ -81,11 +83,16 @@ class GraphPanel(QWidget):
         controls.addWidget(center_button)
         controls.addWidget(open_button)
         controls.addStretch()
-        right = QWidget()
+        right = QFrame()
+        right.setObjectName("PaneCard")
         right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.addWidget(self.mode)
-        right_layout.addWidget(self.edge_filter)
+        right_layout.setContentsMargins(16, 14, 16, 14)
+        right_layout.setSpacing(8)
+        top_filters = QHBoxLayout()
+        top_filters.setSpacing(8)
+        top_filters.addWidget(self.mode, 1)
+        top_filters.addWidget(self.edge_filter, 1)
+        right_layout.addLayout(top_filters)
         right_layout.addWidget(self.description)
         right_layout.addWidget(self.content, 3)
         right_layout.addWidget(self.neighbors, 1)

@@ -56,7 +56,7 @@ class SettingsPanel(QWidget):
         tool_layout.addWidget(self.dark)
         tool_layout.addLayout(integrations)
 
-        note = QLabel('个人设置保存在学习数据目录；资料与用户数据库仍分开管理。更换资料根目录请重新启动时选择目标目录。')
+        note = QLabel('更换资料根目录需重启客户端后选择。')
         note.setObjectName('Caption')
         note.setWordWrap(True)
         layout = QVBoxLayout(self)

@@ -70,20 +70,29 @@ class LearningPanel(QWidget):
         filters.addWidget(settings)
         filters.addWidget(self.review_node)
         filters.addStretch()
-        controls = QHBoxLayout()
-        for label, action in (("原作答与解析", self.show_review), ("编辑错因", self.reason), ("重做", self.retry),
-                              ("答对：延长间隔", lambda: self.update_review(True)),
+        review_actions = QHBoxLayout()
+        review_actions.setSpacing(8)
+        for label, action in (("原作答与解析", self.show_review), ("编辑错因", self.reason), ("重做", self.retry)):
+            button = QPushButton(label)
+            button.clicked.connect(action)
+            review_actions.addWidget(button)
+        review_actions.addStretch()
+        schedule_actions = QHBoxLayout()
+        schedule_actions.setSpacing(8)
+        for label, action in (("答对：延长间隔", lambda: self.update_review(True)),
                               ("答错：重置间隔", lambda: self.update_review(False)),
                               ("标记已掌握", self.mark_mastered),
                               ("暂停 / 恢复", self.toggle_review)):
             button = QPushButton(label)
             button.clicked.connect(action)
-            controls.addWidget(button)
+            schedule_actions.addWidget(button)
+        schedule_actions.addStretch()
         left = QVBoxLayout(panel)
         left.addLayout(filters)
         left.addWidget(self.reviews)
         self.reviews.itemActivated.connect(self.show_review)
-        left.addLayout(controls)
+        left.addLayout(review_actions)
+        left.addLayout(schedule_actions)
         self.tabs = QTabWidget()
         self.tabs.setObjectName("InnerTabs")
         history_page = QWidget()
