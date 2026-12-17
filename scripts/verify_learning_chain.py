@@ -65,8 +65,10 @@ def verify(root, user_db, expect_analysis, expect_strategy, min_strategy_modules
     check.ok("paper_count", {"count": len(papers), "ids": [p["id"] for p in papers]})
     complete = [p for p in papers if p.get("completeness") == "complete"]
     partial = [p for p in papers if p.get("completeness") == "partial"]
-    check.require("paper_completeness_split", bool(complete) and bool(partial),
-                  "缺少 complete/partial 卷样本",
+    # partial 卷可为零：全部真题卷 complete 时（如 2012 全卷 + 四川补齐后）
+    # 不存在 partial 样本，只要求 complete 样本存在并记录实际 split。
+    check.require("paper_completeness_split", bool(complete),
+                  "缺少 complete 卷样本",
                   {"complete": [p["id"] for p in complete],
                    "partial": [p["id"] for p in partial]})
 
