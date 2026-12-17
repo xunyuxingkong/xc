@@ -31,9 +31,14 @@ if errorlevel 1 (
 set "PYW="
 for /f "usebackq delims=" %%i in (`%RUN% -c "import sys,os;print(os.path.join(os.path.dirname(sys.executable),'pythonw.exe'))"`) do set "PYW=%%i"
 
+rem Prefer the formal data root (private imported papers) when present;
+rem keep learning records in this repo's data dir either way.
+set "ARGS="
+if exist "%~dp0..\xc-data-root\questions" set ARGS=--root "%~dp0..\xc-data-root" --data-dir "%~dp0data"
+
 if exist "%PYW%" (
-  start "" "%PYW%" -m xc
+  start "" "%PYW%" -m xc %ARGS%
 ) else (
-  %RUN% -m xc
+  %RUN% -m xc %ARGS%
 )
 endlocal
