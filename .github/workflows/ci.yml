@@ -49,11 +49,11 @@ jobs:
       - name: Structure validation (validate.py)
         run: python scripts/validate.py
 
-      - name: Contract package + target root (G1-D1-R4)
+      - name: Contract package + target root (G1-D1-R5)
         # With --root this checks both package integrity and adaptation to the
         # current data root (schema/taxonomy/ID/method/source digests), not just
         # the package in isolation.
-        run: python scripts/contract_package.py verify --package snapshots/contracts/g1-d1-r4 --root .
+        run: python scripts/contract_package.py verify --package snapshots/contracts/G1-D1-R5 --root .
 
       - name: Data tests
         run: python -m unittest discover -s tests/data -v
