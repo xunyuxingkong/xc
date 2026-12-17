@@ -42,6 +42,13 @@ JSONL_FOLDERS = {"question": "imported", **{record_schema(name): name for name i
 # Schema name -> folder under knowledge/learning/, one declaration per file.
 YAML_FOLDERS = {"strategy": "strategies", "variation": "variations"}
 SOURCE_REGISTRY = "knowledge/sources.yaml"
+# Companion revision files: full replacement records for IDs that already
+# exist in the root (e.g. a paper whose observed_slots/completeness changed
+# after a补交 batch, or questions with corrected node_links reasons). They
+# are recognised by convention filename so batch manifests (and their
+# hashes) stay untouched. A revision must carry revision = existing + 1.
+REVISION_FILES = {"paper": ("paper_revision.jsonl", "paper_revisions.jsonl"),
+                  "question": ("question_revision.jsonl", "question_revisions.jsonl")}
 # Knowledge files are edited on Windows too, so front matter is matched with
 # either line ending and rewritten in the style the file already uses.
 FRONT_MATTER = re.compile(r"^(?:\ufeff)?---\r?\n(.*?)\r?\n---\r?\n", re.S)
@@ -271,6 +278,76 @@ def prepare(root, directory):
             changes[target] = originals[target] or b""
         changes[target] += "".join(lines).encode("utf-8")
         counts[kind] = counts.get(kind, 0) + len(records)
+
+    # Companion revisions replace existing records in place, in the same
+    # transaction. The whole candidate is validated below, so a revision
+    # that breaks references or projections rejects the entire batch.
+    for kind, names in REVISION_FILES.items():
+        for name in names:
+            if not (directory / name).is_file():
+                continue
+            for number, item in _read_records(directory, name):
+                where = f"{name} 第 {number} 行"
+                if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                    raise ValueError(f"{where}：修订记录缺少字符串 ID")
+                identifier = item["id"]
+                if identifier in seen:
+                    raise ValueError(f"{where}：批次内 ID 重复 {identifier}")
+                seen.add(identifier)
+                pool = current.questions if kind == "question" else current.records.get(kind, {})
+                existing_record = pool.get(identifier)
+                if existing_record is None:
+                    raise ValueError(f"{where}：修订目标不存在 {identifier}")
+                if item.get("revision") != existing_record.get("revision", 1) + 1:
+                    raise ValueError(
+                        f"{where}：修订号必须为现有 revision+1"
+                        f"（现有 {existing_record.get('revision', 1)}，实际 {item.get('revision')}）")
+                status = item.get("status")
+                if status is not None and status not in IMPORTABLE_STATUS:
+                    raise ValueError(f"{where}：只导入草稿或已核验记录，实际为 {status}")
+                if kind == "question":
+                    if item.get("schema_version") != 2 or item.get("status") != "draft":
+                        raise ValueError(f"{where}：题目修订必须为 schema_version 2 草稿")
+                    needs_review |= not original_question(item)
+                    for nid in [n for n in [item.get("primary_node_id"),
+                                            *item.get("related_node_ids", [])] if n]:
+                        node = current.nodes.get(nid)
+                        if not node:
+                            raise ValueError(f"{where}：知识节点不存在 {nid}")
+                        if node["meta"]["status"] not in LINKABLE_NODE_STATUS:
+                            raise ValueError(f"{where}：知识节点状态不可关联 {nid}")
+                        references.setdefault(nid, []).append(identifier)
+                # Locate the file currently holding this record and swap its line.
+                holder = None
+                for path in sorted((root / "questions").rglob("*.jsonl")):
+                    text = path.read_text(encoding="utf-8-sig")
+                    lines = text.splitlines(keepends=True)
+                    for index, line in enumerate(lines):
+                        if not line.strip():
+                            continue
+                        try:
+                            record = json.loads(line)
+                        except ValueError:
+                            continue
+                        if isinstance(record, dict) and record.get("id") == identifier:
+                            holder = (path.relative_to(root).as_posix(), lines, index)
+                            break
+                    if holder:
+                        break
+                if holder is None:
+                    raise ValueError(f"{where}：找不到现有记录所在文件 {identifier}")
+                target, lines, index = holder
+                if target in changes:
+                    # Another revision in this batch already touched the file;
+                    # re-read its planned content so both replacements apply.
+                    lines = changes[target].decode("utf-8").splitlines(keepends=True)
+                    index = next(i for i, line in enumerate(lines)
+                                 if line.strip() and json.loads(line).get("id") == identifier)
+                else:
+                    reserve(target)
+                lines[index] = _json_line(item)
+                changes[target] = "".join(lines).encode("utf-8")
+                counts[f"{kind}_revision"] = counts.get(f"{kind}_revision", 0) + 1
 
     if sources:
         registry = reserve(SOURCE_REGISTRY)

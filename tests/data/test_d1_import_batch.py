@@ -564,3 +564,46 @@ class BatchImportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RevisionCompanionTests(BatchImportTests):
+    """伴随修订文件：paper/question 全量替换记录，revision 必须 +1。"""
+
+    def seed_root(self):
+        self.seed()
+        prepare_changes = prepare(self.root, self.batch)
+        from scripts.migrate_v1_to_v2 import apply as apply_changes
+        apply_changes(self.root, prepare_changes[0], prepare_changes[1], validate_candidate=True)
+
+    def second_batch(self, files):
+        self.batch = self.base / "batch2"
+        self.batch.mkdir()
+        self.write_manifest(files)
+
+    def test_paper_and_question_revisions_replace_in_place(self):
+        self.seed_root()
+        self.second_batch({"source": "sources.jsonl"})
+        self.write_jsonl("sources.jsonl", [source(id="SRC-BATCH-000002")])
+        self.write_jsonl("paper_revision.jsonl", [paper(revision=2, completeness="complete")])
+        self.write_jsonl("question_revisions.jsonl",
+                         [question(revision=2, stem="修订后的题干：甲乙合作需多少天？")])
+        changes, originals, report = prepare(self.root, self.batch)
+        self.assertEqual(report["counts"].get("paper_revision"), 1)
+        self.assertEqual(report["counts"].get("question_revision"), 1)
+        from scripts.migrate_v1_to_v2 import apply as apply_changes
+        apply_changes(self.root, changes, originals, validate_candidate=True)
+        result = ValidationService(self.root).validate()
+        self.assertEqual(result.errors, [])
+        self.assertEqual(result.questions["Q-BATCH-NA-000001"]["revision"], 2)
+        self.assertEqual(result.records["paper"]["PAPER-BATCH-000001"]["revision"], 2)
+
+    def test_revision_must_increment_and_target_must_exist(self):
+        self.seed_root()
+        self.second_batch({"source": "sources.jsonl"})
+        self.write_jsonl("sources.jsonl", [source(id="SRC-BATCH-000002")])
+        self.write_jsonl("paper_revision.jsonl", [paper(revision=1)])
+        with self.assertRaisesRegex(ValueError, "revision\\+1"):
+            prepare(self.root, self.batch)
+        self.write_jsonl("paper_revision.jsonl", [paper(id="PAPER-NOPE-000001", revision=2)])
+        with self.assertRaisesRegex(ValueError, "修订目标不存在"):
+            prepare(self.root, self.batch)
