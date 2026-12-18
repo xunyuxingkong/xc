@@ -195,7 +195,8 @@ class MainWindow(QMainWindow):
         self.review = ReviewPanel(root, data, self.repo)
         self.home = HomePanel(self.practice.training, self.module.currentData, self.drafts.isChecked,
                               self.open_training, self.open_review, self.open_memory_cards,
-                              repository=self.repo, open_knowledge=self.open_knowledge, settings=self.settings)
+                              repository=self.repo, open_knowledge=self.open_knowledge, settings=self.settings,
+                              open_recognition=lambda: self.tabs.setCurrentWidget(self.recognition_panel))
         self.settings_panel = SettingsPanel(
             self.repo.root, self.data, self.settings,
             xournal_path=lambda: self.practice.scratch.exe,

@@ -14,6 +14,7 @@ from ..rich_text import RichText, offline_view, read_raster
 from ..ui_common import ROLE
 from .scope import LearningScope
 from .outline import SCOPE_ROLE, populate
+from .model_card import card_markdown, model_card
 
 
 def heading_key(title):
@@ -39,7 +40,7 @@ class KnowledgePanel(QWidget):
         self.pending_vault = ""
         self.pending_tries = 0
         self.search = QLineEdit()
-        self.search.setPlaceholderText("搜索标题、正文或稳定 ID")
+        self.search.setPlaceholderText("搜索标题、别名、信号、方法或稳定 ID")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.search_changed)
         self.directory_mode = QComboBox()
@@ -316,7 +317,8 @@ class KnowledgePanel(QWidget):
         self.badge.style().polish(self.badge)
         self.badge.show()
         body = re.sub(r"^\s*#\s+" + re.escape(meta["title"]) + r"\s*\n", "", node["body"], count=1)
-        body = self.handbook_text(body, meta)
+        card = model_card(self.repo, self.current, drafts=self.drafts())
+        body = (card_markdown(card) + "\n\n---\n\n" if card else "") + self.handbook_text(body, meta)
         self.body.markdown(body, attachment=self.knowledge_image)
         titles = {}
         for index, title in enumerate(self.body.heading_titles):

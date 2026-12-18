@@ -2,7 +2,7 @@
 import sqlite3
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from .rich_text import RichText, read_raster
 from .ui_common import section_label
@@ -44,6 +44,9 @@ class RecognitionPanel(QWidget):
         fields.addWidget(self.submit_button)
         self.judgment.hide()
 
+        self.preview_toggle = QCheckBox("真题预览辨型（候选分类，不计入统计）")
+        self.preview_toggle.setAccessibleName("真题预览辨型")
+        self.preview_toggle.toggled.connect(lambda _checked: self.reload())
         self.next_button = QPushButton("开始辨型")
         self.next_button.setProperty("variant", "primary")
         self.next_button.clicked.connect(self.next_question)
@@ -51,6 +54,7 @@ class RecognitionPanel(QWidget):
         self.solve.clicked.connect(self.open_solution_attempt)
         self.solve.hide()
         actions = QHBoxLayout()
+        actions.addWidget(self.preview_toggle)
         actions.addWidget(self.next_button)
         actions.addWidget(self.solve)
         actions.addStretch()
@@ -75,7 +79,7 @@ class RecognitionPanel(QWidget):
         self.reload()
 
     def reload(self):
-        context = (self.module(), self.drafts())
+        context = (self.module(), self.drafts(), self.preview_toggle.isChecked())
         if context != self.context:
             self.context = context
             self.service.discard()
@@ -84,7 +88,7 @@ class RecognitionPanel(QWidget):
             if self.service.pending_is_locked():
                 self.service.discard()
                 self.show_idle("原题属于尚未交卷的模考，请重新选题。")
-            elif self.event_id:
+            elif self.event_id and not str(self.event_id).startswith('preview-'):
                 self.show_result(self.service.result(self.event_id, drafts=self.drafts()))
             elif self.service.pending is None:
                 result = self.service.latest_unfinished(self.module(), drafts=self.drafts())
@@ -107,7 +111,7 @@ class RecognitionPanel(QWidget):
     def next_question(self):
         self.show_idle("正在准备题目…")
         try:
-            prompt = self.service.next_prompt(self.module(), drafts=self.drafts())
+            prompt = self.service.next_prompt(self.module(), drafts=self.drafts(), preview=self.preview_toggle.isChecked())
         except (OSError, sqlite3.Error, ValueError) as error:
             self.show_idle(f"暂时无法读取辨型题：{error}")
             return
@@ -115,6 +119,11 @@ class RecognitionPanel(QWidget):
             message = "本模块暂无可用辨型题。"
             if not self.drafts():
                 message += "可开启「查看待审核内容」，体验已标注的原创样例。"
+            elif not self.preview_toggle.isChecked():
+                message += "真题草稿需显式开启「真题预览辨型」。"
+            gaps = self.service.preview_gaps(self.module(), drafts=self.drafts())
+            if gaps:
+                message += f" 另有 {len(gaps)} 题因分类/答案/材料缺口仅可查阅、不作判分。"
             self.show_idle(message)
             return
         images = {}
@@ -125,7 +134,9 @@ class RecognitionPanel(QWidget):
             except (OSError, ValueError, RuntimeError):
                 images[f"xc-asset:{identifier}"] = None
         message = "请选择题目的主考点。"
-        if prompt["draft"]:
+        if prompt.get("preview"):
+            message += " 【预览】真题候选分类，提交后查看依据，不计入统计。"
+        elif prompt["draft"]:
             message += " 当前为待审核资料预览。"
         self.missing_images = any(image is None or image.isNull() for image in images.values())
         if self.missing_images:
@@ -149,7 +160,7 @@ class RecognitionPanel(QWidget):
             return
         try:
             result = self.service.submit(self.choice.currentIndex(), self.rationale.text(),
-                                         module=self.module(), drafts=self.drafts())
+                                         module=self.module(), drafts=self.drafts(), preview=self.preview_toggle.isChecked())
         except (OSError, sqlite3.Error, ValueError) as error:
             if self.service.pending is None:
                 self.show_idle(str(error))
@@ -167,6 +178,14 @@ class RecognitionPanel(QWidget):
         self.face.setPlainText("")
         self.face.hide()
         self.judgment.hide()
+        if result.get("preview"):
+            self.status.setText(
+                f"【预览】{'与候选分类一致' if result['correct'] else '与候选分类不一致'}（不计入统计）\n"
+                f"你的判断：{result['selected_title']}\n候选分类：{result['reference_title']}"
+                + (f"\n分类依据：{result['basis']}" if result.get("basis") else "\n分类依据：未登记"))
+            self.next_button.setText("下一道预览题")
+            self.solve.hide()
+            return
         outcome = "辨型命中" if result["correct"] else "辨型未命中"
         scoring = ("解题正确" if result["answer_correct"] else "解题错误") if result["answered"] else "解题未提交"
         draft = "（待审核，仅供预览）" if result["source_status"] != "published" else ""

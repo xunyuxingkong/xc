@@ -157,8 +157,17 @@ modules:
         name: 词义轻重与语境匹配
         status: draft
       - id: VR-LEX-01-002
-        name: 词义辨析的综合应用
-        status: candidate
+        name: 搭配对象辨析
+        status: draft
+      - id: VR-LEX-01-003
+        name: 对应关系定位
+        status: draft
+      - id: VR-LEX-01-004
+        name: 词义侧重辨析
+        status: draft
+      - id: VR-LEX-01-005
+        name: 感情色彩与语体色彩
+        status: draft
     - id: VR-LEX-02
       name: 前后呼应
       nodes:
@@ -1124,7 +1133,7 @@ modules:
         status: draft
       - id: QR-CMP-01-002
         name: 加权平均
-        status: candidate
+        status: draft
       - id: QR-CMP-01-003
         name: 平均数变化
         status: candidate
@@ -1369,8 +1378,8 @@ modules:
         name: 用基期量计算增长率
         status: draft
       - id: DA-RATE-01-002
-        name: 同口径增长率的综合应用
-        status: candidate
+        name: 混合增长率
+        status: draft
   - id: DA-BASE
     name: 基期与现期
     models:

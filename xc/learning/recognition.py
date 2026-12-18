@@ -13,12 +13,22 @@ from .exercises import question_materials
 CROSS_MODULE_PRIMARY = frozenset({("general_knowledge", "political_theory")})
 
 
-def label_status(question):
-    """Use reviewed labels, or original drafts in explicit preview mode."""
+def label_status(question, *, preview=False):
+    """Reviewed labels, original drafts, or (explicit preview only) exam drafts.
+
+    A5-06: exam+draft labels are unreviewed candidates. They are usable only
+    in the explicitly enabled preview mode, whose results stay in-session and
+    never enter formal statistics or promote the question status.
+    """
     if question["status"] in {"published", "verified"}:
         return "reviewed"
-    if question["status"] == "draft" and (question.get("source") or {}).get("type") == "original":
-        return "draft_original"
+    if question["status"] == "draft":
+        source_type = (question.get("source") or {}).get("type")
+        if source_type == "original":
+            return "draft_original"
+        if preview and source_type == "exam" and question.get("primary_node_id") \
+                and question.get("classification_status") != "unclassified":
+            return "preview_exam_draft"
     return None
 
 
@@ -67,6 +77,7 @@ def prompt(question, materials, candidates):
         "assets": tuple(sorted(assets)),
         "candidates": tuple(title for _, title in candidates),
         "draft": question["status"] != "published",
+        "preview": label_status(question, preview=True) == "preview_exam_draft",
     }
 
 
@@ -77,20 +88,22 @@ class RecognitionService:
         self.can_practice = can_practice
         self.rng = rng if rng is not None else Random()
         self.pending = None
+        self.pending_preview = False
         self.seen = {}
 
     def discard(self):
         self.pending = None
+        self.pending_preview = False
 
     def pending_is_locked(self):
         return self.pending is not None and not self.can_practice(self.pending[0]["id"])
 
-    def next_prompt(self, module, *, drafts):
+    def next_prompt(self, module, *, drafts, preview=False):
         self.discard()
         nodes = {entry["meta"]["id"]: entry["meta"] for entry in
                  self.repo.search("node", module=module, drafts=drafts, limit=-1)}
         questions = self.repo.search("question", module=module, drafts=drafts, limit=-1,
-                                     matches=lambda item: bool(label_status(item) and is_gradable(item)
+                                     matches=lambda item: bool(label_status(item, preview=preview) and is_gradable(item)
                                                                and item.get("primary_node_id")))
         seen = self.seen.setdefault((module, drafts), set())
         self.rng.shuffle(questions)
@@ -98,10 +111,13 @@ class RecognitionService:
             if not self.can_practice(question["id"]):
                 continue
             reference = nodes.get(question["primary_node_id"])
+            if reference is not None and reference.get("status") == "deprecated":
+                continue
             candidate_nodes_pool = nodes
             if reference is None:
                 node = self.repo.get("node", question["primary_node_id"], drafts=drafts)
-                if not node or (module, node["meta"]["module"]) not in CROSS_MODULE_PRIMARY:
+                if not node or node["meta"].get("status") == "deprecated" \
+                        or (module, node["meta"]["module"]) not in CROSS_MODULE_PRIMARY:
                     continue
                 reference = node["meta"]
                 candidate_nodes_pool = {**nodes, reference["id"]: reference}
@@ -116,10 +132,11 @@ class RecognitionService:
                 seen.clear()
             seen.add(question["id"])
             self.pending = (question, candidates, monotonic())
+            self.pending_preview = label_status(question, preview=preview) == "preview_exam_draft"
             return prompt(question, materials.values(), candidates)
         return None
 
-    def submit(self, choice, rationale, *, module, drafts):
+    def submit(self, choice, rationale, *, module, drafts, preview=False):
         if self.pending is None:
             raise ValueError("请先开始一道辨型练习。")
         question, candidates, started = self.pending
@@ -142,6 +159,27 @@ class RecognitionService:
             self.discard()
             raise ValueError("参考考点已更新，请重新抽题。")
         selected_id = candidates[choice][0]
+        if self.pending_preview:
+            if not preview:
+                self.discard()
+                raise ValueError("预览辨型未开启，请重新抽题。")
+            basis = next((link.get("reason") for link in question.get("node_links") or []
+                          if link.get("node_id") == reference_id and link.get("reason")), None)
+            result = {
+                "id": "preview-" + uuid4().hex, "preview": True,
+                "question_id": identifier, "question_revision": question.get("revision", 1),
+                "module": module, "selected_node_id": selected_id,
+                "selected_title": titles[selected_id],
+                "reference_node_id": reference_id, "reference_title": titles[reference_id],
+                "verification": "preview_exam_draft", "source_status": question["status"],
+                "rationale": rationale.strip()[:400], "basis": basis,
+                "correct": int(selected_id == reference_id),
+                "elapsed_ms": int((monotonic() - started) * 1000),
+                "attempt_id": None, "answered": None, "answer_correct": None,
+                "can_solve": False,
+            }
+            self.discard()
+            return result
         event_id = uuid4().hex
         with self.training._connection() as conn:
             conn.execute("""INSERT INTO recognition_events(
@@ -171,6 +209,39 @@ class RecognitionService:
                                         or (question.get("revision", 1) == row["question_revision"]
                                             and question.get("primary_node_id") == row["reference_node_id"])))
         return result
+
+    def preview_gaps(self, module, *, drafts, limit=50):
+        """Browsable faces+gap reasons for questions excluded from judging.
+
+        A5-06: unclassified / stale or deprecated node / disputed answer /
+        missing material may be inspected, never judged right or wrong.
+        Exam-locked questions are shielded entirely (not even listed).
+        """
+        gaps = []
+        questions = self.repo.search("question", module=module, drafts=drafts, limit=-1)
+        for question in questions:
+            if not self.can_practice(question["id"]):
+                continue
+            reasons = []
+            if question.get("classification_status") == "unclassified" or not question.get("primary_node_id"):
+                reasons.append("unclassified")
+            elif label_status(question, preview=True) == "preview_exam_draft":
+                node = self.repo.get("node", question["primary_node_id"], drafts=drafts)
+                if not node:
+                    reasons.append("node_missing")
+                elif node["meta"].get("status") == "deprecated":
+                    reasons.append("node_deprecated")
+            if not is_gradable(question):
+                reasons.append("answer_" + str(question.get("answer_status", "unknown")))
+            group, materials = question_materials(self.repo, question, drafts=drafts)
+            if (question.get("group_id") and not group) or any(item is None for item in materials.values()):
+                reasons.append("material_missing")
+            if reasons:
+                gaps.append({"question_id": question["id"], "reasons": tuple(reasons),
+                             "stem": question["stem"], "status": question["status"]})
+            if len(gaps) >= limit:
+                break
+        return gaps
 
     def latest_unfinished(self, module, *, drafts):
         with self.training._connection() as conn:

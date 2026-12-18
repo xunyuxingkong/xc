@@ -31,7 +31,7 @@ class RecognitionTests(unittest.TestCase):
         # 不依赖某个真实模块的节点数量（知识库会持续增长）。
         self.assertIsNone(self.service.next_prompt("__no_such_module__", drafts=True))
         view = self.service.next_prompt("quantitative", drafts=True)
-        self.assertEqual(set(view), {"body", "assets", "candidates", "draft"})
+        self.assertEqual(set(view), {"body", "assets", "candidates", "draft", "preview"})
         question = self.service.pending[0]
         self.assertNotIn(question["solutions"][0]["content"], view["body"])
         self.assertGreaterEqual(len(view["candidates"]), 2)

@@ -114,8 +114,11 @@ def load_manifest(directory):
     if not isinstance(batch_id, str) or not batch_id or not batch_id.replace("-", "").isalnum():
         raise ValueError("批次清单缺少有效的 batch_id")
     files = manifest.get("files")
-    if not isinstance(files, dict) or not files:
+    if not isinstance(files, dict):
         raise ValueError("批次清单缺少 files")
+    if not files and not any((directory / name).is_file()
+                             for names in REVISION_FILES.values() for name in names):
+        raise ValueError("批次清单缺少 files 且无伴随修订文件")
     known = set(JSONL_FOLDERS) | set(YAML_FOLDERS) | {"source"}
     unknown = set(files) - known
     if unknown:

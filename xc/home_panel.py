@@ -13,12 +13,13 @@ from .ui_common import card, section_label
 
 class HomePanel(QWidget):
     def __init__(self, training, module, drafts, open_training, open_review, open_memory_cards=None,
-                 *, repository=None, open_knowledge=None, settings=None):
+                 *, repository=None, open_knowledge=None, settings=None, open_recognition=None):
         super().__init__()
         self.training, self.module, self.drafts = training, module, drafts
         self.open_training, self.open_review = open_training, open_review
         self.open_memory_cards = open_memory_cards
         self.repository, self.open_knowledge, self.settings = repository, open_knowledge, settings
+        self.open_recognition = open_recognition
         self.latest = None
         title = QLabel('学习首页')
         title.setObjectName('PageTitle')
@@ -131,6 +132,14 @@ class HomePanel(QWidget):
         layout.setSpacing(12)
         layout.addWidget(title)
         layout.addWidget(self.summary)
+        primary = QHBoxLayout(); primary.setSpacing(12)
+        self.learn_model = QPushButton('学一个模型'); self.learn_model.setProperty('variant','primary')
+        self.learn_model.clicked.connect(self.open_pilot_model)
+        self.start_recognition = QPushButton('开始辨型'); self.start_recognition.setProperty('variant','primary')
+        self.start_recognition.clicked.connect(lambda: self.open_recognition() if self.open_recognition else None)
+        self.primary_note = QLabel(); self.primary_note.setWordWrap(True)
+        primary.addWidget(self.learn_model); primary.addWidget(self.start_recognition); primary.addWidget(self.primary_note,1)
+        layout.addLayout(primary)
         layout.addSpacing(2)
         layout.addLayout(columns)
         layout.addLayout(bottom)
@@ -303,6 +312,14 @@ class HomePanel(QWidget):
             self.reload()
         except (OSError, ValueError, sqlite3.Error) as error:
             QMessageBox.warning(self, '无法保存学习计划', str(error))
+
+    def open_pilot_model(self):
+        from .learning.model_card import PILOT_NODES
+        if self.open_knowledge:
+            for nid in PILOT_NODES:
+                if not self.repository or self.repository.get('node', nid, drafts=self.drafts()):
+                    self.open_knowledge(nid); return
+        self.primary_note.setText('暂无可练模型：试点节点不可见，可启用待审核内容后重试。')
 
     def resume_training(self):
         if self.latest:
