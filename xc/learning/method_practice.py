@@ -285,3 +285,380 @@ class MethodPracticeService:
             return dict(self.prompt(drafts=drafts), attempt_id=row["id"], selection=row["strategy_id"],
                         hints=self.revealed_hints(row["id"], drafts=drafts))
         return None
+
+
+class IndependentSelectionService:
+    """A5-08: one persisted session for recognition -> selection -> answer.
+
+    The learner picks a first step and its basis before any recommendation
+    or verification status is shown. Every verified-applicable strategy for
+    the current question revision is an acceptable selection (efficiency is
+    reported separately, never as correctness); unverified relations are
+    never marked wrong; rejected/inapplicable relations are the only wrong
+    selections. Initial and actually-used methods are recorded separately,
+    and a correct final answer never erases earlier-stage deviations.
+    """
+
+    NO_METHOD = "__none__"
+
+    def __init__(self, repository, training, can_practice, *, rng=None):
+        self.repo = repository
+        self.training = training
+        self.can_practice = can_practice
+        self.rng = rng if rng is not None else Random()
+        self.method = MethodPracticeService(repository, training, can_practice, rng=self.rng)
+
+    # ---------- helpers ----------
+
+    def _row(self, session_id):
+        with self.training._connection() as conn:
+            row = conn.execute("SELECT * FROM selection_sessions WHERE id=?", (session_id,)).fetchone()
+        if not row:
+            raise KeyError(session_id)
+        return dict(row)
+
+    def _update(self, session_id, **fields):
+        fields["updated_at"] = "CURRENT_TIMESTAMP"
+        assignments = ", ".join(f"{key}=?" if key != "updated_at" else "updated_at=CURRENT_TIMESTAMP"
+                                for key in fields)
+        values = [value for key, value in fields.items() if key != "updated_at"]
+        with self.training._connection() as conn:
+            conn.execute(f"UPDATE selection_sessions SET {assignments} WHERE id=?", (*values, session_id))
+
+    def _links(self, question_id, revision, *, drafts):
+        """Current-revision strategy relations, whatever their verification."""
+        rows = []
+        for row in self.repo.question_strategies(question_id, drafts=drafts):
+            link, strategy = row["link"], row["strategy"]
+            if link.get("question_revision") != revision or not strategy:
+                continue
+            rows.append({"link": link, "strategy": strategy})
+        return rows
+
+    @staticmethod
+    def _link_status(link):
+        if link.get("role") == "rejected" or link.get("applicability") == "inapplicable":
+            return "rejected"
+        if link.get("verification") == "verified" and link.get("applicability") == "applicable":
+            return "accepted"
+        return "unverified"
+
+    def _question(self, row, *, drafts):
+        question = self.repo.get("question", row["question_id"], drafts=drafts)
+        if not question or question.get("revision", 1) != row["question_revision"]:
+            raise ValueError("题目或修订已变化，请重新开始。")
+        if not self.can_practice(question["id"]):
+            raise ValueError("本题属于尚未交卷的模考。")
+        return question
+
+    # ---------- stage 1: recognition ----------
+
+    def start(self, question_id, *, drafts):
+        from uuid import uuid4
+
+        from .recognition import candidate_nodes, label_status, prompt as recognition_prompt
+
+        question = self.repo.get("question", question_id, drafts=drafts)
+        if not question or not is_gradable(question) or not question.get("primary_node_id"):
+            raise ValueError("本题不可进入独立选法（缺主节点或不可判分）。")
+        if label_status(question) is None:
+            raise ValueError("本题标签未审核，只能走预览辨型，不进入正式选法统计。")
+        if not self.can_practice(question_id):
+            raise ValueError("本题属于尚未交卷的模考。")
+        module = question["module"]
+        nodes = {entry["meta"]["id"]: entry["meta"] for entry in
+                 self.repo.search("node", module=module, drafts=drafts, limit=-1)}
+        reference = nodes.get(question["primary_node_id"])
+        if reference is None:
+            node = self.repo.get("node", question["primary_node_id"], drafts=drafts)
+            reference = node["meta"] if node else None
+            if reference:
+                nodes = {**nodes, reference["id"]: reference}
+        if not reference or reference.get("status") == "deprecated":
+            raise ValueError("主节点不可用。")
+        candidates = candidate_nodes(nodes, reference, question.get("related_node_ids"), self.rng)
+        if not candidates:
+            raise ValueError("没有足够的易混候选模型。")
+        group, materials = question_materials(self.repo, question, drafts=drafts)
+        if (question.get("group_id") and not group) or any(item is None for item in materials.values()):
+            raise ValueError("必要材料缺失。")
+        links = self._links(question_id, question.get("revision", 1), drafts=drafts)
+        options = [{"strategy_id": row["strategy"]["id"], "link_id": row["link"]["id"],
+                    "first_step": (row["strategy"].get("steps") or [row["strategy"]["title"]])[0]}
+                   for row in links]
+        self.rng.shuffle(options)
+        session_id = uuid4().hex
+        import json as _json
+        with self.training._connection() as conn:
+            conn.execute("""INSERT INTO selection_sessions(id,question_id,question_revision,module,stage,
+                            candidate_nodes,candidate_strategies,reference_node_id)
+                            VALUES (?,?,?,?, 'recognition',?,?,?)""",
+                         (session_id, question_id, question.get("revision", 1), module,
+                          _json.dumps(candidates, ensure_ascii=False),
+                          _json.dumps(options, ensure_ascii=False), reference["id"]))
+        face = recognition_prompt(question, materials.values(), candidates)
+        return {"session_id": session_id, "stage": "recognition", "question_id": question_id,
+                "body": face["body"], "assets": face["assets"], "candidates": face["candidates"]}
+
+    def next_session(self, module, *, drafts):
+        """Draw one labelled gradable question that has strategy relations."""
+        from .recognition import label_status
+        questions = self.repo.search("question", module=module, drafts=drafts, limit=-1,
+                                     matches=lambda item: bool(label_status(item) and is_gradable(item)
+                                                               and item.get("primary_node_id")))
+        self.rng.shuffle(questions)
+        for question in questions:
+            if not self.can_practice(question["id"]):
+                continue
+            if not self._links(question["id"], question.get("revision", 1), drafts=drafts):
+                continue
+            try:
+                return self.start(question["id"], drafts=drafts)
+            except ValueError:
+                continue
+        return None
+
+    def submit_recognition(self, session_id, choice, rationale="", *, drafts, confidence=None):
+        import json as _json
+        from uuid import uuid4
+
+        from .recognition import label_status
+
+        row = self._row(session_id)
+        if row["stage"] != "recognition":
+            return self._recognition_result(row)
+        question = self._question(row, drafts=drafts)
+        candidates = [tuple(item) for item in _json.loads(row["candidate_nodes"])]
+        if type(choice) is not int or not 0 <= choice < len(candidates):
+            raise ValueError("请先选择一个模型。")
+        if confidence is not None and confidence not in {1, 2, 3}:
+            raise ValueError("信心须为 1/2/3。")
+        selected_id, selected_title = candidates[choice]
+        reference_id = row["reference_node_id"]
+        reference_title = dict(candidates)[reference_id]
+        event_id = uuid4().hex
+        correct = int(selected_id == reference_id)
+        with self.training._connection() as conn:
+            conn.execute("""INSERT INTO recognition_events(id,question_id,question_revision,module,
+                            candidate_nodes,selected_node_id,reference_node_id,reference_title,
+                            verification,source_status,rationale,correct,elapsed_ms)
+                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0)""",
+                         (event_id, row["question_id"], row["question_revision"], row["module"],
+                          canonical_candidates(candidates), selected_id, reference_id, reference_title,
+                          label_status(question), question["status"], rationale.strip()[:400], correct))
+        self._update(session_id, stage="selection", recognition_event_id=event_id,
+                     selected_node_id=selected_id, recognition_correct=correct,
+                     recognition_rationale=rationale.strip()[:400], confidence=confidence)
+        return self._recognition_result(self._row(session_id))
+
+    def _recognition_result(self, row):
+        import json as _json
+        options = _json.loads(row["candidate_strategies"])
+        return {"session_id": row["id"], "stage": row["stage"],
+                "recognition_correct": bool(row["recognition_correct"]),
+                "selected_node_id": row["selected_node_id"],
+                "reference_node_id": row["reference_node_id"],
+                # First steps only: no titles-as-recommendation, no verification.
+                "first_step_options": [{"strategy_id": item["strategy_id"],
+                                        "first_step": item["first_step"]} for item in options]
+                                      + [{"strategy_id": self.NO_METHOD,
+                                          "first_step": "不用套路，按常规解法第一步"}]}
+
+    def finish_recognition_only(self, session_id):
+        row = self._row(session_id)
+        if row["stage"] == "recognition_only":
+            return self.review(session_id)
+        if row["attempt_id"]:
+            raise ValueError("已开始作答，不能改为只辨型。")
+        self._update(session_id, stage="recognition_only",
+                     deviation_recognition=int(not row["recognition_correct"])
+                     if row["recognition_correct"] is not None else None)
+        return self.review(session_id)
+
+    # ---------- stage 2: selection ----------
+
+    def submit_selection(self, session_id, strategy_id, rationale="", *, drafts):
+        row = self._row(session_id)
+        if row["stage"] in {"solving", "completed"}:
+            return self._selection_result(row, drafts=drafts)
+        if row["stage"] != "selection":
+            raise ValueError("请先完成辨型。")
+        question = self._question(row, drafts=drafts)
+        links = self._links(row["question_id"], row["question_revision"], drafts=drafts)
+        accepted = [item for item in links if self._link_status(item["link"]) == "accepted"]
+        recommendation = None
+        if accepted:
+            best = sorted(accepted, key=lambda item: (LINK_ORDER.get(item["link"]["role"], 2),
+                                                      item["strategy"]["id"]))[0]
+            recommendation = best["strategy"]["id"]
+        if strategy_id == self.NO_METHOD:
+            status, correct, link_id, first_step = "no_method", None, None, "常规解法"
+            efficiency = "未选套路；效率不评价"
+            if not accepted:
+                status = "no_recommendation"
+        else:
+            chosen = next((item for item in links if item["strategy"]["id"] == strategy_id), None)
+            if chosen is None:
+                raise ValueError("该第一步不属于本题当前修订的候选。")
+            status = self._link_status(chosen["link"])
+            correct = {"accepted": 1, "rejected": 0}.get(status)  # unverified -> None, never wrong
+            link_id = chosen["link"]["id"]
+            first_step = (chosen["strategy"].get("steps") or [chosen["strategy"]["title"]])[0]
+            if status == "accepted":
+                efficiency = ("已核优先关系；个人效率仍需实测" if chosen["link"]["role"] == "preferred"
+                              else "已核可用（非优先关系）；效率单独评价，不影响对错")
+            elif status == "unverified":
+                efficiency = "关系未核实，效率与适用性均未知"
+            else:
+                efficiency = "该关系已核为不适用"
+        self._update(session_id, stage="solving", initial_strategy_id=None if strategy_id == self.NO_METHOD else strategy_id,
+                     initial_link_id=link_id, first_step=first_step,
+                     selection_rationale=rationale.strip()[:400], selection_status=status,
+                     selection_correct=correct, efficiency_note=efficiency,
+                     recommendation=recommendation,
+                     actual_strategy_id=None if strategy_id == self.NO_METHOD else strategy_id,
+                     actual_link_id=link_id)
+        return self._selection_result(self._row(session_id), drafts=drafts)
+
+    def _selection_result(self, row, *, drafts):
+        accepted_titles = []
+        if row["recommendation"]:
+            strategy = self.repo.get("strategy", row["recommendation"], drafts=drafts)
+            accepted_titles = [strategy["title"]] if strategy else []
+        return {"session_id": row["id"], "stage": row["stage"],
+                "selection_status": row["selection_status"],
+                "selection_correct": None if row["selection_correct"] is None else bool(row["selection_correct"]),
+                "initial_strategy_id": row["initial_strategy_id"], "first_step": row["first_step"],
+                "efficiency_note": row["efficiency_note"],
+                "recommendation_strategy_id": row["recommendation"],
+                "recommendation_titles": accepted_titles,
+                "no_reliable_recommendation": row["recommendation"] is None}
+
+    # ---------- stage 3: solve ----------
+
+    def begin_solve(self, session_id, *, drafts):
+        row = self._row(session_id)
+        if row["attempt_id"]:
+            return row["attempt_id"]
+        if row["stage"] != "solving":
+            raise ValueError("请先完成选法。")
+        question = self._question(row, drafts=drafts)
+        group, materials = question_materials(self.repo, question, drafts=drafts)
+        attempt_id = self.training.start(
+            question, materials=list(materials.values()),
+            recognition=row["recognition_event_id"],
+            strategy={"strategy_id": row["actual_strategy_id"], "link_id": row["actual_link_id"]})
+        self._update(session_id, attempt_id=attempt_id)
+        return attempt_id
+
+    def reveal_hint(self, session_id, level, *, drafts):
+        row = self._row(session_id)
+        attempt_id = self.begin_solve(session_id, drafts=drafts)
+        self.method.pending = {"question": self._question(row, drafts=drafts),
+                               "strategy": {}, "link": None, "materials": []}
+        hint = self.method.reveal_hint(attempt_id, level, drafts=drafts)
+        self._update(session_id, hinted=1)
+        return hint
+
+    def set_actual_method(self, session_id, strategy_id, *, drafts):
+        row = self._row(session_id)
+        if row["stage"] != "solving":
+            raise ValueError("当前阶段不能更改实际方法。")
+        if strategy_id == self.NO_METHOD:
+            link_id, actual = None, None
+        else:
+            links = self._links(row["question_id"], row["question_revision"], drafts=drafts)
+            chosen = next((item for item in links if item["strategy"]["id"] == strategy_id), None)
+            if chosen is None:
+                raise ValueError("实际方法不属于本题当前修订的候选。")
+            link_id, actual = chosen["link"]["id"], strategy_id
+        self._update(session_id, actual_strategy_id=actual, actual_link_id=link_id)
+        if row["attempt_id"]:
+            self.training.set_attempt_strategy(row["attempt_id"], actual, link_id)
+        return {"initial_strategy_id": row["initial_strategy_id"], "actual_strategy_id": actual,
+                "changed": actual != row["initial_strategy_id"]}
+
+    def submit_answer(self, session_id, answer, elapsed_ms=0, *, drafts,
+                      actual_strategy_id=None, confirmed_reason=None):
+        row = self._row(session_id)
+        if row["stage"] == "completed":
+            return self.review(session_id)
+        if actual_strategy_id is not None:
+            self.set_actual_method(session_id, actual_strategy_id, drafts=drafts)
+            row = self._row(session_id)
+        attempt_id = self.begin_solve(session_id, drafts=drafts)
+        self.training.save_answer(attempt_id, answer, elapsed_ms)
+        result = self.training.submit(attempt_id)
+        correct = bool(result["correct"])
+        deviation_execution = None
+        if not correct:
+            # Method accepted but answer wrong -> execution (calc/reading).
+            # Selection already wrong/unverified -> execution stays unknown.
+            deviation_execution = 1 if row["selection_status"] == "accepted" else None
+        else:
+            deviation_execution = 0
+        self._update(session_id, stage="completed", answer_correct=int(correct),
+                     deviation_recognition=int(not row["recognition_correct"]),
+                     deviation_selection=None if row["selection_correct"] is None
+                     else int(not row["selection_correct"]),
+                     deviation_execution=deviation_execution,
+                     confirmed_reason=(confirmed_reason or "").strip()[:200] or None)
+        review = self.review(session_id)
+        review["answers"] = result["answers"]
+        return review
+
+    def confirm_reason(self, session_id, reason):
+        self._row(session_id)
+        self._update(session_id, confirmed_reason=reason.strip()[:200])
+        return self.review(session_id)
+
+    # ---------- review / resume ----------
+
+    def review(self, session_id):
+        row = self._row(session_id)
+        def flag(value):
+            return None if value is None else bool(value)
+        return {"session_id": row["id"], "stage": row["stage"], "question_id": row["question_id"],
+                "question_revision": row["question_revision"],
+                "recognition_correct": flag(row["recognition_correct"]),
+                "selected_node_id": row["selected_node_id"], "reference_node_id": row["reference_node_id"],
+                "selection_status": row["selection_status"],
+                "selection_correct": flag(row["selection_correct"]),
+                "initial_strategy_id": row["initial_strategy_id"],
+                "actual_strategy_id": row["actual_strategy_id"],
+                "method_changed": row["actual_strategy_id"] != row["initial_strategy_id"],
+                "first_step": row["first_step"], "efficiency_note": row["efficiency_note"],
+                "recommendation_strategy_id": row["recommendation"],
+                "hinted": bool(row["hinted"]), "attempt_id": row["attempt_id"],
+                "answer_correct": flag(row["answer_correct"]),
+                "deviations": {"recognition": flag(row["deviation_recognition"]),
+                               "selection": flag(row["deviation_selection"]),
+                               "execution": flag(row["deviation_execution"])},
+                "confirmed_reason": row["confirmed_reason"]}
+
+    def resume(self, session_id, *, drafts):
+        row = self._row(session_id)
+        self._question(row, drafts=drafts)
+        result = self.review(session_id)
+        if row["stage"] == "selection":
+            result.update(self._recognition_result(row))
+        elif row["stage"] == "solving":
+            result.update(self._selection_result(row, drafts=drafts))
+        return result
+
+    def unfinished(self, *, drafts):
+        with self.training._connection() as conn:
+            rows = conn.execute("""SELECT id FROM selection_sessions
+                                   WHERE stage IN ('recognition','selection','solving')
+                                   ORDER BY created_at DESC, rowid DESC LIMIT 20""").fetchall()
+        for row in rows:
+            try:
+                return self.resume(row["id"], drafts=drafts)
+            except (ValueError, KeyError):
+                continue
+        return None
+
+
+def canonical_candidates(candidates):
+    from ..repository import canonical
+    return canonical([list(item) for item in candidates])

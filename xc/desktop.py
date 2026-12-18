@@ -22,7 +22,7 @@ from .drills import DrillService
 from .drill_panel import DrillPanel
 from .learning.recognition import RecognitionService
 from .recognition_panel import RecognitionPanel
-from .learning.method_practice import MethodPracticeService
+from .learning.method_practice import IndependentSelectionService, MethodPracticeService
 from .method_panel import MethodPanel
 
 from .ui_common import ROLE, placeholder
@@ -231,8 +231,10 @@ class MainWindow(QMainWindow):
         self.practice.return_recognition.clicked.connect(lambda: self.tabs.setCurrentWidget(self.recognition_panel))
         self.tabs.addTab(self.recognition_panel, "辨型练习")
         method_practice = MethodPracticeService(self.repo, self.practice.training, self.practice.can_practice)
+        selection = IndependentSelectionService(self.repo, self.practice.training, self.practice.can_practice)
         self.method_panel = MethodPanel(method_practice, self.module.currentData,
-                                        self.drafts.isChecked, self.open_knowledge)
+                                        self.drafts.isChecked, self.open_knowledge,
+                                        selection_service=selection)
         self.tabs.addTab(self.method_panel, "同法练习")
         self.tabs.addTab(self.practice, "专项训练")
         self.tabs.addTab(self.exam, "模拟考试")

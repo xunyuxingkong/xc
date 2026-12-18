@@ -56,7 +56,7 @@ class TrainingService:
                                                                  'favorite_references', 'learning_plan', 'memory_cards',
                                                                  'memory_card_events', 'xc_schema_migrations',
                                                                  'drill_sets', 'drill_items', 'recognition_events',
-                                                                 'attempt_context', 'strategy_hint_events',
+                                                                 'attempt_context', 'strategy_hint_events', 'selection_sessions',
                                                                  'mistake_reason_events'}, existed=existed)
             conn.execute("PRAGMA journal_mode=WAL")
             quoted_backup = conn.execute('SELECT quote(?)', (str(backup) if backup else None,)).fetchone()[0]
@@ -170,13 +170,38 @@ class TrainingService:
                     UNIQUE(attempt_id, source)
                 );
                 CREATE INDEX IF NOT EXISTS mistake_reason_source ON mistake_reason_events(source, reason_code);
+
+                -- A5-08 独立选法会话：同一会话串联辨型、选法与作答。
+                -- 一次作答只有一个 attempt；辨型事件与策略上下文是同一来源的两个侧面。
+                CREATE TABLE IF NOT EXISTS selection_sessions (
+                    id TEXT PRIMARY KEY, question_id TEXT NOT NULL, question_revision INTEGER NOT NULL,
+                    module TEXT NOT NULL, stage TEXT NOT NULL CHECK (stage IN
+                        ('recognition','selection','solving','recognition_only','completed')),
+                    candidate_nodes TEXT NOT NULL, candidate_strategies TEXT NOT NULL,
+                    recognition_event_id TEXT UNIQUE REFERENCES recognition_events(id),
+                    selected_node_id TEXT, reference_node_id TEXT, recognition_correct INTEGER,
+                    recognition_rationale TEXT, confidence INTEGER,
+                    initial_strategy_id TEXT, initial_link_id TEXT, first_step TEXT,
+                    selection_rationale TEXT, selection_status TEXT, selection_correct INTEGER,
+                    efficiency_note TEXT, recommendation TEXT,
+                    attempt_id TEXT UNIQUE REFERENCES attempts(id),
+                    actual_strategy_id TEXT, actual_link_id TEXT, hinted INTEGER NOT NULL DEFAULT 0,
+                    answer_correct INTEGER, deviation_recognition INTEGER,
+                    deviation_selection INTEGER, deviation_execution INTEGER,
+                    confirmed_reason TEXT,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS selection_sessions_open
+                    ON selection_sessions(stage, created_at);
                 -- MIGRATION_LOG
                 COMMIT;
             """
             log = (f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('training',3,{quoted_backup});"
                    f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('recognition',1,{quoted_backup});"
                    f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('strategy_practice',1,{quoted_backup});"
-                   f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('learning_stats',1,{quoted_backup});")
+                   f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('learning_stats',1,{quoted_backup});"
+                   f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('selection_session',1,{quoted_backup});")
             conn.executescript(script.replace('-- MIGRATION_LOG', log))
             conn.execute("UPDATE xc_schema_migrations SET version=max(version,3), backup_file=COALESCE(backup_file,?) "
                          "WHERE component='training'", (str(backup) if backup else None,))
@@ -194,8 +219,10 @@ class TrainingService:
     def start(self, question, *, retry=False, materials=(), drill=None, recognition=None, strategy=None):
         if not is_gradable(question):
             raise ValueError(f"题目答案状态为 {question.get('answer_status')}，不能进入自动计分练习：{question['id']}")
-        if sum(value is not None for value in (drill, recognition, strategy)) > 1:
-            raise ValueError("一次练习只能绑定题集、辨型记录或同法练习中的一种。")
+        if drill is not None and (recognition is not None or strategy is not None):
+            raise ValueError("题集作答不能同时绑定辨型或选法会话。")
+        # A5-08: recognition + strategy describe one selection session and
+        # share its single attempt; they are not two training sources.
         if strategy is not None:
             selected = strategy.get("strategy_id")
             if not isinstance(strategy, dict) or (selected is not None and
@@ -210,6 +237,14 @@ class TrainingService:
                 if not event or event["question_id"] != question["id"]:
                     raise ValueError("请先提交这道题的辨型判断。")
                 if event["attempt_id"]:
+                    if strategy is not None:
+                        selected = strategy.get("strategy_id")
+                        conn.execute("""INSERT OR IGNORE INTO attempt_context
+                            (attempt_id,practice_kind,occurrence_id,strategy_id,link_id)
+                            VALUES (?,'strategy',?,?,?)""",
+                            (event["attempt_id"], strategy.get("occurrence_id"),
+                             selected.strip() if isinstance(selected, str) else None,
+                             strategy.get("link_id")))
                     return event["attempt_id"]
                 if (event["question_revision"] != question.get("revision", 1)
                         or event["reference_node_id"] != question.get("primary_node_id")):
@@ -361,6 +396,20 @@ class TrainingService:
         with self._connection() as conn:
             row = conn.execute("SELECT * FROM attempt_context WHERE attempt_id=?", (attempt_id,)).fetchone()
         return dict(row) if row else None
+
+    def set_attempt_strategy(self, attempt_id, strategy_id, link_id):
+        """Record the method actually used; initial choice lives in the session."""
+        with self._connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT submitted_at FROM attempts WHERE id=?", (attempt_id,)).fetchone()
+            if not row:
+                raise KeyError(attempt_id)
+            if row["submitted_at"]:
+                raise ValueError("已提交的作答不能更改实际方法。")
+            conn.execute("""INSERT INTO attempt_context(attempt_id,practice_kind,strategy_id,link_id)
+                            VALUES (?,'strategy',?,?)
+                            ON CONFLICT(attempt_id) DO UPDATE SET strategy_id=excluded.strategy_id,
+                                link_id=excluded.link_id""", (attempt_id, strategy_id, link_id))
 
     def history(self):
         with self._connection() as conn:

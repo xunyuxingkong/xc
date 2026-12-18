@@ -258,6 +258,20 @@ def prepare(root, directory):
         lines = []
         for number, item in records:
             where = f"{name} 第 {number} 行"
+            # Cross-batch identical asset (same id/sha256/path/media_type,
+            # e.g. deputy-provincial and prefecture papers sharing a figure)
+            # dedupes instead of conflicting; differing content still conflicts.
+            if kind == "asset" and isinstance(item, dict):
+                prior = current.records.get("asset", {}).get(item.get("id"))
+                if prior is not None:
+                    if all(prior.get(k) == item.get(k)
+                           for k in ("sha256", "path", "media_type")):
+                        if item["id"] in seen:
+                            raise ValueError(f"{where}：批次内 ID 重复 {item['id']}")
+                        seen.add(item["id"])
+                        counts["asset_deduped"] = counts.get("asset_deduped", 0) + 1
+                        continue
+                    raise ValueError(f"{where}：ID 与现有内容冲突 {item['id']}")
             _check_record(kind, item, where, seen, existing.get(kind, set()))
             if kind == "question":
                 needs_review |= not original_question(item)
@@ -280,7 +294,7 @@ def prepare(root, directory):
             reserve(target)
             changes[target] = originals[target] or b""
         changes[target] += "".join(lines).encode("utf-8")
-        counts[kind] = counts.get(kind, 0) + len(records)
+        counts[kind] = counts.get(kind, 0) + len(lines)
 
     # Companion revisions replace existing records in place, in the same
     # transaction. The whole candidate is validated below, so a revision
@@ -388,6 +402,12 @@ def prepare(root, directory):
             raise ValueError(f"附件超过 25 MiB：{entry['source']}")
         if entry.get("sha256") and entry["sha256"] != _digest(data):
             raise ValueError(f"附件校验值不符：{entry['source']}")
+        existing_file = target_path(root, target.as_posix())
+        if existing_file.is_file():
+            if _digest(existing_file.read_bytes()) == _digest(data):
+                counts["asset_file_deduped"] = counts.get("asset_file_deduped", 0) + 1
+                continue
+            raise ValueError(f"附件目标已存在且内容不同：{target.as_posix()}")
         name = reserve(target.as_posix())
         changes[name] = data
 

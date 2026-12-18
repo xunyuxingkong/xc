@@ -16,12 +16,15 @@ ERRORS = (OSError, sqlite3.Error, ValueError, KeyError)
 
 
 class MethodPanel(QWidget):
-    def __init__(self, service, module, drafts, open_knowledge):
+    def __init__(self, service, module, drafts, open_knowledge, selection_service=None):
         super().__init__()
         self.service = service
         self.module = module
         self.drafts = drafts
         self.open_knowledge = open_knowledge
+        self.selection = selection_service
+        self.session_id = None
+        self.session_stage = None
         self.context = None
         self.view = None
         self.attempt = None
@@ -44,6 +47,11 @@ class MethodPanel(QWidget):
         picker.setSpacing(8)
         picker.addWidget(self.strategy_choice, 1)
         picker.addWidget(self.start_button)
+        self.selection_button = QPushButton("独立选法")
+        self.selection_button.setToolTip("辨型 → 选第一步 → 作答，推荐在选法后才揭示")
+        self.selection_button.clicked.connect(self.start_selection)
+        self.selection_button.setVisible(selection_service is not None)
+        picker.addWidget(self.selection_button)
         picker.addStretch()
 
         self.face = RichText()
@@ -57,6 +65,10 @@ class MethodPanel(QWidget):
         selection.setContentsMargins(0, 0, 0, 0)
         selection.addWidget(QLabel("我用的解法："))
         selection.addWidget(self.solution_choice, 1)
+        self.rationale = QLineEdit()
+        self.rationale.setPlaceholderText("依据（可选）")
+        self.rationale.setAccessibleName("判断依据")
+        selection.addWidget(self.rationale, 1)
         selection.addWidget(self.begin_button)
         self.selection_row.hide()
 
@@ -166,6 +178,8 @@ class MethodPanel(QWidget):
         self.status.setText(message)
 
     def show_idle(self, message):
+        self.session_id = None
+        self.session_stage = None
         self.view = None
         self.attempt = None
         self.hints = []
@@ -236,6 +250,9 @@ class MethodPanel(QWidget):
     # ---------- answering ----------
 
     def begin(self, attempt_id=None, selection=None, hints=()):
+        if self.session_id is not None:
+            self.advance_selection()
+            return
         if self.view is None:
             return
         if attempt_id is None:
@@ -299,6 +316,16 @@ class MethodPanel(QWidget):
         return keys[0] if keys else None
 
     def reveal_hint(self):
+        if self.session_id is not None and self.session_stage == "solving":
+            try:
+                hint = self.selection.reveal_hint(self.session_id, len(self.hints) + 1,
+                                                  drafts=self.drafts())
+            except ERRORS as error:
+                self.status.setText(str(error))
+                return
+            self.hints.append(hint)
+            self.render_hints()
+            return
         if self.attempt is None:
             return
         try:
@@ -319,6 +346,9 @@ class MethodPanel(QWidget):
         self.hint_view.show()
 
     def submit(self):
+        if self.session_id is not None and self.session_stage == "solving":
+            self.submit_selection_answer()
+            return
         if self.attempt is None:
             return
         answer = self.current_answer()
@@ -376,6 +406,100 @@ class MethodPanel(QWidget):
         self.next_button.setText("下一题")
         self.next_button.show()
         self.status.setText("已提交。解析、反例与变式见下。")
+
+
+    # ---------- A5-08 independent selection ----------
+
+    def start_selection(self):
+        if self.selection is None:
+            return
+        try:
+            view = self.selection.next_session(self.module(), drafts=self.drafts())
+        except ERRORS as error:
+            self.show_idle(f"暂时无法开始独立选法：{error}")
+            return
+        if view is None:
+            self.show_idle("本模块暂无可独立选法的题（需已审核标签与策略关系）。")
+            return
+        self.show_idle("先辨型：选择模型并写依据，推荐尚未揭示。")
+        self.session_id = view["session_id"]
+        self.session_stage = "recognition"
+        self.view = {"question": self.selection.repo.get("question", view["question_id"],
+                                                        drafts=self.drafts())}
+        self.face.markdown(view["body"])
+        self.face.show()
+        self.solution_choice.clear()
+        for index, title in enumerate(view["candidates"]):
+            self.solution_choice.addItem(title, index)
+        self.solution_choice.setCurrentIndex(-1)
+        self.begin_button.setText("提交辨型")
+        self.begin_button.setEnabled(True)
+        self.selection_row.show()
+
+    def advance_selection(self):
+        if self.solution_choice.currentIndex() < 0:
+            self.status.setText("请先作出选择。")
+            return
+        try:
+            if self.session_stage == "recognition":
+                result = self.selection.submit_recognition(
+                    self.session_id, self.solution_choice.currentData(),
+                    self.rationale.text(), drafts=self.drafts())
+                self.session_stage = "selection"
+                self.solution_choice.clear()
+                for option in result["first_step_options"]:
+                    self.solution_choice.addItem(option["first_step"], option["strategy_id"])
+                self.solution_choice.setCurrentIndex(-1)
+                self.rationale.clear()
+                self.begin_button.setText("提交选法")
+                self.status.setText(("辨型命中。" if result["recognition_correct"] else "辨型未命中。")
+                                    + "现在选第一步及依据，推荐仍未揭示。")
+            elif self.session_stage == "selection":
+                result = self.selection.submit_selection(
+                    self.session_id, self.solution_choice.currentData(),
+                    self.rationale.text(), drafts=self.drafts())
+                self.session_stage = "solving"
+                self.attempt = self.selection.begin_solve(self.session_id, drafts=self.drafts())
+                self.started = monotonic()
+                self.selection_row.hide()
+                self.build_answers()
+                self.answer_row.show()
+                note = result["efficiency_note"]
+                if result["no_reliable_recommendation"]:
+                    note += "；本题无可靠推荐"
+                self.status.setText(f"选法状态：{result['selection_status']}。{note}。可换法后作答。")
+        except ERRORS as error:
+            self.status.setText(str(error))
+
+    def submit_selection_answer(self):
+        answer = self.current_answer()
+        if not answer:
+            self.status.setText("请先作答。")
+            return
+        try:
+            review = self.selection.submit_answer(
+                self.session_id, answer, int((monotonic() - self.started) * 1000),
+                drafts=self.drafts())
+        except ERRORS as error:
+            self.status.setText(f"无法提交：{error}")
+            return
+        self.session_stage = "completed"
+        self.answer_box.hide()
+        self.answer_row.hide()
+        self.hint_view.hide()
+        dev = review["deviations"]
+        def mark(value):
+            return "未知" if value is None else ("有偏差" if value else "无偏差")
+        lines = [f"**{'作答正确' if review['answer_correct'] else '作答错误'}**",
+                 f"辨型：{mark(dev['recognition'])}；选法：{mark(dev['selection'])}；"
+                 f"计算/阅读：{mark(dev['execution'])}。",
+                 f"初选方法：{review['initial_strategy_id'] or '常规解法'}；"
+                 f"实际方法：{review['actual_strategy_id'] or '常规解法'}"
+                 + ("（已换法）" if review["method_changed"] else ""),
+                 f"效率：{review['efficiency_note']}"]
+        self.result_view.markdown("\n\n".join(lines))
+        self.result_view.show()
+        self.status.setText("复盘完成：三阶段偏差分列，最终答对不抹除前两步偏差。")
 
     def back_to_study(self):
         if self.attempt is None:
