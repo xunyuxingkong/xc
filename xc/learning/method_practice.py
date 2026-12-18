@@ -12,6 +12,7 @@ from random import Random
 
 from ..projections import is_gradable, public_question
 from .exercises import question_materials
+from .method_comparison import method_comparison
 
 HINT_SOURCES = (("conditions", "strategy_condition"), ("exclusions", "strategy_exclusion"),
                 ("steps", "strategy_step"))
@@ -211,7 +212,7 @@ class MethodPracticeService:
     def result(self, attempt_id, *, drafts):
         """What the learner may see after submitting: solutions, counterexamples, variations."""
         with self.training._connection() as conn:
-            attempt = conn.execute("SELECT question_id, revision, correct, submitted_at FROM attempts "
+            attempt = conn.execute("SELECT question_id, revision, correct, submitted_at, elapsed_ms FROM attempts "
                                    "WHERE id=?", (attempt_id,)).fetchone()
         context = self.training.attempt_context(attempt_id)
         if not attempt or not context or not attempt["submitted_at"]:
@@ -241,6 +242,12 @@ class MethodPracticeService:
             "variations": self._variations(attempt["question_id"], drafts=drafts),
             "back_to_study": self._back_to_study(current),
             "revision_drift": current.get("revision", 1) != attempt["revision"],
+            # A5-04/05: revealed only after submission, like the analyses.
+            "comparison": (method_comparison(
+                self.repo, attempt["question_id"], drafts=drafts,
+                selected_strategy_id=context["strategy_id"],
+                elapsed_ms=attempt["elapsed_ms"])
+                if current.get("revision", 1) == attempt["revision"] else None),
         }
 
     def _variations(self, question_id, *, drafts):

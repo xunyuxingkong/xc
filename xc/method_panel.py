@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QRadioButton, QVBoxLayout, QWidget)
 
+from .learning.method_comparison import comparison_markdown
 from .rich_text import RichText, read_raster
 from .ui_common import section_label
 
@@ -387,6 +388,9 @@ class MethodPanel(QWidget):
                 lines.append(f"**{layer['name']}**\n\n{layer['content']}")
         if not result["solutions"]:
             lines.append("本题暂无已登记的分层解析。")
+        card = comparison_markdown(result.get("comparison"))
+        if card:
+            lines.append(card)
         self.result_view.markdown("\n\n".join(lines))
         self.result_view.show()
 
