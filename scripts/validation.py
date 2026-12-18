@@ -464,8 +464,12 @@ class ValidationService:
             if profile and not profile["allow_multiple_choice"] and any(questions.get(qid, {}).get("question_type") == "multiple_choice" for qid in included):
                 error(pid, "考试配置不允许多选题")
             if slots:
-                if paper.get("observed_slots") is not None and paper["observed_slots"] != len(slots):
-                    error(pid, f"观测题位数 {paper['observed_slots']} 与题位记录数 {len(slots)} 不一致")
+                # observed_slots 两种登记口径并存：契约样例计全部题位记录（含 missing），
+                # B5-12 批次计实际观测题位（present/incomplete，如 2021 缺题 3、观测 97/记录 100）。
+                # 两者之一吻合即通过，口径统一待契约修订时定夺。
+                observed = sum(1 for occ in slots if occ.get("completeness") != "missing")
+                if paper.get("observed_slots") is not None and paper["observed_slots"] not in (len(slots), observed):
+                    error(pid, f"观测题位数 {paper['observed_slots']} 与题位记录数 {len(slots)}/非缺题数 {observed} 均不一致")
                 projected = set(included)
                 slot_questions = {occ["question_id"] for occ in slots if occ["question_id"]}
                 if not slot_questions <= projected:

@@ -1,7 +1,7 @@
 """Native Qt flow for identifying a question's primary topic before solving."""
 import sqlite3
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from .rich_text import RichText, read_raster
@@ -44,6 +44,28 @@ class RecognitionPanel(QWidget):
         fields.addWidget(self.submit_button)
         self.judgment.hide()
 
+        self.mode_choice = QComboBox()
+        self.mode_choice.setAccessibleName("辨型模式")
+        self.mode_choice.addItems(["独立辨型（提交后解释）", "连续训练（暂缓公布）"])
+        self.confidence_choice = QComboBox()
+        self.confidence_choice.setAccessibleName("信心")
+        self.confidence_choice.addItems(["信心：未填", "猜测", "较有把握", "确定"])
+        self.timed_toggle = QCheckBox("计时")
+        self.timed_toggle.setChecked(True)
+        self.recall_toggle = QCheckBox("进阶：先回忆再展开候选")
+        self.timer_label = QLabel("")
+        self.pause_button = QPushButton("暂停")
+        self.pause_button.clicked.connect(self.toggle_pause)
+        self.skip_button = QPushButton("跳过")
+        self.skip_button.clicked.connect(lambda: self.finish_without("skipped"))
+        self.abandon_button = QPushButton("放弃")
+        self.abandon_button.clicked.connect(lambda: self.finish_without("abandoned"))
+        self.reveal_button = QPushButton("展开候选")
+        self.reveal_button.clicked.connect(lambda: self.judgment.show())
+        for w in (self.pause_button, self.skip_button, self.abandon_button, self.reveal_button):
+            w.hide()
+        self.clock = QTimer(self)
+        self.clock.timeout.connect(self.tick)
         self.preview_toggle = QCheckBox("真题预览辨型（候选分类，不计入统计）")
         self.preview_toggle.setAccessibleName("真题预览辨型")
         self.preview_toggle.toggled.connect(lambda _checked: self.reload())
@@ -54,6 +76,15 @@ class RecognitionPanel(QWidget):
         self.solve.clicked.connect(self.open_solution_attempt)
         self.solve.hide()
         actions = QHBoxLayout()
+        actions.addWidget(self.mode_choice)
+        actions.addWidget(self.confidence_choice)
+        actions.addWidget(self.timed_toggle)
+        actions.addWidget(self.recall_toggle)
+        actions.addWidget(self.timer_label)
+        actions.addWidget(self.pause_button)
+        actions.addWidget(self.skip_button)
+        actions.addWidget(self.abandon_button)
+        actions.addWidget(self.reveal_button)
         actions.addWidget(self.preview_toggle)
         actions.addWidget(self.next_button)
         actions.addWidget(self.solve)
@@ -97,6 +128,22 @@ class RecognitionPanel(QWidget):
         except (OSError, sqlite3.Error, ValueError) as error:
             self.show_idle(f"暂时无法读取辨型记录：{error}")
 
+    def tick(self):
+        if self.service.pending is None:
+            self.clock.stop(); self.timer_label.setText(""); return
+        self.timer_label.setText(f"{self.service.elapsed_ms() / 1000:.0f}s" if self.timed_toggle.isChecked() else "")
+
+    def toggle_pause(self):
+        if self.service.paused_at is None:
+            self.service.pause(); self.pause_button.setText("继续")
+        else:
+            self.service.resume(); self.pause_button.setText("暂停")
+
+    def finish_without(self, outcome):
+        record = self.service.skip() if outcome == "skipped" else self.service.abandon()
+        self.clock.stop()
+        self.show_idle("已跳过，未记分。" if outcome == "skipped" else "已放弃，未记分。")
+
     def show_idle(self, message):
         self.event_id = None
         self.result = None
@@ -105,13 +152,18 @@ class RecognitionPanel(QWidget):
         self.face.hide()
         self.judgment.hide()
         self.solve.hide()
+        for w in (self.pause_button, self.skip_button, self.abandon_button, self.reveal_button):
+            w.hide()
+        self.clock.stop(); self.timer_label.setText("")
         self.status.setText(message)
         self.next_button.setText("开始辨型")
 
     def next_question(self):
         self.show_idle("正在准备题目…")
         try:
-            prompt = self.service.next_prompt(self.module(), drafts=self.drafts(), preview=self.preview_toggle.isChecked())
+            prompt = self.service.next_prompt(self.module(), drafts=self.drafts(), preview=self.preview_toggle.isChecked(),
+                                              mode="continuous" if self.mode_choice.currentIndex() else "independent",
+                                              timed=self.timed_toggle.isChecked())
         except (OSError, sqlite3.Error, ValueError) as error:
             self.show_idle(f"暂时无法读取辨型题：{error}")
             return
@@ -148,7 +200,16 @@ class RecognitionPanel(QWidget):
         self.choice.addItems(prompt["candidates"])
         self.choice.setCurrentIndex(-1)
         self.rationale.clear()
-        self.judgment.show()
+        self.confidence_choice.setCurrentIndex(0)
+        for w in (self.pause_button, self.skip_button, self.abandon_button):
+            w.show()
+        self.pause_button.setText("暂停")
+        if self.recall_toggle.isChecked():
+            self.judgment.hide(); self.reveal_button.show()
+            self.status.setText(message + " 先回忆模型，再展开候选。")
+        else:
+            self.judgment.show(); self.reveal_button.hide()
+        self.clock.start(500)
         self.update_submit()
         self.next_button.setText("换一题")
 
@@ -160,7 +221,8 @@ class RecognitionPanel(QWidget):
             return
         try:
             result = self.service.submit(self.choice.currentIndex(), self.rationale.text(),
-                                         module=self.module(), drafts=self.drafts(), preview=self.preview_toggle.isChecked())
+                                         module=self.module(), drafts=self.drafts(), preview=self.preview_toggle.isChecked(),
+                                         confidence=self.confidence_choice.currentIndex() or None)
         except (OSError, sqlite3.Error, ValueError) as error:
             if self.service.pending is None:
                 self.show_idle(str(error))
@@ -170,6 +232,18 @@ class RecognitionPanel(QWidget):
         self.show_result(result)
 
     def show_result(self, result):
+        self.clock.stop()
+        if result is not None and result.get("deferred"):
+            self.event_id = result["id"]; self.result = result
+            self.face.hide(); self.judgment.hide(); self.solve.hide()
+            for w in (self.pause_button, self.skip_button, self.abandon_button, self.reveal_button):
+                w.hide()
+            self.status.setText("已记录，连续训练暂缓公布辨型结果，避免提示后续解法。")
+            self.next_button.setText("下一道辨型题")
+            return
+        if result is not None and result.get("outcome") == "timeout":
+            self.show_idle("超时，未记分。")
+            return
         if result is None:
             self.show_idle("当前辨型结果不可查看。")
             return

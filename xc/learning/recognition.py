@@ -90,16 +90,70 @@ class RecognitionService:
         self.pending = None
         self.pending_preview = False
         self.seen = {}
+        # A5-07 session state: mode/timing/outcomes stay in-session; only a
+        # submitted formal judgment writes recognition_events (never an
+        # empty attempt for skip/pause/timeout/abandon short practice).
+        self.mode = "independent"
+        self.timed = True
+        self.limit_s = None
+        self.paused_at = None
+        self.paused_total = 0.0
+        self.outcomes = []
+        self.deferred = []
+        self.confidences = {}
 
     def discard(self):
         self.pending = None
         self.pending_preview = False
+        self.paused_at = None
+        self.paused_total = 0.0
+
+    def elapsed_ms(self):
+        if self.pending is None:
+            return 0
+        end = self.paused_at if self.paused_at is not None else monotonic()
+        return max(0, int((end - self.pending[2] - self.paused_total) * 1000))
+
+    def pause(self):
+        if self.pending is not None and self.paused_at is None:
+            self.paused_at = monotonic()
+        return self.paused_at is not None
+
+    def resume(self):
+        if self.paused_at is not None:
+            self.paused_total += monotonic() - self.paused_at
+            self.paused_at = None
+        return self.pending is not None
+
+    def _finish_without_judgment(self, outcome):
+        if self.pending is None:
+            return None
+        record = {"outcome": outcome, "question_id": self.pending[0]["id"],
+                  "elapsed_ms": self.elapsed_ms(), "preview": self.pending_preview,
+                  "mode": self.mode, "attempt_id": None, "correct": None}
+        self.outcomes.append(record)
+        self.discard()
+        return record
+
+    def skip(self):
+        return self._finish_without_judgment("skipped")
+
+    def abandon(self):
+        return self._finish_without_judgment("abandoned")
+
+    def reveal_deferred(self, *, drafts):
+        results = [self.result(eid, drafts=drafts) for eid in self.deferred]
+        self.deferred = []
+        return [r for r in results if r]
 
     def pending_is_locked(self):
         return self.pending is not None and not self.can_practice(self.pending[0]["id"])
 
-    def next_prompt(self, module, *, drafts, preview=False):
+    def next_prompt(self, module, *, drafts, preview=False, mode="independent", timed=True, limit_s=None):
         self.discard()
+        self.mode = mode if mode in {"independent", "continuous"} else "independent"
+        self.timed = bool(timed)
+        self.limit_s = limit_s if timed else None
         nodes = {entry["meta"]["id"]: entry["meta"] for entry in
                  self.repo.search("node", module=module, drafts=drafts, limit=-1)}
         questions = self.repo.search("question", module=module, drafts=drafts, limit=-1,
@@ -133,15 +187,25 @@ class RecognitionService:
             seen.add(question["id"])
             self.pending = (question, candidates, monotonic())
             self.pending_preview = label_status(question, preview=preview) == "preview_exam_draft"
-            return prompt(question, materials.values(), candidates)
+            face = prompt(question, materials.values(), candidates)
+            face.update({"mode": self.mode, "timed": self.timed, "limit_s": self.limit_s})
+            return face
         return None
 
-    def submit(self, choice, rationale, *, module, drafts, preview=False):
+    def submit(self, choice, rationale, *, module, drafts, preview=False, confidence=None):
         if self.pending is None:
             raise ValueError("请先开始一道辨型练习。")
         question, candidates, started = self.pending
         if type(choice) is not int or not 0 <= choice < len(candidates):
             raise ValueError("请先选择一个主考点。")
+        if confidence is not None and confidence not in {1, 2, 3}:
+            raise ValueError("信心须为 1（猜测）/2（较有把握）/3（确定）。")
+        if self.paused_at is not None:
+            raise ValueError("已暂停，请先继续。")
+        if self.timed and self.limit_s and self.elapsed_ms() > self.limit_s * 1000:
+            record = self._finish_without_judgment("timeout")
+            return {**record, "id": "timeout-" + uuid4().hex, "deferred": False,
+                    "reference_title": None, "selected_title": None, "can_solve": False}
         identifier = question["id"]
         if self.pending_is_locked():
             self.discard()
@@ -174,11 +238,19 @@ class RecognitionService:
                 "verification": "preview_exam_draft", "source_status": question["status"],
                 "rationale": rationale.strip()[:400], "basis": basis,
                 "correct": int(selected_id == reference_id),
-                "elapsed_ms": int((monotonic() - started) * 1000),
+                "elapsed_ms": self.elapsed_ms(), "confidence": confidence, "outcome": "submitted",
+                "mode": self.mode, "hinted": self.mode == "independent",
                 "attempt_id": None, "answered": None, "answer_correct": None,
                 "can_solve": False,
             }
+            self.outcomes.append({"outcome": "submitted", "question_id": identifier,
+                                  "elapsed_ms": result["elapsed_ms"], "preview": True,
+                                  "mode": self.mode, "confidence": confidence})
             self.discard()
+            if self.mode == "continuous":
+                return {"id": result["id"], "deferred": True, "preview": True,
+                        "correct": None, "reference_title": None, "can_solve": False,
+                        "outcome": "submitted", "elapsed_ms": result["elapsed_ms"]}
             return result
         event_id = uuid4().hex
         with self.training._connection() as conn:
@@ -189,9 +261,22 @@ class RecognitionService:
                          (event_id, identifier, question.get("revision", 1), module, canonical(candidates),
                           selected_id, reference_id, titles[reference_id], label_status(question),
                           question["status"], rationale.strip()[:400],
-                          int(selected_id == reference_id), int((monotonic() - started) * 1000)))
+                          int(selected_id == reference_id), self.elapsed_ms()))
+        self.confidences[event_id] = confidence
+        self.outcomes.append({"outcome": "submitted", "question_id": identifier,
+                              "elapsed_ms": self.elapsed_ms(), "preview": False,
+                              "mode": self.mode, "confidence": confidence})
         self.discard()
-        return self.result(event_id, drafts=drafts)
+        if self.mode == "continuous":
+            self.deferred.append(event_id)
+            return {"id": event_id, "deferred": True, "preview": False,
+                    "correct": None, "reference_title": None, "can_solve": False,
+                    "outcome": "submitted"}
+        result = self.result(event_id, drafts=drafts)
+        if result:
+            result.update({"confidence": confidence, "outcome": "submitted",
+                           "mode": "independent", "hinted": True})
+        return result
 
     def result(self, event_id, *, drafts):
         with self.training._connection() as conn:
