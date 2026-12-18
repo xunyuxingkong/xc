@@ -1,0 +1,26 @@
+{
+  "add": {
+    "answer_dispute_reason": null,
+    "answer_status": "provided",
+    "node_links": [
+      {
+        "node_id": "QR-CMB-02-001",
+        "reason": "题干直接考查和值相等",
+        "relation": "primary",
+        "status": "draft"
+      }
+    ]
+  },
+  "id": "Q-ORIGINAL-NA-000011",
+  "source": {
+    "exam": "四川省考",
+    "number": 55,
+    "paper": "统考",
+    "reference": "第三方题库整理版本",
+    "region": "四川",
+    "type": "exam",
+    "verification_state": "unverified",
+    "verified": false,
+    "year": 2024
+  }
+}
