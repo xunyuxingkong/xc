@@ -119,6 +119,17 @@ def load_manifest(directory):
     if not files and not any((directory / name).is_file()
                              for names in REVISION_FILES.values() for name in names):
         raise ValueError("批次清单缺少 files 且无伴随修订文件")
+    # Companion revisions are recognised by filename; some batches (K6-ZT-039)
+    # also declare them in files. Accept that declaration and drop it here so
+    # the companion mechanism applies each revision exactly once.
+    for kind, names in REVISION_FILES.items():
+        for declared in (f"{kind}_revision", f"{kind}_revisions"):
+            if declared in files:
+                value = files[declared]
+                listed = value if isinstance(value, list) else [value]
+                if not listed or any(name not in names for name in listed):
+                    raise ValueError(f"批次清单 {declared} 只能声明伴随修订文件 {names}")
+                files = {k: v for k, v in files.items() if k != declared}
     # Plural alias used by link-only batches (K6-ZT-038); canonical kind is singular.
     if "strategy_links" in files:
         if "strategy_link" in files:
