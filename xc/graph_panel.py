@@ -306,11 +306,16 @@ class GraphPanel(QWidget):
             pen = QPen(QColor(values["text_subtle"] if not dashed else values["primary"]), 1.2,
                        Qt.PenStyle.DashLine if dashed else Qt.PenStyle.SolidLine)
             # Ordered orthogonal elbows, with a shared spine per direction/line style.
-            start, end = QPointF(side * NODE_WIDTH / 2, 0), QPointF(x - side * NODE_WIDTH / 2, y)
+            port = 9 if dashed else -9
+            start, end = QPointF(side * NODE_WIDTH / 2, port), QPointF(x - side * NODE_WIDTH / 2, y)
             rail = side * (NODE_WIDTH / 2 + (48 if dashed else 70))
             path = QPainterPath(start)
-            path.lineTo(rail, 0)
-            path.lineTo(rail, y)
+            radius = min(8, abs(y - port) / 2)
+            bend = radius if y > port else -radius
+            path.lineTo(rail - side * radius, port)
+            path.quadTo(rail, port, rail, port + bend)
+            path.lineTo(rail, y - bend)
+            path.quadTo(rail, y, rail + side * radius, y)
             path.lineTo(end)
             self.scene.addPath(path, pen).setZValue(-2)
             if True in directed:

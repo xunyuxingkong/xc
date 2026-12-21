@@ -117,6 +117,7 @@ class PracticePanel(QWidget):
         open_button.setProperty("variant", "primary")
         open_button.clicked.connect(lambda: self.open_question(self.questions.currentItem()))
         directory = QFrame()
+        self.setObjectName("Practice")
         directory.setObjectName("PaneCard")
         listing = QVBoxLayout(directory)
         listing.setContentsMargins(16, 14, 16, 14)
@@ -134,8 +135,7 @@ class PracticePanel(QWidget):
         listing.addLayout(filter_row2)
         self.questions_header = QLabel("题目列表")
         self.questions_header.setObjectName("SectionTitle")
-        listing.addSpacing(2)
-        listing.addWidget(self.questions_header)
+        listing.insertWidget(0, self.questions_header)
         listing.addWidget(self.questions, 1)
         page_controls = QHBoxLayout()
         self.previous_page = QPushButton('上一页')
@@ -215,7 +215,7 @@ class PracticePanel(QWidget):
         answer.setObjectName("PaneCard")
         answer_layout = QVBoxLayout(answer)
         answer_layout.setContentsMargins(18, 14, 18, 14)
-        answer_layout.setSpacing(10)
+        answer_layout.setSpacing(14)
         answer_layout.addLayout(header)
         answer_layout.addWidget(self.stem)
         answer_layout.addLayout(self.answers)
@@ -237,7 +237,7 @@ class PracticePanel(QWidget):
         scroller.setWidget(well)
         scroller.setWidgetResizable(True)
         edit = QPushButton("用 Xournal++ 编辑")
-        edit.setProperty("variant", "primary")
+        edit.setProperty("variant", "subtle")
         edit.clicked.connect(lambda: self.open_editor(False))
         alongside = QPushButton("并排打开")
         alongside.clicked.connect(lambda: self.open_editor(True))
@@ -274,8 +274,10 @@ class PracticePanel(QWidget):
         for widget in (render, self.page_select, self.preview_toggle):
             draft_extra.addWidget(widget)
         draft_extra.addStretch()
+        maintenance = QHBoxLayout()
+        maintenance.addStretch()
         for button in (reset, restore):
-            draft_extra.addWidget(button)
+            maintenance.addWidget(button)
         draft = QFrame()
         draft.setObjectName("PaneCard")
         draft_layout = QVBoxLayout(draft)
@@ -285,7 +287,6 @@ class PracticePanel(QWidget):
         caption.setObjectName("SectionTitle")
         draft_layout.addWidget(caption)
         draft_layout.addLayout(draft_controls)
-        draft_layout.addLayout(draft_extra)
         self.editor_host = DockHost()
         self.editor_host.resized.connect(self.resize_docked_editor)
         self.editor_stack = QStackedWidget()
@@ -293,6 +294,8 @@ class PracticePanel(QWidget):
         self.editor_stack.addWidget(self.editor_host)
         self.editor_stack.setCurrentWidget(scroller)
         draft_layout.addWidget(self.editor_stack)
+        draft_layout.addLayout(draft_extra)
+        draft_layout.addLayout(maintenance)
         self.draft_status = QLabel("")
         if self.xournal_config_missing:
             self.draft_status.setText("保存的 Xournal++ 路径不可用，已尝试自动查找；可从应用菜单重新设置。")
@@ -306,7 +309,8 @@ class PracticePanel(QWidget):
         self.split = split
         for panel in (directory, answer, draft):
             split.addWidget(panel)
-        split.setSizes([270, 440, 440])
+        split.setHandleWidth(14)
+        split.setSizes([270, 530, 360])
         if self.settings:
             saved = self.settings.value("practice/splitter")
             if saved:
@@ -343,8 +347,8 @@ class PracticePanel(QWidget):
         else:
             document = self.stem.native.document()
             document.setTextWidth(max(280, self.stem.width() - 20))
-            height = int(document.size().height()) + 44
-        height = max(96, min(height, 460))
+            height = int(document.size().height()) + 22
+        height = max(72, min(height, 460))
         if height != self.stem.height():
             self.stem.setFixedHeight(height)
 

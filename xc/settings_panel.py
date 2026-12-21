@@ -1,9 +1,10 @@
 """Native settings and local integration actions for the desktop client."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
 )
 
+from . import theme
 from .ui_common import card, section_label
 
 
@@ -53,7 +54,22 @@ class SettingsPanel(QWidget):
             integrations.setColumnStretch(column, 1)
         tool_card, tool_layout = card('Card', margins=(22, 18, 22, 18), spacing=12)
         tool_layout.addWidget(section_label('外观与工具'))
-        tool_layout.addWidget(self.dark)
+        appearance = QHBoxLayout()
+        appearance.addWidget(QLabel("背景配色"))
+        self.background = QComboBox()
+        for key, label in theme.BACKGROUNDS.items():
+            self.background.addItem(label, key)
+        self.background.setCurrentIndex(max(0, self.background.findData(settings.value("background", "classic"))))
+        self.background.setAccessibleName("背景配色")
+        def change_background():
+            settings.setValue("background", self.background.currentData())
+            set_dark(self.dark.isChecked())
+        self.background.currentIndexChanged.connect(change_background)
+        appearance.addWidget(self.background)
+        appearance.addSpacing(16)
+        appearance.addWidget(self.dark)
+        appearance.addStretch()
+        tool_layout.addLayout(appearance)
         tool_layout.addLayout(integrations)
 
         note = QLabel('更换资料根目录需重启客户端后选择。')

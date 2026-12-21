@@ -71,7 +71,8 @@ class TrendChart(QWidget):
         values = theme.tokens(theme.current_dark())
         ink, muted = QColor(values['text']), QColor(values['text_muted'])
         grid, primary = QColor(values['border']), QColor(values['primary'])
-        bars = QColor(values['border_strong'])
+        bars = QColor(values['primary'])
+        bars.setAlphaF(.58)
         painter.setPen(QPen(grid, 1))
         painter.setBrush(QColor(values['surface']))
         painter.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), 10, 10)
@@ -97,7 +98,7 @@ class TrendChart(QWidget):
             maximum = axis[-1]
             for tick in axis:
                 y = rect.bottom() - tick / maximum * rect.height()
-                painter.setPen(QPen(grid, 1))
+                painter.setPen(QPen(grid, 1, Qt.PenStyle.DotLine if tick else Qt.PenStyle.SolidLine))
                 painter.drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y))
                 painter.setPen(muted)
                 painter.drawText(QRectF(6, y - 9, 44, 18), Qt.AlignmentFlag.AlignRight |
@@ -126,8 +127,9 @@ class TrendChart(QWidget):
                     date.fromisoformat(self.rows[i]['date'])).days == 1:
                 painter.drawLine(left, right)
         painter.setBrush(primary)
+        painter.setPen(QPen(QColor(values['surface']), 1.5))
         for point in points:
-            painter.drawEllipse(point, 3.5, 3.5)
+            painter.drawEllipse(point, 4, 4)
         painter.setPen(muted)
         for index in date_labels(len(self.rows), plot_width):
             x = points[index].x()

@@ -13,7 +13,8 @@ Both themes share hierarchy and semantic colours.
 from pathlib import Path
 from string import Template
 
-from PySide6.QtGui import QColor, QFont, QPalette
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QApplication
 
 ASSETS = Path(__file__).resolve().parent / "assets" / "ui"
@@ -127,7 +128,7 @@ QLabel#Seal {
 QLabel#NavSection { color: $rail_muted; font-size: 11px; font-weight: 600; padding: 14px 12px 4px 12px; }
 QPushButton#NavItem {
     background: transparent; border: none; border-radius: 8px; text-align: left;
-    padding: 8px 12px; min-height: 18px; color: $rail_text; font-size: 13px; font-weight: 500;
+    padding: 8px 12px; min-height: 18px; color: $rail_text; font-size: 14px; font-weight: 500;
 }
 QPushButton#NavItem:hover { background: $rail_hover; color: $rail_text_active; }
 QPushButton#NavItem:checked { background: $rail_active; color: $rail_text_active; font-weight: 700; }
@@ -336,7 +337,19 @@ QLabel#PageTitle {
 }
 QLabel#PageLead { color: $text_muted; font-size: 13px; }
 QLabel#HeroPlan { font-size: 15px; font-weight: 500; color: $text; }
-QLabel#SectionTitle { font-size: 13px; font-weight: 700; color: $text; }
+QLabel#SectionTitle { font-size: 15px; font-weight: 700; color: $text; }
+QWidget#Practice QFrame#PaneCard { border: none; border-radius: 14px; }
+QWidget#Practice QTextBrowser { font-size: 16px; }
+QWidget#Practice QFrame#PreviewWell { background: $window; border: none; }
+QWidget#Practice QComboBox, QWidget#Practice QLineEdit, QWidget#Practice QSpinBox {
+    background: $surface_alt; border-color: $border;
+}
+QWidget#Practice QComboBox:focus, QWidget#Practice QLineEdit:focus, QWidget#Practice QSpinBox:focus {
+    border-color: $primary;
+}
+QWidget#Practice QPushButton { padding: 6px 9px; }
+QWidget#Practice QPushButton[variant="primary"] { padding: 7px 18px; font-weight: 600; }
+QWidget#Practice QLabel#Clock { color: $text_muted; font-size: 16px; }
 QLabel#ActionTitle { font-size: 17px; font-weight: 700; color: $text; }
 QLabel#ActionDetail { color: $text_muted; font-size: 13px; }
 QLabel#ScopeLabel { color: $primary; font-size: 14px; font-weight: 600; }
@@ -398,8 +411,32 @@ QMessageBox QLabel { color: $text; }
 """)
 
 
+BACKGROUNDS = {"classic": "原色", "indigo": "靛蓝", "pine": "松绿", "iris": "藤紫"}
+_COLOR_KEYS = "window rail surface surface_alt surface_hover border border_strong primary primary_hover primary_pressed primary_soft on_primary".split()
+_PALETTES = {
+    "indigo": (
+        "E8EDF9 E0E7F7 FFFFFF F2F5FC E6ECFA D4DDF1 A5B3D3 4056B8 344AA4 263D91 E0E7FF FFFFFF",
+        "101932 141F3C 202D4D 2B3A5D 34466D 394B71 62759C AABEFF C2CFFF 94A9FF 314779 101932"),
+    "pine": (
+        "E2F0E9 DAEAE1 FCFFFD EEF7F1 DFEFE6 CEDFD6 A2BFB0 156650 105442 0C4637 D5EEE2 FFFFFF",
+        "0D201C 122922 1B342D 254238 305045 38574C 638575 88DBB6 A3E6CA 6AC59E 275541 09281D"),
+    "iris": (
+        "F1EAF8 EAE1F4 FFFDFF F7F2FB EFE6F8 E2D6EC BCA9D0 724699 603987 502B74 EDDEF9 FFFFFF",
+        "20182D 281F36 332843 413454 503F66 56456C 816E97 D7B5FC E4CBFF C89DEE 553A71 261237"),
+}
+
+
 def tokens(dark=False):
-    return DARK if dark else LIGHT
+    base = DARK if dark else LIGHT
+    app = QApplication.instance()
+    pair = _PALETTES.get(app.property("xcBackground")) if app else None
+    if not pair:
+        return base
+    colors = dict(zip(_COLOR_KEYS, ("#" + code for code in pair[bool(dark)].split())))
+    colors.update(disabled="#94A0B5" if dark else "#798297",
+                  rail_active=colors["primary_soft"], rail_text_active=colors["primary"],
+                  rail_hover=colors["surface_hover"])
+    return {**base, **colors}
 
 
 def palette(values=None):
@@ -461,6 +498,54 @@ def contrast(first, second):
 
     high, low = sorted((luminance(first), luminance(second)), reverse=True)
     return (high + 0.05) / (low + 0.05)
+
+
+def window_icon(dark):
+    values = tokens(dark)
+    icon = QIcon()
+    for size in (16, 20, 24, 32, 40, 48, 64, 128, 256):
+        image = QPixmap(size, size)
+        image.fill(Qt.GlobalColor.transparent)
+        with QPainter(image) as painter:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(values["primary"]))
+            painter.drawRoundedRect(image.rect(), size / 4, size / 4)
+            font = QFont()
+            font.setFamilies(FAMILIES)
+            font.setBold(True)
+            font.setPixelSize(round(size * 0.75))
+            painter.setFont(font)
+            painter.setPen(QColor(values["on_primary"]))
+            painter.drawText(image.rect(), Qt.AlignmentFlag.AlignCenter, "研")
+        icon.addPixmap(image)
+    return icon
+
+
+def apply_window_frame(window, dark):
+    window.setWindowIcon(window_icon(dark))
+    if QApplication.platformName() != "windows":
+        return
+
+    import ctypes
+    values = tokens(dark)
+
+    def colorref(key):
+        color = QColor(values[key])
+        return color.red() | (color.green() << 8) | (color.blue() << 16)
+
+    # DWM ignores unsupported attributes on older Windows versions.
+    hwnd = ctypes.c_void_p(int(window.winId()))
+    try:
+        set_attribute = ctypes.windll.dwmapi.DwmSetWindowAttribute
+        for attribute, value in ((20, int(dark)), (34, colorref("rail")),
+                                 (35, colorref("rail")), (36, colorref("text"))):
+            data = ctypes.c_uint32(value)
+            result = set_attribute(hwnd, attribute, ctypes.byref(data), ctypes.sizeof(data))
+            if attribute == 20 and result != 0:  # Earlier Windows 10 dark mode
+                set_attribute(hwnd, 19, ctypes.byref(data), ctypes.sizeof(data))
+    except (AttributeError, OSError):
+        pass  # Keep native decorations when DWM is unavailable.
 
 
 def current_dark():

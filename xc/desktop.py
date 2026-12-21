@@ -296,8 +296,15 @@ class MainWindow(QMainWindow):
         self.refresh_recovery_notice()
         self.refresh()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        theme.apply_window_frame(self, theme.current_dark())
+
     def set_dark(self, dark):
+        QApplication.instance().setProperty("xcBackground", self.settings.value("background", "classic"))
         theme.set_dark(QApplication.instance(), dark)
+        if self.isVisible():
+            theme.apply_window_frame(self, dark)
         self.settings.setValue("dark", dark)
         if hasattr(self, 'theme_action'):
             self.theme_action.blockSignals(True)
@@ -737,6 +744,7 @@ class MainWindow(QMainWindow):
 def run(root, data, smoke, screenshot=None):
     app = QApplication.instance() or QApplication(sys.argv[:1])
     settings = QSettings(str(data / "desktop.ini"), QSettings.Format.IniFormat)
+    app.setProperty("xcBackground", settings.value("background", "classic"))
     theme.set_dark(app, settings.value("dark", False, type=bool))
     lock = QLockFile(str(data / "desktop.lock"))
     if not lock.tryLock(0):

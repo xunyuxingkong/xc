@@ -1,7 +1,7 @@
 """Theme and diagram/plot checks independent of the private data root."""
 import unittest
 from types import SimpleNamespace
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMainWindow
 from xc import theme
 from xc.graph_panel import GraphPanel, relationship_positions, ROW_GAP, NODE_HEIGHT
 from xc.nav_rail import NavRail
@@ -17,11 +17,19 @@ class VisualSystemTests(unittest.TestCase):
 
     def setUp(self):
         self.prior_dark = self.app.property("xcDark")
+        self.prior_background = self.app.property("xcBackground")
 
     def tearDown(self):
         self.app.setProperty("xcDark", self.prior_dark)
+        self.app.setProperty("xcBackground", self.prior_background)
 
     def test_contrast_and_stylesheet(self):
+        for name in theme.BACKGROUNDS:
+            with self.subTest(background=name):
+                self.app.setProperty("xcBackground", name)
+                self.check_palette()
+
+    def check_palette(self):
         for dark in (False, True):
             values = theme.tokens(dark)
             for first, second in (("text", "surface"), ("text", "window"),
@@ -31,6 +39,28 @@ class VisualSystemTests(unittest.TestCase):
                 self.assertGreaterEqual(theme.contrast(values[first], values[second]), 4.5,
                                         (dark, first, second))
             self.assertNotIn("$", theme.stylesheet(dark))
+
+    def test_background_fallback_and_distinct_colors(self):
+        colors = set()
+        for name in theme.BACKGROUNDS:
+            self.app.setProperty("xcBackground", name)
+            colors.update(theme.tokens(dark)["window"] for dark in (True, False))
+        self.assertEqual(len(colors), 2 * len(theme.BACKGROUNDS))
+        self.app.setProperty("xcBackground", "unknown")
+        self.assertEqual(theme.tokens(True), theme.DARK)
+        self.assertEqual(theme.tokens(False), theme.LIGHT)
+
+    def test_window_seal_follows_theme_at_multiple_scales(self):
+        window = QMainWindow()
+        self.addCleanup(window.deleteLater)
+        for dark in (True, False, True):
+            theme.apply_window_frame(window, dark)
+            for size in (16, 24, 32, 48):
+                image = window.windowIcon().pixmap(size).toImage()
+                self.assertFalse(image.isNull())
+                self.assertEqual(image.pixelColor(0, 0).alpha(), 0)
+                self.assertEqual(image.pixelColor(image.width() // 2, 1).name(),
+                                 theme.tokens(dark)["primary"].lower())
 
     def test_navigation_preserves_indices_and_single_active_state(self):
         names = ["学习首页", "知识学习", "题库", "题集", "辨型练习", "同法练习",
