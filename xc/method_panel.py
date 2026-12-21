@@ -452,9 +452,9 @@ class MethodPanel(QWidget):
             self.status.setText("请先作答。")
             return
         try:
-            self.service.training.save_answer(self.attempt, answer, int((monotonic() - self.started) * 1000))
-            self.service.training.submit(self.attempt)
-            result = self.service.result(self.attempt, drafts=self.drafts())
+            result = self.service.submit_answer(
+                self.attempt, answer, int((monotonic() - self.started) * 1000),
+                drafts=self.drafts())
         except ERRORS as error:
             self.status.setText(f"无法提交：{error}")
             return
