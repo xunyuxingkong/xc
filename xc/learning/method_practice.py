@@ -13,6 +13,7 @@ from random import Random
 from ..projections import is_gradable, public_question
 from .exercises import question_materials
 from .method_comparison import method_comparison
+from .structure_comparison import classify_rows
 
 HINT_SOURCES = (("conditions", "strategy_condition"), ("exclusions", "strategy_exclusion"),
                 ("steps", "strategy_step"))
@@ -92,18 +93,37 @@ class MethodPracticeService:
             return None
         return {"link": link, "question": question, "strategy": strategy}
 
+    def _applicable_ids(self, question, *, drafts):
+        """Link ids the shared classify_rows verdict calls applicable.
+
+        P0-04: a conflicting preferred+rejected pair degrades to unknown
+        here exactly as in browse/model_card, so it never enters practice.
+        """
+        rows = self.repo.question_strategies(question["id"], drafts=drafts)
+        return {row["link"]["id"] for row, bucket
+                in zip(rows, classify_rows(rows, question)) if bucket == "applicable"}
+
     def _by_strategy(self, strategy_id, *, drafts):
-        rows = (self._usable(row["link"], row["question"], drafts=drafts)
-                for row in self.repo.strategy_questions(strategy_id, drafts=drafts))
-        return [row for row in rows if row]
+        result, cache = [], {}
+        for row in self.repo.strategy_questions(strategy_id, drafts=drafts):
+            usable = self._usable(row["link"], row["question"], drafts=drafts)
+            if not usable:
+                continue
+            question = usable["question"]
+            if question["id"] not in cache:
+                cache[question["id"]] = self._applicable_ids(question, drafts=drafts)
+            if usable["link"]["id"] in cache[question["id"]]:
+                result.append(usable)
+        return result
 
     def _by_question(self, question_id, *, drafts):
         question = self.repo.get("question", question_id, drafts=drafts)
         if not question:
             return []
+        applicable = self._applicable_ids(question, drafts=drafts)
         rows = (self._usable(row["link"], question, drafts=drafts)
                 for row in self.repo.question_strategies(question_id, drafts=drafts))
-        return [row for row in rows if row]
+        return [row for row in rows if row and row["link"]["id"] in applicable]
 
     def strategies(self, module, *, drafts):
         """Strategies of one module that have at least one usable question."""
@@ -195,6 +215,20 @@ class MethodPracticeService:
                 raise ValueError("这个解法没有经过验证适用于本题。")
             context = {"strategy_id": chosen["strategy_id"], "link_id": chosen["link_id"]}
         return self.training.start(question, materials=self.pending["materials"], strategy=context)
+
+    def submit_answer(self, attempt_id, answer, elapsed_ms, *, drafts):
+        """Grade a same-method attempt only after re-checking the exam lock.
+
+        P0-02: the panel must not call training.submit directly; a session
+        opened before the exam started stays ungraded while locked.
+        """
+        question_id = self._attempt_question_id(attempt_id)
+        if question_id is None:
+            raise ValueError("这次练习不存在，请重新开始。")
+        _require_unlocked(self.can_practice, question_id)
+        self.training.save_answer(attempt_id, answer, elapsed_ms)
+        self.training.submit(attempt_id)
+        return self.result(attempt_id, drafts=drafts)
 
     def _attempt_question_id(self, attempt_id):
         with self.training._connection() as conn:
@@ -377,12 +411,16 @@ class IndependentSelectionService:
         return rows
 
     @staticmethod
-    def _link_status(link):
-        if link.get("role") == "rejected" or link.get("applicability") == "inapplicable":
-            return "rejected"
-        if link.get("verification") == "verified" and link.get("applicability") == "applicable":
-            return "accepted"
-        return "unverified"
+    def _statuses(links, question):
+        """Shared P0-04 verdict per relation, in selection vocabulary.
+
+        applicable -> accepted, rejected -> rejected, everything else
+        (disputed, unverified, contradictory, conflicting pair, stale,
+        missing strategy) -> unverified: never judged wrong, never
+        recommended.
+        """
+        return [{"applicable": "accepted", "rejected": "rejected"}.get(bucket, "unverified")
+                for bucket in classify_rows(links, question)]
 
     def _question(self, row, *, drafts):
         question = self.repo.get("question", row["question_id"], drafts=drafts)
@@ -554,7 +592,8 @@ class IndependentSelectionService:
             raise ValueError("请先完成辨型。")
         question = self._question(row, drafts=drafts)
         links = self._links(row["question_id"], row["question_revision"], drafts=drafts)
-        accepted = [item for item in links if self._link_status(item["link"]) == "accepted"]
+        statuses = self._statuses(links, question)
+        accepted = [item for item, status in zip(links, statuses) if status == "accepted"]
         recommendation = None
         if accepted:
             best = sorted(accepted, key=lambda item: (LINK_ORDER.get(item["link"]["role"], 2),
@@ -566,10 +605,15 @@ class IndependentSelectionService:
             if not accepted:
                 status = "no_recommendation"
         else:
-            chosen = next((item for item in links if item["strategy"]["id"] == strategy_id), None)
-            if chosen is None:
+            chosen_rows = [(item, status) for item, status in zip(links, statuses)
+                           if item["strategy"]["id"] == strategy_id]
+            if not chosen_rows:
                 raise ValueError("该第一步不属于本题当前修订的候选。")
-            status = self._link_status(chosen["link"])
+            chosen = chosen_rows[0][0]
+            chosen_statuses = {status for _, status in chosen_rows}
+            # Same strategy bound to different solutions with opposite
+            # verdicts is ambiguous from a strategy-only choice: unknown.
+            status = chosen_statuses.pop() if len(chosen_statuses) == 1 else "unverified"
             correct = {"accepted": 1, "rejected": 0}.get(status)  # unverified -> None, never wrong
             link_id = chosen["link"]["id"]
             first_step = (chosen["strategy"].get("steps") or [chosen["strategy"]["title"]])[0]
@@ -768,12 +812,12 @@ class IndependentSelectionService:
         else:
             if not links:
                 raise ValueError("本题没有策略关系，不能做该短练。")
-            if kind == "reject_misuse" and not any(
-                    self._link_status(item["link"]) == "rejected" for item in links):
+            statuses = self._statuses(links, question)
+            if kind == "reject_misuse" and "rejected" not in statuses:
                 raise ValueError("本题没有已核不适用关系，不能做只拒绝误用短练。")
             options = []
-            for item in links:
-                strategy, status = item["strategy"], self._link_status(item["link"])
+            for item, status in zip(links, statuses):
+                strategy = item["strategy"]
                 if kind == "conditions":
                     label = "；".join(item["link"].get("matched_conditions", ())
                                       or strategy.get("conditions", ())) or "（条件未登记）"

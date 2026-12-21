@@ -16,6 +16,7 @@ What this module refuses to do:
 from uuid import uuid4
 
 from .learning.browse import COMPLETENESS_LABELS, slot_number_label
+from .learning.structure_comparison import classify_rows
 from .projections import answer_status_label, is_gradable, public_occurrence, public_question
 
 SOURCE_KINDS = ("paper", "paper_excerpt", "occurrence", "node", "strategy")
@@ -117,12 +118,20 @@ class DrillService:
         strategy = self.repo.get("strategy", strategy_id, drafts=drafts)
         if not strategy:
             raise KeyError(strategy_id)
-        items, seen = [], set()
+        items, seen, cache = [], set(), {}
         for row in self.repo.strategy_questions(strategy_id, drafts=drafts):
             link, question = row["link"], row["question"]
-            if not question or link.get("role") == "rejected":
+            if not question:
                 continue
-            if link.get("verification") != "verified" or link.get("applicability") != "applicable":
+            # P0-04: only the shared classify_rows verdict counts; a
+            # conflicting preferred+rejected pair is unknown, not usable.
+            if question["id"] not in cache:
+                rows = self.repo.question_strategies(question["id"], drafts=drafts)
+                full = self.repo.get("question", question["id"], drafts=drafts) or question
+                cache[question["id"]] = {
+                    item["link"]["id"] for item, bucket
+                    in zip(rows, classify_rows(rows, full)) if bucket == "applicable"}
+            if link["id"] not in cache[question["id"]]:
                 continue
             if question["id"] in seen:
                 continue

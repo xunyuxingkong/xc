@@ -345,12 +345,15 @@ class PaperBrowsePanel(QWidget):
         self.start_training.setToolTip(
             '' if self.start_training.isEnabled() else
             '交卷后可练习此题。' if blocked else '当前题位不适合自动计分。')
-        self.drill.setEnabled(bool(self.open_drill and self.current_paper and len(self.slots) > 1))
+        self.drill.setEnabled(bool(self.open_drill and not blocked and self.current_paper and len(self.slots) > 1))
         self.knowledge.setEnabled(bool(self.open_knowledge and question
+                                       and not blocked
                                        and self.repo.get('node', question.get('primary_node_id', ''),
                                                          drafts=self.drafts())))
 
     def start_drill(self):
+        if self.current_question and not self.can_reveal(self.current_question):
+            return
         if self.open_drill and self.current_paper:
             self.open_drill('paper', self.current_paper)
 
@@ -440,11 +443,13 @@ class PaperBrowsePanel(QWidget):
             self.show_slot(self.slot_index)
 
     def open_selected(self):
-        if self.current_question:
+        if self.current_question and self.can_reveal(self.current_question):
             self.open_training(self.current_question)
 
     def open_knowledge_of_slot(self):
         if not (self.open_knowledge and self.current_question):
+            return
+        if not self.can_reveal(self.current_question):
             return
         question = self.repo.get('question', self.current_question, drafts=self.drafts())
         if question:

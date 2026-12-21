@@ -197,6 +197,22 @@ class Repository:
         self._parsed = parsed
         return result
 
+    @property
+    def _root_id(self):
+        # P0-09: identity of this data root, stamped into the index on
+        # every successful refresh.  A shared index file must never serve
+        # another root's questions, mappings or caches.
+        return sha(str(self.root).encode())
+
+    def _ours(self, conn):
+        stored = self._meta(conn, "root_id")
+        if stored is not None:
+            return stored == self._root_id
+        # Legacy index without a root stamp: only a never-refreshed index
+        # (no fingerprint either) may be read; a fingerprinted legacy
+        # index stays hidden until refresh proves it matches this root.
+        return self._meta(conn, "fingerprint") is None
+
     @staticmethod
     def _meta(conn, key, default=None):
         row = conn.execute("SELECT value FROM metadata WHERE key=?", (key,)).fetchone()
@@ -235,12 +251,19 @@ class Repository:
 
     def _refresh(self, full):
         with closing(self._connect()) as conn:
-            revision = self._meta(conn, "revision", 0)
+            ours = self._ours(conn)
+            revision = self._meta(conn, "revision", 0) if ours else 0
             try:
                 digests = self.source_digests()
                 fingerprint = self.source_fingerprint(digests)
                 if not full and fingerprint == self._meta(conn, "fingerprint") and self._meta(conn, "projection_version") == PROJECTION_VERSION:
-                    return IndexStatus(revision, False)
+                    # Content identical to this root's sources: safe to
+                    # claim the index (legacy unstamped index included).
+                    if not ours:
+                        with conn:
+                            conn.execute("INSERT OR REPLACE INTO metadata VALUES (?,?)",
+                                         ("root_id", canonical(self._root_id)))
+                    return IndexStatus(self._meta(conn, "revision", 0), False)
                 result = self._validate_sources(digests, full)
                 if result.errors:
                     return IndexStatus(revision, False, tuple(result.errors))
@@ -272,8 +295,8 @@ class Repository:
                         return IndexStatus(self._meta(conn, "revision", 0), False, ("源文件正在修改，请稍后重试。",))
                 except (OSError, ValueError) as exc:
                     return IndexStatus(self._meta(conn, "revision", 0), False, (str(exc),))
-                revision = self._meta(conn, "revision", 0)
-                if not full and self._meta(conn, "fingerprint") == fingerprint and self._meta(conn, "projection_version") == PROJECTION_VERSION:
+                revision = self._meta(conn, "revision", 0) if self._ours(conn) else 0
+                if not full and self._ours(conn) and self._meta(conn, "fingerprint") == fingerprint and self._meta(conn, "projection_version") == PROJECTION_VERSION:
                     return IndexStatus(revision, False)
                 stale = set(entries)
                 for row in conn.execute("SELECT kind,id,payload FROM entries").fetchall():
@@ -291,7 +314,8 @@ class Repository:
                     if rows:
                         conn.executemany(f"INSERT INTO {table} VALUES ({','.join('?' * len(rows[0]))})", rows)
                 metadata = {"revision": revision + 1, "fingerprint": fingerprint, "taxonomy": module_tree(result.taxonomy),
-                            "redirects": result.redirects, "projection_version": PROJECTION_VERSION}
+                            "redirects": result.redirects, "projection_version": PROJECTION_VERSION,
+                            "root_id": self._root_id}
                 conn.executemany("INSERT OR REPLACE INTO metadata VALUES (?,?)",
                                  [(key, canonical(value)) for key, value in metadata.items()])
             return IndexStatus(revision + 1, True)
@@ -300,6 +324,8 @@ class Repository:
         """Read one index revision for all learning projections."""
         with closing(self._connect()) as conn:
             conn.execute("BEGIN")
+            if not self._ours(conn):
+                return 0, [], {}, {}
             revision = self._meta(conn, "revision", 0)
             tree = self._meta(conn, "taxonomy", [])
             entries = {}
@@ -312,21 +338,25 @@ class Repository:
 
     def tree(self):
         with closing(self._connect()) as conn:
-            return self._meta(conn, "taxonomy", [])
+            return self._meta(conn, "taxonomy", []) if self._ours(conn) else []
 
     def revision(self):
         """Current index revision, for callers that stamp derived output."""
         with closing(self._connect()) as conn:
-            return self._meta(conn, "revision", 0)
+            return self._meta(conn, "revision", 0) if self._ours(conn) else 0
 
     def index_stamp(self):
         """Read the revision and content fingerprint of one committed index."""
         with closing(self._connect()) as conn:
             conn.execute("BEGIN")
+            if not self._ours(conn):
+                return 0, None
             return self._meta(conn, "revision", 0), self._meta(conn, "fingerprint")
 
     def get(self, kind, identifier, *, drafts=False):
         with closing(self._connect()) as conn:
+            if not self._ours(conn):
+                return None
             if kind == "node":
                 redirects = self._meta(conn, "redirects", {})
                 while identifier in redirects:
@@ -346,6 +376,8 @@ class Repository:
             filters.append("module=?"); params.append(module)
         filters.append("status IN ('published','draft','verified')" if drafts else "status='published'")
         with closing(self._connect()) as conn:
+            if not self._ours(conn):
+                return []
             if matches is not None:
                 conn.create_function("matches_payload", 1, lambda payload: matches(json.loads(payload)))
                 filters.append("matches_payload(payload)")
@@ -386,6 +418,9 @@ class Repository:
         marks = ",".join("?" * len(statuses))
         with closing(self._connect()) as conn:
             conn.execute("BEGIN")
+            if not self._ours(conn):
+                return {"revision": 0, "total": 0, "slots": [],
+                        "slot_count": 0, "question_count": 0}
             revision = self._meta(conn, "revision", 0)
             total = conn.execute(
                 f"SELECT count(*) FROM paper_occurrences WHERE paper_id=? AND status IN ({marks})",
@@ -416,6 +451,8 @@ class Repository:
         marks = ",".join("?" * len(statuses))
         with closing(self._connect()) as conn:
             conn.execute("BEGIN")
+            if not self._ours(conn):
+                return []
             rows = conn.execute(
                 f"""SELECT q.payload FROM paper_occurrences o
                     JOIN entries q ON q.kind='question' AND q.id=o.question_id AND q.status IN ({marks})
@@ -435,6 +472,8 @@ class Repository:
         marks = ",".join("?" * len(statuses))
         with closing(self._connect()) as conn:
             conn.execute("BEGIN")
+            if not self._ours(conn):
+                return []
             rows = conn.execute(
                 f"""SELECT o.payload AS slot, p.payload AS paper
                     FROM paper_occurrences o
@@ -451,6 +490,8 @@ class Repository:
         marks = ",".join("?" * len(statuses))
         with closing(self._connect()) as conn:
             conn.execute("BEGIN")
+            if not self._ours(conn):
+                return []
             rows = conn.execute(
                 f"""SELECT payload FROM analysis_index WHERE question_id=? AND status IN ({marks})
                     ORDER BY analysis_id""", (question_id, *statuses)).fetchall()
@@ -475,6 +516,8 @@ class Repository:
         marks = ",".join("?" * len(statuses))
         with closing(self._connect()) as conn:
             conn.execute("BEGIN")
+            if not self._ours(conn):
+                return []
             rows = conn.execute(
                 f"""SELECT l.payload AS link, s.payload AS strategy
                     FROM question_strategy_index l
@@ -500,6 +543,8 @@ class Repository:
             filters.append("l.role=?"); params.append(role)
         with closing(self._connect()) as conn:
             conn.execute("BEGIN")
+            if not self._ours(conn):
+                return []
             rows = conn.execute(
                 f"""SELECT l.payload AS link, q.payload AS question, s.payload AS strategy
                     FROM question_strategy_index l
@@ -518,6 +563,8 @@ class Repository:
         marks = ",".join("?" * len(statuses))
         with closing(self._connect()) as conn:
             conn.execute("BEGIN")
+            if not self._ours(conn):
+                return []
             filters, params = [f"e.status IN ({marks})"], [*statuses]
             if module:
                 filters.append("e.module=?"); params.append(module)
@@ -543,6 +590,8 @@ class Repository:
         where = " AND ".join(filters)
         with closing(self._connect()) as conn:
             conn.execute("BEGIN")
+            if not self._ours(conn):
+                return {"slots": 0, "questions": 0, "missing_slots": 0}
             row = conn.execute(
                 f"""SELECT count(*) AS slots, count(DISTINCT question_id) AS questions,
                     sum(CASE WHEN question_id IS NULL THEN 1 ELSE 0 END) AS missing
@@ -564,6 +613,8 @@ class Repository:
     def _knowledge_index(self, drafts):
         with closing(self._connect()) as conn:
             conn.execute("BEGIN")
+            if not self._ours(conn):
+                return (index_links([], {}), {})
             fingerprint = self._meta(conn, "fingerprint")
             revision = self._meta(conn, "revision", 0)
             redirects = self._meta(conn, "redirects", {})

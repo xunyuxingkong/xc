@@ -214,7 +214,8 @@ class MainWindow(QMainWindow):
                                  settings=self.settings, open_node=self.open_knowledge)
         exercises = QuestionBankPanel(self.repo, self.practice.training, self.module.currentData,
                                       self.drafts.isChecked, self.open_training,
-                                      open_knowledge=self.open_knowledge, papers=False)
+                                      open_knowledge=self.open_knowledge, papers=False,
+                                      can_reveal=self.practice.can_practice)
         exercises.precheck.hide()
         self.workbench = Workbench(self.knowledge, self.reference, self.graph, comparison, demo, recall,
                                    self.settings, self.set_module, exercises, self.reading_progress)
