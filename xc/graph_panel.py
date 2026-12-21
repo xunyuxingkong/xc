@@ -1,22 +1,63 @@
 """Local relationship view derived only from indexed knowledge links."""
-import math
 
 from collections import defaultdict
 from dataclasses import replace
-from PySide6.QtCore import QPointF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QPen, QPolygonF
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QComboBox, QFrame, QGraphicsSimpleTextItem, QGraphicsView, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QPushButton, QSplitter, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from .ui_common import ROLE, placeholder
+from .ui_common import ROLE, placeholder, section_label
+from . import theme
 from .learning.relationships import LABELS, relationships
 from .learning.scope import LearningScope
 
 
+NODE_WIDTH = 188
+NODE_HEIGHT = 60
+COLUMN_OFFSET = 304
+ROW_GAP = 76
+
+
+def relationship_positions(rows):
+    """Deterministic two-sided local layout; preserve order and directional semantics.
+
+    A row is (target, incoming_only). Incoming references stay to the left,
+    outgoing, bidirectional and nondirectional relations stay to the right.
+    A fixed node envelope keeps labels disjoint, even at the display limit.
+    """
+    groups = ([key for key, inbound in rows if inbound],
+              [key for key, inbound in rows if not inbound])
+    return {key: (side * COLUMN_OFFSET, (i - (len(group) - 1) / 2) * ROW_GAP)
+            for side, group in zip((-1, 1), groups) for i, key in enumerate(group)}
+
+
 class GraphView(QGraphicsView):
     activated = Signal(str)
+    focused = Signal(str)
+
+    def zoom(self, factor):
+        current = self.transform().m11()
+        target = min(2.5, max(.55, current * factor))
+        if current:
+            self.scale(target / current, target / current)
+
+    def wheelEvent(self, event):
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self.zoom(1.12 if event.angleDelta().y() > 0 else 1 / 1.12)
+            event.accept()
+        else:
+            super().wheelEvent(event)
+
+    def mousePressEvent(self, event):
+        item = self.itemAt(event.position().toPoint())
+        while item and not item.data(0):
+            item = item.parentItem()
+        if item and item.data(0):
+            self.focused.emit(str(item.data(0)))
+        super().mousePressEvent(event)
 
     def mouseDoubleClickEvent(self, event):
         item = self.itemAt(event.position().toPoint())
@@ -31,10 +72,11 @@ class GraphView(QGraphicsView):
 class GraphPanel(QWidget):
     LIMIT = 24
 
-    def __init__(self, repo, module, drafts, open_node):
+    def __init__(self, repo, module, drafts, open_node, can_reveal=None):
         super().__init__()
         self.repo, self.module, self.drafts, self.open_node = repo, module, drafts, open_node
         self.snapshot = self.scope = None
+        self.can_reveal = can_reveal
         self.search = QLineEdit()
         self.search.setPlaceholderText('搜索知识点')
         self.search.textChanged.connect(self.reload)
@@ -45,13 +87,21 @@ class GraphPanel(QWidget):
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(14, 12, 14, 12)
         left_layout.setSpacing(8)
+        left_layout.addWidget(section_label("知识目录"))
         left_layout.addWidget(self.search)
         left_layout.addWidget(self.nodes)
         self.scene = QGraphicsScene(self)
         self.view = GraphView(self.scene)
         self.view.activated.connect(self.open_node)
+        self.view.focused.connect(self.focus_node)
+        self.view.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
+        self.view.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
+        self.view.setAccessibleName("局部知识关系图")
+        self.view.setToolTip("拖动画布平移，Ctrl+滚轮缩放，双击节点打开知识。")
+        self.node_items = {}
         self.neighbors = QListWidget()
         self.neighbors.itemActivated.connect(self.follow_neighbor)
+        self.neighbors.currentItemChanged.connect(self.highlight_neighbor)
         self.description = QLabel()
         self.description.setWordWrap(True)
         self.mode = QComboBox()
@@ -70,18 +120,21 @@ class GraphPanel(QWidget):
         self.content.addWidget(self.structure)
         self.view.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
         zoom_in = QPushButton('放大')
-        zoom_in.clicked.connect(lambda: self.view.scale(1.2, 1.2))
+        zoom_in.clicked.connect(lambda: self.view.zoom(1.2))
         zoom_out = QPushButton('缩小')
-        zoom_out.clicked.connect(lambda: self.view.scale(1 / 1.2, 1 / 1.2))
-        center_button = QPushButton("回到中心")
+        zoom_out.clicked.connect(lambda: self.view.zoom(1 / 1.2))
+        center_button = QPushButton("适应视图")
         center_button.clicked.connect(self.center_view)
-        open_button = QPushButton('打开选中知识')
-        open_button.clicked.connect(self.follow_neighbor)
-        controls = QHBoxLayout()
+        self.open_button = QPushButton('打开选中知识')
+        self.open_button.setEnabled(False)
+        self.open_button.clicked.connect(self.follow_neighbor)
+        self.graph_tools = QWidget()
+        controls = QHBoxLayout(self.graph_tools)
+        controls.setContentsMargins(0, 0, 0, 0)
         controls.addWidget(zoom_in)
         controls.addWidget(zoom_out)
         controls.addWidget(center_button)
-        controls.addWidget(open_button)
+        controls.addWidget(self.open_button)
         controls.addStretch()
         right = QFrame()
         right.setObjectName("PaneCard")
@@ -92,15 +145,20 @@ class GraphPanel(QWidget):
         top_filters.setSpacing(8)
         top_filters.addWidget(self.mode, 1)
         top_filters.addWidget(self.edge_filter, 1)
+        right_layout.addWidget(section_label("知识关系"))
         right_layout.addLayout(top_filters)
         right_layout.addWidget(self.description)
         right_layout.addWidget(self.content, 3)
+        self.neighbor_caption = section_label("关系明细")
+        right_layout.addWidget(self.neighbor_caption)
         right_layout.addWidget(self.neighbors, 1)
-        right_layout.addLayout(controls)
+        right_layout.addWidget(self.graph_tools)
         split = QSplitter()
         split.addWidget(left)
         split.addWidget(right)
-        split.setSizes([300, 740])
+        split.setSizes([230, 850])
+        split.setStretchFactor(0, 0)
+        split.setStretchFactor(1, 1)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(split)
@@ -114,6 +172,8 @@ class GraphPanel(QWidget):
         self.content.setCurrentIndex(index)
         self.edge_filter.setVisible(index == 0)
         self.neighbors.setVisible(index == 0)
+        self.neighbor_caption.setVisible(index == 0)
+        self.graph_tools.setVisible(index == 0)
         if index:
             self.show_structure()
         else:
@@ -167,8 +227,10 @@ class GraphPanel(QWidget):
         if self.mode.currentIndex():
             self.show_structure()
             return
+        self.node_items.clear()
         self.scene.clear()
         self.neighbors.clear()
+        self.open_button.setEnabled(False)
         identifier = item.data(ROLE) if item else None
         if self.snapshot is not None:
             self.show_scoped_graph(identifier)
@@ -190,23 +252,21 @@ class GraphPanel(QWidget):
             direction = '双向' if other in forward and other in backward else '关联' if other in forward else '反向'
             row = QListWidgetItem(f"{direction} · {node['meta']['title']}", self.neighbors)
             row.setData(ROLE, other)
-        self._node(identifier, center['meta']['title'], 0, 0, True)
-        for index, other in enumerate(shown):
+        rows = []
+        for other in shown:
             node = self.repo.get('node', other, drafts=self.drafts())
-            if not node:
-                continue
-            angle = 2 * math.pi * index / max(1, len(shown))
-            x, y = 300 * math.cos(angle), 190 * math.sin(angle)
-            line = self.scene.addLine(0, 0, x, y, QPen(QColor('#8a9ca9'), 1.5))
-            line.setZValue(-1)
-            self._node(other, node['meta']['title'], x, y, False)
-        self.view.fitInView(self.scene.itemsBoundingRect().adjusted(-30, -30, 30, 30), Qt.AspectRatioMode.KeepAspectRatio)
+            if node:
+                direction = '双向' if other in forward and other in backward else '关联' if other in forward else '反向'
+                rows.append((other, node['meta']['title'], direction,
+                             other in backward and other not in forward,
+                             False, {True} if direction == '关联' else {False} if direction == '反向' else {True, False}))
+        self.draw_relationships(identifier, center['meta']['title'], rows)
 
     def show_scoped_graph(self, identifier):
         if not identifier:
             self.description.setText("选择知识点后查看引用关系。")
             return
-        nodes, edges = relationships(self.snapshot, self.scope, identifier)
+        nodes, edges = relationships(self.snapshot, self.scope, identifier, self.can_reveal)
         if identifier not in nodes:
             return
         targets = defaultdict(list)
@@ -225,48 +285,98 @@ class GraphPanel(QWidget):
         self.description.setText(f"{title} · {len(targets)} 个关系目标"
                                  + (f"（图中前 {self.LIMIT} 个，列表完整）" if len(targets) > self.LIMIT else "")
                                  + "。箭头从引用方指向目标，虚线表示同题或方法。")
-        self._node(identifier, title, 0, 0, True)
-        for index, target in enumerate(ordered[:self.LIMIT]):
-            angle = 2 * math.pi * index / min(len(targets), self.LIMIT)
-            x, y = 300 * math.cos(angle), 200 * math.sin(angle)
+        rows = []
+        for target in ordered[:self.LIMIT]:
             group = targets[target]
-            dashed = all(edge.kind in {"method", "shared_question"} for edge in group)
-            pen = QPen(QColor("#8a9ca9"), 1.5, Qt.PenStyle.DashLine if dashed else Qt.PenStyle.SolidLine)
-            line = self.scene.addLine(0, 0, x, y, pen)
-            line.setZValue(-1)
-            for outgoing in {edge.outgoing for edge in group if edge.kind not in {"method", "shared_question"}}:
-                self.arrow(x, y, outgoing, pen)
-            title = nodes[target]["meta"]["title"] if target in nodes else target
-            self._node(target if target in nodes else None, title, x, y, False)
+            directed = {edge.outgoing for edge in group if edge.kind not in {"method", "shared_question"}}
+            dashed = not directed
+            target_title = nodes[target]["meta"]["title"] if target in nodes else target
+            labels = "、".join(dict.fromkeys(("反向" if not edge.outgoing else "") + LABELS[edge.kind]
+                                             for edge in group))
+            rows.append((target, target_title, labels, directed == {False}, dashed, directed))
+        self.draw_relationships(identifier, title, rows, known=nodes)
+
+    def draw_relationships(self, identifier, title, rows, known=None):
+        self._node(identifier, title, 0, 0, True, "当前知识")
+        positions = relationship_positions([(key, inbound) for key, _, _, inbound, _, _ in rows])
+        values = theme.tokens(theme.current_dark())
+        for key, label, detail, inbound, dashed, directed in rows:
+            x, y = positions[key]
+            side = -1 if inbound else 1
+            pen = QPen(QColor(values["text_subtle"] if not dashed else values["primary"]), 1.2,
+                       Qt.PenStyle.DashLine if dashed else Qt.PenStyle.SolidLine)
+            # Ordered orthogonal elbows, with a shared spine per direction/line style.
+            start, end = QPointF(side * NODE_WIDTH / 2, 0), QPointF(x - side * NODE_WIDTH / 2, y)
+            rail = side * (NODE_WIDTH / 2 + (48 if dashed else 70))
+            path = QPainterPath(start)
+            path.lineTo(rail, 0)
+            path.lineTo(rail, y)
+            path.lineTo(end)
+            self.scene.addPath(path, pen).setZValue(-2)
+            if True in directed:
+                self.arrow(end, side, pen)
+            if False in directed:
+                self.arrow(start, -side, pen)
+            self._node(key if known is None or key in known else None, label, x, y, False, detail)
+        self.scene.setSceneRect(self.scene.itemsBoundingRect().adjusted(-32, -36, 32, 36))
         self.center_view()
 
-    def arrow(self, x, y, outgoing, pen):
-        point = QPointF(x * (.72 if outgoing else .28), y * (.72 if outgoing else .28))
-        angle = math.atan2(y, x) + (0 if outgoing else math.pi)
-        points = [point, *(point - QPointF(10 * math.cos(angle + offset), 10 * math.sin(angle + offset))
-                           for offset in (-.5, .5))]
-        self.scene.addPolygon(QPolygonF(points), pen, QBrush(pen.color())).setZValue(-.5)
+    def arrow(self, point, direction, pen):
+        vertices = [point, point - QPointF(direction * 9, 4),
+                    point - QPointF(direction * 9, -4)]
+        self.scene.addPolygon(QPolygonF(vertices), pen, QBrush(pen.color())).setZValue(-.5)
 
     def center_view(self):
         if self.scene.items():
-            self.view.fitInView(self.scene.itemsBoundingRect().adjusted(-30, -30, 30, 30), Qt.AspectRatioMode.KeepAspectRatio)
+            self.view.resetTransform()
+            self.view.fitInView(self.scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
+            # Use scrolling instead of squeezing a densely linked graph into illegibility.
+            self.view.zoom(1)
+            self.view.centerOn(0, 0)
 
-    def _node(self, identifier, title, x, y, central):
-        display = title if len(title) <= 14 else title[:13] + '…'
-        text = QGraphicsSimpleTextItem(display)
-        size = text.boundingRect()
-        palette = self.view.palette()
-        border = palette.color(palette.ColorRole.Highlight)
-        fill = palette.color(palette.ColorRole.AlternateBase if central else palette.ColorRole.Base)
-        rectangle = self.scene.addRect(-size.width() / 2 - 9, -size.height() / 2 - 6,
-                                       size.width() + 18, size.height() + 12,
-                                       QPen(border), QBrush(fill))
+    def refresh_theme(self):
+        self.show_graph(self.nodes.currentItem())
+
+    def _node(self, identifier, title, x, y, central, detail):
+        values = theme.tokens(theme.current_dark())
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(-NODE_WIDTH / 2, -NODE_HEIGHT / 2, NODE_WIDTH, NODE_HEIGHT), 9, 9)
+        border = QColor(values["primary"] if central else values["border_strong"])
+        fill = QColor(values["primary"] if central else values["surface"])
+        rectangle = self.scene.addPath(path, QPen(border, 1.3), QBrush(fill))
         rectangle.setPos(x, y)
         rectangle.setData(0, identifier)
-        rectangle.setToolTip(title + '\n' + (identifier or '通用方法'))
-        text.setParentItem(rectangle)
-        text.setBrush(QBrush(palette.color(palette.ColorRole.Text)))
-        text.setPos(-size.width() / 2, -size.height() / 2)
+        rectangle.setToolTip(title + '\n' + detail + '\n' + (identifier or '通用方法'))
+        for label, key, offset, size, bold in (
+            (detail, "on_primary" if central else "primary", -19, 10, False),
+            (title, "on_primary" if central else "text", 1, 12, True),
+        ):
+            text = QGraphicsSimpleTextItem(rectangle)
+            font = QFont(self.view.font())
+            font.setPointSize(size)
+            font.setBold(bold)
+            text.setFont(font)
+            text.setText(QFontMetricsF(font).elidedText(label, Qt.TextElideMode.ElideRight, NODE_WIDTH - 20))
+            text.setBrush(QBrush(QColor(values[key])))
+            text.setPos(-text.boundingRect().width() / 2, offset)
+        if identifier:
+            self.node_items[identifier] = (rectangle, central)
+
+    def focus_node(self, identifier):
+        for index in range(self.neighbors.count()):
+            row = self.neighbors.item(index)
+            if row.data(ROLE) == identifier:
+                self.neighbors.setCurrentItem(row)
+                self.neighbors.scrollToItem(row)
+                return
+
+    def highlight_neighbor(self, current, *_):
+        selected = current.data(ROLE) if current else None
+        self.open_button.setEnabled(bool(selected))
+        values = theme.tokens(theme.current_dark())
+        for identifier, (item, central) in self.node_items.items():
+            color = values["primary"] if central or identifier == selected else values["border_strong"]
+            item.setPen(QPen(QColor(color), 2.5 if identifier == selected else 1.3))
 
     def follow_neighbor(self, *_):
         item = self.neighbors.currentItem()

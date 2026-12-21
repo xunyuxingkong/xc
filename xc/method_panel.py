@@ -4,11 +4,10 @@ from time import monotonic
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
-                               QPushButton, QRadioButton, QVBoxLayout, QWidget)
+                               QPushButton, QRadioButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from .learning.method_comparison import comparison_markdown
 from .rich_text import RichText, read_raster
-from .ui_common import section_label
 
 NO_STRATEGY = "不套用套路（按常规解法）"
 ROLE_TITLES = {"standard": "常规解", "shortcut": "速解", "alternative": "其他可行解"}
@@ -45,12 +44,14 @@ class MethodPanel(QWidget):
         self.strategy_choice.setAccessibleName("练习套路")
         self.strategy_choice.setMaximumWidth(460)
         self.start_button = QPushButton("开始练习")
+        self.start_button.setProperty("variant", "subtle")
         self.start_button.clicked.connect(self.start_practice)
         picker = QHBoxLayout()
         picker.setSpacing(8)
         picker.addWidget(self.strategy_choice, 1)
         picker.addWidget(self.start_button)
         self.selection_button = QPushButton("独立选法")
+        self.selection_button.setProperty("variant", "primary")
         self.selection_button.setToolTip("辨型 → 选第一步 → 作答，推荐在选法后才揭示")
         self.selection_button.clicked.connect(self.start_selection)
         self.selection_button.setVisible(selection_service is not None)
@@ -130,11 +131,15 @@ class MethodPanel(QWidget):
         footer.addStretch()
 
         card = QFrame()
-        card.setObjectName("HeroCard")
+        card.setObjectName("Card")
+        self.card = card
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(26, 22, 26, 22)
         card_layout.setSpacing(14)
-        card_layout.addWidget(section_label("同法练习"))
+        heading = QLabel("选法与迁移")
+        heading.setObjectName("PageTitle")
+        card_layout.addWidget(heading)
         card_layout.addWidget(self.status)
         card_layout.addLayout(picker)
         card_layout.addWidget(self.face, 1)
@@ -145,11 +150,11 @@ class MethodPanel(QWidget):
         card_layout.addWidget(self.result_view, 1)
         card_layout.addWidget(self.extra)
         card_layout.addLayout(footer)
-        card_layout.addStretch()
+        card_layout.addStretch(0)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 2, 0, 0)
-        layout.addWidget(card)
-        layout.addStretch()
+        layout.addWidget(card, 1)
+        layout.addStretch(0)
 
     # ---------- state ----------
 
@@ -197,6 +202,7 @@ class MethodPanel(QWidget):
         self.status.setText(message)
 
     def show_idle(self, message):
+        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         self.session_id = None
         self.session_stage = None
         self.short_id = None
@@ -256,6 +262,7 @@ class MethodPanel(QWidget):
             message += " 部分附图不可用，请换一题。"
         self.status.setText(message)
         self.face.markdown(view["body"], images=images)
+        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.face.show()
         self.solution_choice.clear()
         for item in view["solutions"]:
@@ -423,6 +430,7 @@ class MethodPanel(QWidget):
         if card:
             lines.append(card)
         self.result_view.markdown("\n\n".join(lines))
+        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.result_view.show()
 
         extra = []
@@ -462,6 +470,7 @@ class MethodPanel(QWidget):
         self.view = {"question": self.selection.repo.get("question", view["question_id"],
                                                         drafts=self.drafts())}
         self.face.markdown(view["body"])
+        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.face.show()
         self.solution_choice.clear()
         for index, title in enumerate(view["candidates"]):
@@ -549,6 +558,7 @@ class MethodPanel(QWidget):
         self.result_view.markdown(
             f"**只选第一步短练完成**\n\n辨型：{mark(dev['recognition'])}；"
             f"选法：{mark(dev['selection'])}。未建作答、错题或整题分。")
+        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.result_view.show()
         self.status.setText("短练结束。")
 
@@ -581,6 +591,7 @@ class MethodPanel(QWidget):
         self.show_idle("短练：只做这一步判断，提交后解释，不建作答记录。")
         self.short_id = view["short_id"]
         self.face.markdown(view["body"])
+        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.face.show()
         self.solution_choice.clear()
         for option in view["options"]:
@@ -605,6 +616,7 @@ class MethodPanel(QWidget):
         self.selection_row.hide()
         verdict = {True: "判断成立", False: "判断不成立", None: "未核实，不判对错"}[result["correct"]]
         self.result_view.markdown(f"**{verdict}**\n\n{result['explanation']}")
+        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.result_view.show()
         self.status.setText("短练完成，未建作答、错题或整题分。")
 
@@ -637,6 +649,7 @@ class MethodPanel(QWidget):
                  + (f"；换法理由：{review['change_reason']}" if review.get("change_reason") else ""),
                  f"效率：{review['efficiency_note']}"]
         self.result_view.markdown("\n\n".join(lines))
+        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.result_view.show()
         self.status.setText("复盘完成：三阶段偏差分列，最终答对不抹除前两步偏差。")
 

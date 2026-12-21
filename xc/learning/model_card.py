@@ -58,6 +58,8 @@ def model_card(repo, node_id, *, drafts=False, can_practice=None):
             continue
         seen.add((qid, question.get("revision")))
         questions.append(question)
+    locked = {q["id"] for q in questions if can_practice is not None and not can_practice(q["id"])}
+    revealable = [q for q in questions if q["id"] not in locked]
     buckets = {name: [] for name in BUCKETS}
     rows_by_question = {}
     for question in questions:
@@ -65,13 +67,14 @@ def model_card(repo, node_id, *, drafts=False, can_practice=None):
         rows_by_question[question["id"]] = rows
         for row in rows:
             link, strategy = row.get("link") or {}, row.get("strategy")
-            buckets[classify_link(link, question, strategy)].append(row)
+            if question["id"] not in locked:
+                buckets[classify_link(link, question, strategy)].append(row)
     practice = {"recognition": 0, "selection": 0, "solving": 0}
     for question in questions:
         reasons = []
         if question.get("status") != "published" and not drafts:
             reasons.append("draft_permission")
-        if can_practice is not None and not can_practice(question["id"]):
+        if question["id"] in locked:
             reasons.append("exam_locked")
         if _material_missing(repo, question, drafts=drafts):
             reasons.append("missing_material")
@@ -93,9 +96,10 @@ def model_card(repo, node_id, *, drafts=False, can_practice=None):
                 practice["selection"] += 1
         if base and "ungradable" not in reasons:
             practice["solving"] += 1
-    comparison = structure_comparison(repo, meta, questions, rows_by_question, drafts=drafts)
+    comparison = structure_comparison(repo, meta, revealable, rows_by_question, drafts=drafts,
+                                      can_reveal=can_practice)
     example_ids = comparison["demonstration_ids"]
-    examples = [q for qid in example_ids for q in questions if q["id"] == qid] or questions[:2]
+    examples = [q for qid in example_ids for q in revealable if q["id"] == qid]
     gaps = [name for name, ok in (("识别信号", learning.get("signals")),
             ("必要条件", learning.get("conditions")), ("第一步", learning.get("first_step")),
             ("换法信号", learning.get("switch_signals")), ("关联真题", questions),
@@ -104,7 +108,8 @@ def model_card(repo, node_id, *, drafts=False, can_practice=None):
     return {"node_id": node_id, "title": meta["title"], "module": meta["module"],
             "signals": learning.get("signals", []), "conditions": learning.get("conditions", []),
             "first_step": learning.get("first_step", ""), "switch_signals": learning.get("switch_signals", []),
-            "questions": questions, "examples": examples,
+            "questions": revealable, "examples": examples,
+            "section_anchors": learning.get("section_anchors", {}),
             "strategies": buckets["applicable"], "excluded": buckets["rejected"],
             "unknown": buckets["unknown"], "missing": buckets["missing"],
             "stale": buckets["stale"],
@@ -117,19 +122,32 @@ def model_card(repo, node_id, *, drafts=False, can_practice=None):
 
 
 def card_markdown(card):
-    def lines(title, items):
-        body = "\n".join("- " + str(i) for i in items) if items else "- （缺口：暂无，待内容侧补充）"
-        return f"## {title}\n\n{body}"
+    def lines(title, items, anchor=None):
+        body = "\n".join("- " + str(i) for i in items)
+        if not body and anchor:
+            body = f"见教材章节「{anchor}」。尚未形成独立速览。"
+        return f"## {title}\n\n{body}" if body else ""
+    anchors = card.get("section_anchors", {})
     counts = card["strategy_counts"]
     practice = card["practice_counts"]
-    blocked = "；".join(f"{name} {count}" for name, count in sorted(card["blocked_counts"].items()))
-    return "\n\n".join([lines("怎么认", card["signals"]), lines("先查什么", card["conditions"]),
-        lines("第一步", [card["first_step"]] if card["first_step"] else []),
-        lines("何时换法", card["switch_signals"]),
+    reason_labels = {
+        "draft_permission": "审核权限", "missing_question": "题目缺失", "exam_locked": "模考锁定",
+        "missing_material": "材料缺失", "ungradable": "不可评分", "label_unreviewed": "分类待核",
+        "no_verified_strategy": "无已核适用策略",
+    }
+    blocked = "；".join(f"{reason_labels.get(name, name)} {count}"
+                       for name, count in sorted(card["blocked_counts"].items()))
+    sections = [lines("怎么认", card["signals"], anchors.get("recognition")),
+        lines("先查什么", card["conditions"], anchors.get("conditions")),
+        lines("第一步", [card["first_step"]] if card["first_step"] else [], anchors.get("shortcut")),
+        lines("何时换法", card["switch_signals"], anchors.get("boundary")),
         "## 对照两例（共同结构）\n\n" + comparison_markdown(card["comparison"]),
-        (f"关联题 {card['associated_count']} · 可见 {card['visible_count']} · "
+        (f"关联题 {card['associated_count']} · 权限可见 {card['visible_count']} · "
          f"可练 辨型 {practice['recognition']} / 选法 {practice['selection']} / "
          f"作答 {practice['solving']}"
-         + (f" · 不可练原因：{blocked}" if blocked else "")
+         + (f" · 环节限制：{blocked}" if blocked else "")
          + f"\n策略关系 已核适用 {counts['applicable']} · 已核拒绝 {counts['rejected']} · "
-           f"未核 {counts['unknown']} · 缺策略 {counts['missing']} · 过期修订 {counts['stale']}")])
+           f"未核 {counts['unknown']} · 缺策略 {counts['missing']} · 过期修订 {counts['stale']}"
+         + (" · 模考锁定关系已隐藏" if card["blocked_counts"].get("exam_locked") else ""))]
+    # Keep incomplete cards readable; gaps remain explicit without four empty sections.
+    return "\n\n".join(section for section in sections if section)

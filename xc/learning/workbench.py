@@ -31,6 +31,7 @@ class Workbench(QWidget):
         self.forward.clicked.connect(lambda: self.move(1))
         self.scope_label = QLabel("正在加载知识目录…")
         self.scope_label.setWordWrap(True)
+        self.scope_label.setObjectName("ScopeLabel")
         controls = QHBoxLayout()
         controls.addWidget(self.back)
         controls.addWidget(self.forward)
@@ -114,9 +115,17 @@ class Workbench(QWidget):
         if current is not self.handbook:
             current.set_context(snapshot, scope)
 
+    def refresh_visible_view(self):
+        # Exam visibility may change without a new repository revision.
+        # Rebuild the visible handbook card rather than retaining pre-exam examples.
+        if self.views.currentWidget() is self.handbook and self.handbook.snapshot is not None:
+            self.handbook.show_item(self.handbook.tree.currentItem())
+        else:
+            self.synchronize_view()
+
     def view_changed(self, index):
         self.settings.setValue("learning/view", index)
-        self.synchronize_view()
+        self.refresh_visible_view()
         self.record()
 
     def record(self):

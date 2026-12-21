@@ -132,6 +132,21 @@ class KnowledgePanel(QWidget):
         content.addLayout(title_row)
         content.addWidget(self.formula_card)
         content.addLayout(buttons)
+        self.model_path = QWidget()
+        jumps = QHBoxLayout(self.model_path)
+        jumps.setContentsMargins(0, 0, 0, 0)
+        jumps.setSpacing(6)
+        self.model_jumps = {}
+        for key, label in (("recognition", "识别信号"), ("conditions", "核条件"),
+                           ("shortcut", "选第一步"), ("boundary", "换法边界")):
+            button = QPushButton(label)
+            button.setProperty("variant", "subtle")
+            button.clicked.connect(lambda checked=False, key=key: self.open_anchor(key))
+            self.model_jumps[key] = button
+            jumps.addWidget(button)
+        jumps.addStretch()
+        self.model_path.hide()
+        content.addWidget(self.model_path)
         content.addWidget(self.body, 1)
         self.links = QListWidget()
         self.links.setWordWrap(True)
@@ -146,6 +161,8 @@ class KnowledgePanel(QWidget):
         caption.setObjectName("SectionTitle")
         self.toc = QListWidget()
         self.toc.setMaximumHeight(185)
+        self.toc.setWordWrap(True)
+        self.toc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.toc.setAccessibleName("本节目录")
         self.toc.itemActivated.connect(lambda item: self.open_anchor(item.data(ROLE)))
         toc_caption = QLabel("本节目录")
@@ -303,6 +320,7 @@ class KnowledgePanel(QWidget):
         self.obsidian_action.setEnabled(bool(node))
         self.local_action.setEnabled(bool(node))
         self.links.clear()
+        self.model_path.hide()
         if not node:
             self.overview()
             self.badge.hide()
@@ -332,6 +350,10 @@ class KnowledgePanel(QWidget):
         for semantic, heading in meta.get("learning", {}).get("section_anchors", {}).items():
             if heading_key(heading) in titles:
                 self.anchor_names[semantic] = titles[heading_key(heading)]
+        for key, button in self.model_jumps.items():
+            button.setVisible(key in self.anchor_names)
+            button.setToolTip("跳到教材：" + meta.get("learning", {}).get("section_anchors", {}).get(key, ""))
+        self.model_path.setVisible(any(key in self.anchor_names for key in self.model_jumps))
         self.open_anchor(self.settings.value(f"learning/anchors/{self.current}", ""))
         formulas = meta["formulas"]
         self.current_formula = "\n".join(formula["latex"] for formula in formulas)
@@ -356,7 +378,7 @@ class KnowledgePanel(QWidget):
                 item = QListWidgetItem(f"{prefix} · {related['meta']['title']}", self.links)
                 item.setData(ROLE, nid)
         for qid in meta["question_ids"]:
-            if self.repo.get("question", qid, drafts=self.drafts()):
+            if (self.can_practice is None or self.can_practice(qid)) and self.repo.get("question", qid, drafts=self.drafts()):
                 item = QListWidgetItem(f"关联题目 · {qid}", self.links)
                 item.setData(ROLE, qid)
                 item.setData(ROLE + 1, 'question')

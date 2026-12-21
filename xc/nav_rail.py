@@ -1,12 +1,12 @@
 """Left navigation rail: grouped sections bound to the main tab stack."""
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget, QScrollArea
 
 GROUPS = (
-    ("学习", ("学习首页", "知识学习", "题库", "题集", "辨型练习", "同法练习")),
-    ("训练", ("专项训练", "模拟考试")),
-    ("复盘", ("复习与分析",)),
-    ("管理", ("内容审核", "系统设置", "数据备份")),
+    ("知识与方法", ("学习首页", "知识学习")),
+    ("思维与决策", ("辨型练习", "同法练习", "复习与分析")),
+    ("真题与实战", ("题库", "题集", "专项训练", "模拟考试")),
+    ("维护", ("内容审核", "系统设置", "数据备份")),
 )
 
 
@@ -17,7 +17,7 @@ class NavRail(QWidget):
     def __init__(self, titles, dark=False, parent=None):
         super().__init__(parent)
         self.setObjectName("NavRail")
-        self.setFixedWidth(196)
+        self.setFixedWidth(172)
         self.buttons = {}
         brand = QHBoxLayout()
         brand.setContentsMargins(4, 0, 0, 0)
@@ -35,7 +35,18 @@ class NavRail(QWidget):
         layout.setContentsMargins(12, 16, 12, 12)
         layout.setSpacing(2)
         layout.addLayout(brand)
-        layout.addSpacing(14)
+        layout.addSpacing(10)
+        scroll = QScrollArea()
+        scroll.setObjectName("NavScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        body = QWidget()
+        body.setObjectName("NavBody")
+        items = QVBoxLayout(body)
+        items.setContentsMargins(0, 0, 0, 0)
+        items.setSpacing(2)
+        scroll.setWidget(body)
+        layout.addWidget(scroll, 1)
 
         grouped = {title for _, group in GROUPS for title in group}
         extra = tuple(title for title in titles if title not in grouped)
@@ -49,17 +60,19 @@ class NavRail(QWidget):
                 continue
             label = QLabel(caption)
             label.setObjectName("NavSection")
-            layout.addWidget(label)
+            items.addWidget(label)
             for index, title in members:
-                button = QPushButton(title)
+                button = QPushButton({"知识学习": "知识与方法", "辨型练习": "快速辨型",
+                                      "同法练习": "选法与迁移", "复习与分析": "复习与能力分析"}.get(title, title))
+                button.setAccessibleName(title)
                 button.setObjectName("NavItem")
                 button.setCheckable(True)
                 button.setAutoExclusive(True)
                 button.setCursor(Qt.CursorShape.PointingHandCursor)
                 button.clicked.connect(lambda checked=False, index=index: self.selected.emit(index))
-                layout.addWidget(button)
+                items.addWidget(button)
                 self.buttons[index] = button
-        layout.addStretch()
+        items.addStretch()
         self.theme_button = QPushButton("深色主题")
         self.theme_button.setObjectName("NavTheme")
         self.theme_button.setCheckable(True)

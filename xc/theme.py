@@ -6,11 +6,9 @@ stylesheet below plus a few semantic hooks: object names such as ``PageTitle``,
 ``Note``, ``NavRail``, ``NavItem`` and the button property ``variant``
 (``primary`` / ``ghost`` / ``subtle``).
 
-The visual language is "chalkboard and paper": a deep pine rail frames the app,
-content sits on quiet warm paper in white cards, ink-green is the working colour
-and vermilion is reserved for what needs attention - the timer, due reviews,
-drafts and inline formulas. Both themes share the same structure with separate
-palettes.
+The visual language is a quiet study desk: warm neutral surfaces, ink text,
+teal for the current action, restrained borders, and warm accents for attention.
+Both themes share hierarchy and semantic colours.
 """
 from pathlib import Path
 from string import Template
@@ -20,62 +18,63 @@ from PySide6.QtWidgets import QApplication
 
 ASSETS = Path(__file__).resolve().parent / "assets" / "ui"
 
-FAMILIES = ["Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC",
+FAMILIES = ["Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC",
             "PingFang SC", "Segoe UI", "sans-serif"]
 DISPLAY_FAMILIES = ["Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "STSong", "serif"]
 BASE_POINT_SIZE = 10
 
 LIGHT = {
-    "window": "#F2F1EC",
+    "window": "#F6F4F0",
     "surface": "#FFFFFF",
-    "surface_alt": "#F7F6F1",
-    "surface_hover": "#ECEEE8",
-    "border": "#E0E2D8",
-    "border_strong": "#C7CCC0",
-    "text": "#1B2A25",
-    "text_muted": "#4C5D56",
-    "text_subtle": "#5E6E67",
+    "surface_alt": "#FAF8F5",
+    "surface_hover": "#EEEBE5",
+    "border": "#E2DED7",
+    "border_strong": "#C8C4BB",
+    "text": "#182632",
+    "text_muted": "#46535B",
+    "text_subtle": "#606D73",
     "disabled": "#9AA69F",
-    "primary": "#1F5C4B",
-    "primary_hover": "#184B3D",
-    "primary_pressed": "#123B30",
-    "primary_soft": "#E4EFE9",
+    "primary": "#17645D",
+    "primary_hover": "#12544E",
+    "primary_pressed": "#10443F",
+    "primary_soft": "#E0EEE9",
     "on_primary": "#FBFAF5",
-    "accent": "#B2402A",
-    "accent_soft": "#F8EAE4",
+    "accent": "#A84D35",
+    "accent_soft": "#FAEFE9",
     "success": "#1E7A55",
     "warning": "#8A5A0B",
     "danger": "#AE3527",
     "success_soft": "#E3F2EA",
     "warning_soft": "#F7EEDB",
-    "rail": "#152822",
-    "rail_hover": "#1F362E",
-    "rail_active": "#26493D",
-    "rail_text": "#B7C8C0",
-    "rail_muted": "#7E948B",
-    "rail_text_active": "#F8F6EF",
+    "rail": "#F1EEE8",
+    "rail_hover": "#E7E4DD",
+    "rail_active": "#DDECE7",
+    "rail_text": "#3E4C52",
+    "rail_muted": "#616D71",
+    "rail_text_active": "#145C55",
     "chevron": (ASSETS / "chevron_light.png").as_posix(),
+    "right": (ASSETS / "right_light.png").as_posix(),
     "up": (ASSETS / "up_light.png").as_posix(),
     "down": (ASSETS / "down_light.png").as_posix(),
     "check": (ASSETS / "check_on.png").as_posix(),
 }
 
 DARK = {
-    "window": "#101917",
-    "surface": "#18231F",
-    "surface_alt": "#1E2B26",
-    "surface_hover": "#25332E",
-    "border": "#2A3A34",
-    "border_strong": "#3C4E47",
-    "text": "#E9EDE7",
-    "text_muted": "#AEBAB3",
-    "text_subtle": "#8C9A93",
+    "window": "#111A21",
+    "surface": "#1A252D",
+    "surface_alt": "#223039",
+    "surface_hover": "#2A3943",
+    "border": "#33434D",
+    "border_strong": "#4B5B64",
+    "text": "#EEF1F2",
+    "text_muted": "#B9C4CB",
+    "text_subtle": "#9DAEB8",
     "disabled": "#5D6C65",
-    "primary": "#6FB89C",
-    "primary_hover": "#86C7AE",
-    "primary_pressed": "#5CA88C",
-    "primary_soft": "#1F332D",
-    "on_primary": "#0E1A16",
+    "primary": "#85CFBB",
+    "primary_hover": "#A0DDCD",
+    "primary_pressed": "#6BB9A5",
+    "primary_soft": "#233E3C",
+    "on_primary": "#102421",
     "accent": "#E08A6F",
     "accent_soft": "#38241E",
     "success": "#5BBF92",
@@ -83,13 +82,14 @@ DARK = {
     "danger": "#E07B6C",
     "success_soft": "#183026",
     "warning_soft": "#33281A",
-    "rail": "#0B1310",
-    "rail_hover": "#16231E",
-    "rail_active": "#1C3028",
-    "rail_text": "#A9BAB2",
-    "rail_muted": "#6E847B",
-    "rail_text_active": "#F4F2EA",
+    "rail": "#141E26",
+    "rail_hover": "#24313A",
+    "rail_active": "#26433F",
+    "rail_text": "#CBD6DB",
+    "rail_muted": "#9AACB6",
+    "rail_text_active": "#B1E5D5",
     "chevron": (ASSETS / "chevron_dark.png").as_posix(),
+    "right": (ASSETS / "right_dark.png").as_posix(),
     "up": (ASSETS / "up_dark.png").as_posix(),
     "down": (ASSETS / "down_dark.png").as_posix(),
     "check": (ASSETS / "check_on_dark.png").as_posix(),
@@ -97,10 +97,12 @@ DARK = {
 
 _STYLE = Template("""
 QWidget { color: $text; font-size: 13px; }
-QMainWindow, QDialog { background: $rail; }
+QMainWindow, QDialog { background: $window; }
 QWidget#Root { background: $rail; }
 QWidget#Content { background: $window; }
-QWidget#NavRail { background: $rail; }
+QWidget#NavRail { background: $rail; border-right: 1px solid $border; }
+QWidget#NavBody { background: $rail; }
+QScrollArea#NavScroll { background: $rail; }
 QWidget#Header { background: transparent; border-bottom: 1px solid $border; padding-bottom: 8px; }
 QLabel#HeaderLabel { color: $text_muted; font-size: 12px; }
 
@@ -116,19 +118,20 @@ QStatusBar { background: $rail; color: $rail_muted; border: none; font-size: 12p
 QStatusBar::item { border: none; }
 
 /* ---- navigation rail ---- */
-QLabel#Wordmark { color: $rail_text_active; font-size: 18px; font-weight: 700; }
+QLabel#Wordmark { color: $text; font-size: 17px; font-weight: 700; }
 QLabel#WordmarkSub { color: $rail_muted; font-size: 11px; }
 QLabel#Seal {
-    background: $accent; color: #FBFAF5; border-radius: 7px;
+    background: $primary; color: $on_primary; border-radius: 8px;
     font-size: 15px; font-weight: 700;
 }
-QLabel#NavSection { color: $rail_muted; font-size: 11px; font-weight: 600; padding: 10px 12px 3px 12px; }
+QLabel#NavSection { color: $rail_muted; font-size: 11px; font-weight: 600; padding: 14px 12px 4px 12px; }
 QPushButton#NavItem {
     background: transparent; border: none; border-radius: 8px; text-align: left;
-    padding: 8px 12px; color: $rail_text; font-size: 13px; font-weight: 500;
+    padding: 8px 12px; min-height: 18px; color: $rail_text; font-size: 13px; font-weight: 500;
 }
 QPushButton#NavItem:hover { background: $rail_hover; color: $rail_text_active; }
-QPushButton#NavItem:checked { background: $rail_active; color: $rail_text_active; font-weight: 600; }
+QPushButton#NavItem:checked { background: $rail_active; color: $rail_text_active; font-weight: 700; }
+QPushButton#NavItem:focus { border: 1px solid $primary; }
 QPushButton#NavTheme {
     background: transparent; border: 1px solid $rail_active; border-radius: 8px;
     padding: 6px 10px; color: $rail_text; font-size: 12px; text-align: center;
@@ -203,6 +206,7 @@ QPushButton, QToolButton {
 }
 QPushButton:hover, QToolButton:hover { background: $surface_hover; border-color: $primary; color: $primary; }
 QPushButton:pressed, QToolButton:pressed { background: $primary_soft; }
+QPushButton:focus, QToolButton:focus { border-color: $primary; }
 QPushButton:disabled, QToolButton:disabled { color: $disabled; background: $surface_alt; border-color: $border; }
 QPushButton[variant="primary"] { background: $primary; border-color: $primary; color: $on_primary; }
 QPushButton[variant="primary"]:hover {
@@ -219,6 +223,7 @@ QPushButton[variant="ghost"]:hover, QToolButton[variant="ghost"]:hover {
 QPushButton[variant="ghost"]:disabled { background: transparent; border-color: transparent; }
 QPushButton[variant="subtle"] { background: $primary_soft; border-color: transparent; color: $primary; }
 QPushButton[variant="subtle"]:hover { background: $surface_hover; border-color: $primary; color: $primary; }
+QPushButton[variant="subtle"]:disabled { background: $surface_alt; border-color: $border; color: $disabled; }
 QToolButton::menu-indicator { image: url($chevron); subcontrol-position: right center; right: 8px; width: 10px; height: 10px; }
 QToolButton[popupMode="2"] { padding-right: 26px; }
 
@@ -266,13 +271,17 @@ QListWidget::item:hover, QTreeWidget::item:hover { background: $surface_hover; }
 QListWidget::item:selected, QTreeWidget::item:selected, QTableWidget::item:selected {
     background: $primary_soft; color: $primary;
 }
-QTableWidget { gridline-color: $border; }
+QTableWidget { gridline-color: $border; border-radius: 8px; }
+QGraphicsView { background: $surface_alt; border: 1px solid $border; border-radius: 10px; }
 QHeaderView::section {
     background: transparent; color: $text_subtle; border: none;
     border-bottom: 1px solid $border; padding: 7px 8px; font-size: 12px; font-weight: 600;
 }
-QTreeWidget { show-decoration-selected: 1; }
-QTreeWidget::branch { background: transparent; }
+QTreeWidget { show-decoration-selected: 0; }
+QTreeWidget::branch:selected { background: $primary_soft; }
+QTreeWidget::branch:open:has-children { image: url($down); }
+QTreeWidget::branch:closed:has-children { image: url($right); }
+
 
 /* ---- text surfaces ---- */
 QTextBrowser, QTextEdit, QPlainTextEdit {
@@ -289,10 +298,12 @@ QScrollArea { border: none; background: transparent; }
 QScrollArea > QWidget > QWidget { background: transparent; }
 
 /* ---- cards and panels ---- */
-QFrame#Card, QFrame#PaneCard, QFrame#HeroCard {
+QFrame#Card, QFrame#PaneCard, QFrame#HeroCard, QFrame#ActionCard {
     background: $surface; border: 1px solid $border; border-radius: 14px;
 }
-QFrame#HeroCard { border-radius: 16px; }
+QFrame#HeroCard { border-radius: 12px; background: $surface_alt; }
+QFrame#ActionCard { border-radius: 12px; }
+QFrame#ActionCard[featured="true"] { border: 1px solid $primary; background: $primary_soft; }
 QFrame#StatCard {
     background: $surface_alt; border: 1px solid transparent; border-radius: 12px;
 }
@@ -321,11 +332,14 @@ QTabWidget#InnerTabs::pane { border: none; background: transparent; }
 /* ---- typography hooks ---- */
 QLabel { background: transparent; }
 QLabel#PageTitle {
-    font-size: 22px; font-weight: 700; color: $text;
+    font-size: 26px; font-weight: 700; color: $text;
 }
 QLabel#PageLead { color: $text_muted; font-size: 13px; }
 QLabel#HeroPlan { font-size: 15px; font-weight: 500; color: $text; }
-QLabel#SectionTitle { font-size: 12px; font-weight: 600; color: $text_muted; }
+QLabel#SectionTitle { font-size: 13px; font-weight: 700; color: $text; }
+QLabel#ActionTitle { font-size: 17px; font-weight: 700; color: $text; }
+QLabel#ActionDetail { color: $text_muted; font-size: 13px; }
+QLabel#ScopeLabel { color: $primary; font-size: 14px; font-weight: 600; }
 QLabel#Caption { color: $text_muted; font-size: 12px; }
 QLabel#Clock {
     font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
@@ -402,6 +416,8 @@ def palette(values=None):
         "ButtonText": "text",
         "Highlight": "primary",
         "HighlightedText": "on_primary",
+        "Link": "primary",
+        "LinkVisited": "text_muted",
         "ToolTipBase": "text",
         "ToolTipText": "surface",
         "PlaceholderText": "text_subtle",

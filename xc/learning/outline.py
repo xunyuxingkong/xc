@@ -13,6 +13,7 @@ def populate(tree, snapshot, scope, available, textbooks, searched):
 
     def row(parent, title, child_scope, key, enabled=True):
         item = QTreeWidgetItem([title])
+        item.setToolTip(0, title + ("\n" + child_scope.node_id if child_scope.node_id else ""))
         item.setData(0, SCOPE_ROLE, child_scope)
         if child_scope.node_id and enabled:
             item.setData(0, ROLE, child_scope.node_id)

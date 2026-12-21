@@ -2,10 +2,9 @@
 import sqlite3
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from .rich_text import RichText, read_raster
-from .ui_common import section_label
 
 
 class RecognitionPanel(QWidget):
@@ -35,6 +34,7 @@ class RecognitionPanel(QWidget):
         self.rationale.setAccessibleName("辨型依据")
         self.rationale.setMaxLength(400)
         self.submit_button = QPushButton("提交判断")
+        self.submit_button.setProperty("variant", "primary")
         self.submit_button.clicked.connect(self.submit)
         self.judgment = QWidget()
         fields = QHBoxLayout(self.judgment)
@@ -54,6 +54,7 @@ class RecognitionPanel(QWidget):
         self.timed_toggle.setChecked(True)
         self.recall_toggle = QCheckBox("进阶：先回忆再展开候选")
         self.timer_label = QLabel("")
+        self.timer_label.setObjectName("Clock")
         self.pause_button = QPushButton("暂停")
         self.pause_button.clicked.connect(self.toggle_pause)
         self.skip_button = QPushButton("跳过")
@@ -75,35 +76,42 @@ class RecognitionPanel(QWidget):
         self.solve = QPushButton("进入解题")
         self.solve.clicked.connect(self.open_solution_attempt)
         self.solve.hide()
+        options = QHBoxLayout()
+        options.addWidget(self.mode_choice)
+        options.addWidget(self.confidence_choice)
+        options.addWidget(self.timed_toggle)
+        options.addWidget(self.recall_toggle)
+        options.addStretch()
         actions = QHBoxLayout()
-        actions.addWidget(self.mode_choice)
-        actions.addWidget(self.confidence_choice)
-        actions.addWidget(self.timed_toggle)
-        actions.addWidget(self.recall_toggle)
         actions.addWidget(self.timer_label)
         actions.addWidget(self.pause_button)
         actions.addWidget(self.skip_button)
         actions.addWidget(self.abandon_button)
         actions.addWidget(self.reveal_button)
-        actions.addWidget(self.preview_toggle)
+        actions.addStretch()
         actions.addWidget(self.next_button)
         actions.addWidget(self.solve)
-        actions.addStretch()
         card = QFrame()
-        card.setObjectName("HeroCard")
+        card.setObjectName("Card")
+        self.card = card
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(26, 22, 26, 22)
         card_layout.setSpacing(14)
-        card_layout.addWidget(section_label("辨型练习"))
+        heading = QLabel("快速辨型")
+        heading.setObjectName("PageTitle")
+        card_layout.addWidget(heading)
+        card_layout.addLayout(options)
+        card_layout.addWidget(self.preview_toggle)
         card_layout.addWidget(self.status)
         card_layout.addWidget(self.face, 1)
         card_layout.addWidget(self.judgment)
         card_layout.addLayout(actions)
-        card_layout.addStretch()
+        card_layout.addStretch(0)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 2, 0, 0)
-        layout.addWidget(card)
-        layout.addStretch()
+        layout.addWidget(card, 1)
+        layout.addStretch(0)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -145,6 +153,7 @@ class RecognitionPanel(QWidget):
         self.show_idle("已跳过，未记分。" if outcome == "skipped" else "已放弃，未记分。")
 
     def show_idle(self, message):
+        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         self.event_id = None
         self.result = None
         self.missing_images = False
@@ -195,6 +204,7 @@ class RecognitionPanel(QWidget):
             message += " 部分附图不可用，请换一题。"
         self.status.setText(message)
         self.face.markdown(prompt["body"], images=images)
+        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.face.show()
         self.choice.clear()
         self.choice.addItems(prompt["candidates"])
@@ -232,6 +242,7 @@ class RecognitionPanel(QWidget):
         self.show_result(result)
 
     def show_result(self, result):
+        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         self.clock.stop()
         if result is not None and result.get("deferred"):
             self.event_id = result["id"]; self.result = result

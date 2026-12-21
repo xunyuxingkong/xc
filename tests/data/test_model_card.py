@@ -87,6 +87,17 @@ class ModelCardTests(unittest.TestCase):
         self.assertIn("已核拒绝 1", text)
         self.assertIn("未核 1", text)
 
+    def test_locked_questions_do_not_enter_teaching_comparison(self):
+        repo = FakeRepo({"Q1": [row("applicable")], "Q2": [row("applicable")]})
+        card = model_card(repo, "N1", drafts=True, can_practice=lambda qid: qid != "Q2")
+        self.assertEqual(card["visible_count"], 2)
+        self.assertEqual(card["blocked_counts"]["exam_locked"], 1)
+        self.assertEqual(card["strategy_counts"]["applicable"], 1)
+        self.assertEqual([q["id"] for q in card["questions"]], ["Q1"])
+        self.assertEqual(card["examples"], [])
+        self.assertEqual(card["comparison"]["examples"], [])
+        self.assertNotIn("题二", card_markdown(card))
+
     def test_degraded_missing_fields_show_gaps(self):
         card = model_card(FakeRepo({}), "N1", drafts=True)
         self.assertIn("第一步", card["gaps"])

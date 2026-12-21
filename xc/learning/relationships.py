@@ -16,7 +16,7 @@ LABELS = {"prerequisite": "前置", "related": "关联", "link": "正文引用",
           "shared_question": "同题关联", "method": "通用方法"}
 
 
-def relationships(snapshot, scope, center):
+def relationships(snapshot, scope, center, can_reveal=None):
     global_scope = LearningScope(drafts=scope.drafts)
     nodes = {node["meta"]["id"]: node for node in snapshot.nodes(global_scope)}
     if center not in nodes:
@@ -41,6 +41,6 @@ def relationships(snapshot, scope, center):
     edges.update(Edge(key, "method", True) for key in nodes[center]["meta"].get("methods", []))
     for question in snapshot.exercises(global_scope):
         ids = {question.get("primary_node_id"), *question.get("related_node_ids", [])} & nodes.keys()
-        if center in ids:
+        if center in ids and (can_reveal is None or can_reveal(question["id"])):
             edges.update(Edge(target, "shared_question", True) for target in ids - {center})
     return nodes, tuple(sorted(edges, key=lambda edge: (edge.target, edge.kind, not edge.outgoing)))

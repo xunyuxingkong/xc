@@ -73,7 +73,7 @@ def _example(entry, node_meta):
     }
 
 
-def structure_comparison(repo, node_meta, questions, rows_by_question, *, drafts=False):
+def structure_comparison(repo, node_meta, questions, rows_by_question, *, drafts=False, can_reveal=None):
     """Comparison dict for the model card, or a gap-only dict.
 
     ``rows_by_question`` maps question id -> repository rows
@@ -81,6 +81,8 @@ def structure_comparison(repo, node_meta, questions, rows_by_question, *, drafts
     """
     entries, rejected = [], []
     for question in questions:
+        if can_reveal is not None and not can_reveal(question["id"]):
+            continue
         for row in rows_by_question.get(question["id"], ()):
             link, strategy = row.get("link") or {}, row.get("strategy")
             bucket = classify_link(link, question, strategy)
@@ -148,6 +150,8 @@ def structure_comparison(repo, node_meta, questions, rows_by_question, *, drafts
         for text in _unique(entry["strategy"].get("exclusions", ())):
             switch.append(f"「{entry['strategy']['title']}」禁用：{text}")
         for item in entry["strategy"].get("counterexamples", ()):
+            if can_reveal is not None and item.get("question_id") and not can_reveal(item["question_id"]):
+                continue
             if item.get("description"):
                 switch.append(f"反例换法：{item['description']}")
     pair_ids = {examples[0]["question_id"], examples[1]["question_id"]}
@@ -161,6 +165,9 @@ def structure_comparison(repo, node_meta, questions, rows_by_question, *, drafts
         for qid in pair_ids:
             for group in variations(member_kind="question", member_id=qid, drafts=drafts):
                 if group["id"] in seen_groups:
+                    continue
+                if can_reveal is not None and any(member.get("kind") == "question"
+                        and not can_reveal(member["id"]) for member in group.get("members", ())):
                     continue
                 seen_groups.add(group["id"])
                 for text in _unique(group.get("changed_conditions", ())):
@@ -200,5 +207,5 @@ def comparison_markdown(comparison):
     lines.extend(f"- 换法原因：{item}" for item in comparison["switch_reasons"])
     lines.extend(f"- 对照提问：{item}" for item in comparison["prompts"])
     lines.extend(f"- 缺口：{item}" for item in comparison["gaps"])
-    lines.append("- 示范题不进入未见集：" + "、".join(comparison["excluded_from_unseen"]))
+    lines.append("- 示范题不进入未见集（要求；当前曝光记录待完善）：" + "、".join(comparison["excluded_from_unseen"]))
     return "\n".join(lines)

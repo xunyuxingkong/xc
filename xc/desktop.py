@@ -138,7 +138,7 @@ class MainWindow(QMainWindow):
         self.revision = 0
         self.settings = QSettings(str(data / "desktop.ini"), QSettings.Format.IniFormat)
         self.setWindowTitle("行测研习室")
-        self.resize(1180, 760)
+        self.resize(1360, 860)
         geometry = self.settings.value('window/geometry')
         if geometry:
             self.restoreGeometry(geometry)
@@ -188,7 +188,8 @@ class MainWindow(QMainWindow):
                                                can_reveal=self.practice.can_practice)
         self.reference = ReferencePanel(self.repo, self.module.currentData, self.drafts.isChecked,
                                         self.open_knowledge, self.practice.training)
-        self.graph = GraphPanel(self.repo, self.module.currentData, self.drafts.isChecked, self.open_knowledge)
+        self.graph = GraphPanel(self.repo, self.module.currentData, self.drafts.isChecked, self.open_knowledge,
+                                can_reveal=self.practice.can_practice)
         self.active_drill = None
         self.drill_notice = None
         self.practice.submitted.connect(self.record_drill)
@@ -197,7 +198,8 @@ class MainWindow(QMainWindow):
         self.home = HomePanel(self.practice.training, self.module.currentData, self.drafts.isChecked,
                               self.open_training, self.open_review, self.open_memory_cards,
                               repository=self.repo, open_knowledge=self.open_knowledge, settings=self.settings,
-                              open_recognition=lambda: self.tabs.setCurrentWidget(self.recognition_panel))
+                              open_recognition=lambda: self.tabs.setCurrentWidget(self.recognition_panel),
+                              open_method=lambda: self.tabs.setCurrentWidget(self.method_panel))
         self.settings_panel = SettingsPanel(
             self.repo.root, self.data, self.settings,
             xournal_path=lambda: self.practice.scratch.exe,
@@ -253,7 +255,7 @@ class MainWindow(QMainWindow):
         content = QWidget()
         content.setObjectName("Content")
         content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(20, 12, 20, 12)
+        content_layout.setContentsMargins(16, 16, 16, 16)
         content_layout.setSpacing(12)
         content_layout.addWidget(toolbar)
         content_layout.addWidget(self.recovery_warning)
@@ -313,6 +315,12 @@ class MainWindow(QMainWindow):
         self.learning.card_answer.apply_theme()
         self.workbench.recall.card_answer.apply_theme()
         self.workbench.synchronize_view()
+        if self.workbench.views.currentWidget() is not self.graph:
+            self.graph.refresh_theme()
+        self.recognition_panel.face.apply_theme()
+        self.method_panel.face.apply_theme()
+        self.method_panel.result_view.apply_theme()
+        self.learning.trend.update()
         self.practice.stem.apply_theme()
         self.exam.content.apply_theme()
 
@@ -485,7 +493,7 @@ class MainWindow(QMainWindow):
         if self.tabs.currentWidget() is self.home:
             self.home.reload()
         if self.tabs.currentWidget() is self.workbench:
-            self.workbench.synchronize_view()
+            self.workbench.refresh_visible_view()
         if self.tabs.currentWidget() is self.question_bank:
             self.question_bank.reload()
         if self.tabs.currentWidget() is self.learning:

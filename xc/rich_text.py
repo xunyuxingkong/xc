@@ -159,6 +159,11 @@ class NativeText(QTextBrowser):
         self.images = {}
         self.setOpenLinks(False)
         self.setOpenExternalLinks(False)
+        self.refresh_theme()
+
+    def refresh_theme(self):
+        colors = theme.tokens(theme.current_dark())
+        border = colors["border_strong"]
         self.document().setDefaultStyleSheet(
             'body { line-height: 165%; }'
             'h1, h2, h3, h4 { margin-top: 12px; margin-bottom: 6px; font-weight: 600; }'
@@ -166,10 +171,11 @@ class NativeText(QTextBrowser):
             'p { margin-top: 0; margin-bottom: 8px; line-height: 165%; }'
             'ul, ol { margin-top: 2px; margin-bottom: 8px; }'
             'li { margin-bottom: 3px; }'
-            'blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid #C7CCC0; }'
+            f'blockquote {{ margin: 6px 0; padding-left: 10px; border-left: 3px solid {border}; }}'
             'code { font-family: "Cascadia Mono", Consolas, monospace; }'
             'table { border-collapse: collapse; margin: 8px 0; }'
-            'th, td { padding: 5px 10px; border: 1px solid #C7CCC0; }'
+            f'th, td {{ padding: 5px 10px; border: 1px solid {border}; }}'
+            f'a {{ color: {colors["primary"]}; }}'
         )
 
     def loadResource(self, resource_type, url):
@@ -307,6 +313,7 @@ class RichText(QStackedWidget):
             return html, bool(env['math_count'])
 
         native, _ = render(False)
+        self.native.refresh_theme()
         self.native.setHtml(native.rstrip())
         self.native_zoom_steps = 0
         self.set_reading_zoom(self.reading_zoom)

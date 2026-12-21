@@ -136,10 +136,9 @@ class LearningPanel(QWidget):
         self.analytics_view = QTextEdit()
         self.analytics_view.setReadOnly(True)
         self.analytics_view.setObjectName("Caption")
-        summary_layout.addWidget(self.analytics_view)
+        summary_layout.addWidget(self.analytics_view, 1)
         self.trend = TrendChart()
-        summary_layout.addWidget(self.trend)
-        summary_layout.addStretch()
+        summary_layout.addWidget(self.trend, 0)
         self.summary_page = summary
         self.tabs.addTab(summary, "学习统计")
         self.memory_page = MemoryCardPanel(self.practice.repo, self.training, module, drafts)

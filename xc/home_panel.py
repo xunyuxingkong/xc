@@ -4,7 +4,7 @@ import sqlite3
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (
     QCheckBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
-    QLabel, QMessageBox, QProgressBar, QPushButton, QSpinBox, QVBoxLayout, QWidget,
+    QLabel, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from scripts.catalog import MODULES
@@ -13,15 +13,17 @@ from .ui_common import card, section_label
 
 class HomePanel(QWidget):
     def __init__(self, training, module, drafts, open_training, open_review, open_memory_cards=None,
-                 *, repository=None, open_knowledge=None, settings=None, open_recognition=None):
+                 *, repository=None, open_knowledge=None, settings=None, open_recognition=None, open_method=None):
         super().__init__()
         self.training, self.module, self.drafts = training, module, drafts
         self.open_training, self.open_review = open_training, open_review
         self.open_memory_cards = open_memory_cards
         self.repository, self.open_knowledge, self.settings = repository, open_knowledge, settings
         self.open_recognition = open_recognition
+        self.open_method = open_method
+        self.pilot_id = None
         self.latest = None
-        title = QLabel('学习首页')
+        title = QLabel('今日学习')
         title.setObjectName('PageTitle')
         self.summary = QLabel()
         self.summary.setObjectName('PageLead')
@@ -32,6 +34,7 @@ class HomePanel(QWidget):
         self.reading_text = QLabel('暂无阅读记录')
         self.reading_text.setWordWrap(True)
         self.reading_resume = QPushButton('继续教材学习')
+        self.reading_resume.setProperty('variant', 'subtle')
         self.reading_resume.setEnabled(False)
         self.reading_resume.clicked.connect(self.resume_reading)
         self.reading_bar = QProgressBar()
@@ -59,7 +62,7 @@ class HomePanel(QWidget):
         self.weak_point.setEnabled(False)
         self.weak_point_id = None
         self.resume = QPushButton('继续上次训练')
-        self.resume.setProperty('variant', 'primary')
+        self.resume.setProperty('variant', 'subtle')
         self.resume.clicked.connect(self.resume_training)
         review = QPushButton('查看错题复习')
         review.clicked.connect(self.open_review)
@@ -69,7 +72,7 @@ class HomePanel(QWidget):
         edit_plan.clicked.connect(self.configure_plan)
 
         hero, hero_layout = card('HeroCard', margins=(26, 22, 26, 22), spacing=10)
-        hero_layout.addWidget(section_label('今日计划'))
+        hero_layout.addWidget(section_label('备考计划'))
         hero_layout.addWidget(self.plan_text)
         self.note = QFrame()
         self.note.setObjectName('Note')
@@ -127,28 +130,62 @@ class HomePanel(QWidget):
         bottom.addWidget(weak_card, 3)
         bottom.addWidget(review_card, 2)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(2, 6, 2, 4)
-        layout.setSpacing(12)
+        # Study actions are primary; planning, review and volume are supporting tools.
+        body = QWidget()
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(2, 6, 4, 12)
+        layout.setSpacing(14)
         layout.addWidget(title)
         layout.addWidget(self.summary)
-        primary = QHBoxLayout(); primary.setSpacing(12)
-        self.learn_model = QPushButton('学一个模型'); self.learn_model.setProperty('variant','primary')
+        primary = QHBoxLayout()
+        primary.setSpacing(12)
+        self.learn_model = QPushButton('学一个模型')
+        self.learn_model.setProperty('variant', 'primary')
         self.learn_model.clicked.connect(self.open_pilot_model)
-        self.start_recognition = QPushButton('开始辨型'); self.start_recognition.setProperty('variant','primary')
+        self.primary_note = QLabel()
+        self.primary_note.setObjectName('ActionDetail')
+        self.primary_note.setWordWrap(True)
+        self.start_recognition = QPushButton('开始辨型')
+        self.start_recognition.setProperty('variant', 'subtle')
         self.start_recognition.clicked.connect(lambda: self.open_recognition() if self.open_recognition else None)
-        self.primary_note = QLabel(); self.primary_note.setWordWrap(True)
-        primary.addWidget(self.learn_model); primary.addWidget(self.start_recognition); primary.addWidget(self.primary_note,1)
+        self.start_recognition.setEnabled(bool(self.open_recognition))
+        self.start_method = QPushButton('进入选法练习')
+        self.start_method.setProperty('variant', 'subtle')
+        self.start_method.clicked.connect(lambda: self.open_method() if self.open_method else None)
+        self.start_method.setEnabled(bool(self.open_method))
+        for index, (name, detail, button) in enumerate((
+            ('知识与方法', self.primary_note, self.learn_model),
+            ('快速辨型', QLabel('先判断共同结构与识别信号，再查看解释。'), self.start_recognition),
+            ('选法与迁移', QLabel('核对必要条件，选择第一步，练习反例换法。'), self.start_method),
+        )):
+            action, content = card('ActionCard', margins=(18, 18, 18, 18), spacing=10)
+            action.setProperty('featured', index == 0)
+            heading = QLabel(name)
+            heading.setObjectName('ActionTitle')
+            detail.setObjectName('ActionDetail')
+            detail.setWordWrap(True)
+            content.addWidget(heading)
+            content.addWidget(detail)
+            content.addStretch()
+            content.addWidget(button)
+            primary.addWidget(action, 1)
         layout.addLayout(primary)
-        layout.addSpacing(2)
         layout.addLayout(columns)
         layout.addLayout(bottom)
         layout.addStretch()
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(body)
+        wrapper = QVBoxLayout(self)
+        wrapper.setContentsMargins(0, 0, 0, 0)
+        wrapper.addWidget(scroll)
         self.reload()
 
     def reload(self):
         self.reload_reading()
         module, drafts = self.module(), self.drafts()
+        self.reload_model(module, drafts)
         unfinished = self.training.unfinished(module=module, drafts=drafts)
         due = [item for item in self.training.review_items(drafts=drafts, due_only=True) if item['module'] == module]
         stats = self.training.statistics(module=module, drafts=drafts).get(module)
@@ -191,7 +228,7 @@ class HomePanel(QWidget):
             recommendation = (f"本模块已有 {attempts} 次作答，正确率 {correct / attempts:.0%}，"
                               "建议针对性练习。")
         else:
-            recommendation = "按模块比重完成今日练习"
+            recommendation = "先学一个模型，再尝试辨型与选法；积累记录后查看薄弱环节。"
         self.recommendation.setText(recommendation)
         self.recommendation.setVisible(self.recommendations_enabled)
         self.note.setVisible(self.recommendations_enabled)
@@ -313,13 +350,26 @@ class HomePanel(QWidget):
         except (OSError, ValueError, sqlite3.Error) as error:
             QMessageBox.warning(self, '无法保存学习计划', str(error))
 
-    def open_pilot_model(self):
+    def reload_model(self, module, drafts):
         from .learning.model_card import PILOT_NODES
-        if self.open_knowledge:
+        self.pilot_id = None
+        if self.repository and self.open_knowledge:
             for nid in PILOT_NODES:
-                if not self.repository or self.repository.get('node', nid, drafts=self.drafts()):
-                    self.open_knowledge(nid); return
-        self.primary_note.setText('暂无可练模型：试点节点不可见，可启用待审核内容后重试。')
+                node = self.repository.get('node', nid, drafts=drafts)
+                if node and node['meta']['module'] == module:
+                    self.pilot_id = nid
+                    self.primary_note.setText(node['meta']['title'] +
+                                              (' · 待审核' if node['meta']['status'] != 'published' else ''))
+                    break
+        self.learn_model.setEnabled(bool(self.pilot_id))
+        if not self.pilot_id:
+            self.primary_note.setText('当前模块暂无可见试点模型，可从知识目录浏览已有内容。')
+
+    def open_pilot_model(self):
+        # Re-check visibility at the point of activation.
+        self.reload_model(self.module(), self.drafts())
+        if self.pilot_id and self.open_knowledge:
+            self.open_knowledge(self.pilot_id)
 
     def resume_training(self):
         if self.latest:

@@ -117,6 +117,22 @@ class WorkbenchTests(unittest.TestCase):
         window.open_training(identifier)
         self.assertEqual(window.practice.question['id'], identifier)
 
+    def test_handbook_refresh_hides_exam_locked_related_question(self):
+        window = self.window
+        window.drafts.setChecked(True)
+        paper = window.repo.search("paper", drafts=True)[0]
+        question = next(q for q in window.repo.search("question", drafts=True, limit=-1)
+                        if q.get("primary_node_id") and q["id"] in paper["question_ids"])
+        window.open_knowledge(question["primary_node_id"])
+        self.assertTrue(any(self.handbook.links.item(i).data(ROLE) == question["id"]
+                            for i in range(self.handbook.links.count())))
+        window.tabs.setCurrentWidget(window.exam)
+        window.exam.service.start(paper["id"], drafts=True)
+        window.tabs.setCurrentWidget(window.workbench)
+        self.assertFalse(any(self.handbook.links.item(i).data(ROLE) == question["id"]
+                             for i in range(self.handbook.links.count())))
+        self.assertIn("模考锁定", self.handbook.body.source)
+
     def test_chapter_scope_and_search_restore(self):
         self.assertIn("没有可读知识", self.handbook.body.source)
         self.window.drafts.setChecked(True)
