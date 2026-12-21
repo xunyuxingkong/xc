@@ -132,21 +132,55 @@ class KnowledgePanel(QWidget):
         content.addLayout(title_row)
         content.addWidget(self.formula_card)
         content.addLayout(buttons)
+        # C2: first screen answers four questions as native cards --
+        # common structure signals, necessary conditions, first step, and
+        # when to switch -- each labelled by source (速览字段 / 教材定位 /
+        # 缺口) so textbook location is never read as a verified condition.
         self.model_path = QWidget()
         jumps = QHBoxLayout(self.model_path)
         jumps.setContentsMargins(0, 0, 0, 0)
-        jumps.setSpacing(6)
+        jumps.setSpacing(8)
         self.model_jumps = {}
-        for key, label in (("recognition", "识别信号"), ("conditions", "核条件"),
-                           ("shortcut", "选第一步"), ("boundary", "换法边界")):
-            button = QPushButton(label)
-            button.setProperty("variant", "subtle")
+        self.four_text = {}
+        self.four_source = {}
+        for key, label in (("recognition", "怎么认 · 共同结构"), ("conditions", "先查什么 · 必要条件"),
+                           ("shortcut", "第一步"), ("boundary", "何时换法")):
+            card_frame = QFrame()
+            card_frame.setObjectName("Card")
+            card_box = QVBoxLayout(card_frame)
+            card_box.setContentsMargins(12, 10, 12, 10)
+            card_box.setSpacing(6)
+            heading = QLabel(label)
+            heading.setObjectName("SectionTitle")
+            text = QLabel()
+            text.setObjectName("ActionDetail")
+            text.setWordWrap(True)
+            source = QLabel()
+            source.setObjectName("Caption")
+            source.setWordWrap(True)
+            button = QPushButton("跳到教材")
+            button.setProperty("variant", "ghost")
             button.clicked.connect(lambda checked=False, key=key: self.open_anchor(key))
             self.model_jumps[key] = button
-            jumps.addWidget(button)
-        jumps.addStretch()
+            self.four_text[key] = text
+            self.four_source[key] = source
+            card_box.addWidget(heading)
+            card_box.addWidget(text)
+            card_box.addStretch()
+            card_box.addWidget(source)
+            card_box.addWidget(button)
+            jumps.addWidget(card_frame, 1)
         self.model_path.hide()
         content.addWidget(self.model_path)
+        self.body_toggle = QPushButton("收起教材与公式")
+        self.body_toggle.setProperty("variant", "ghost")
+        self.body_toggle.setCheckable(True)
+        self.body_toggle.toggled.connect(self._toggle_body)
+        toggle_row = QHBoxLayout()
+        toggle_row.setContentsMargins(0, 0, 0, 0)
+        toggle_row.addStretch()
+        toggle_row.addWidget(self.body_toggle)
+        content.addLayout(toggle_row)
         content.addWidget(self.body, 1)
         self.links = QListWidget()
         self.links.setWordWrap(True)
@@ -188,9 +222,40 @@ class KnowledgePanel(QWidget):
         layout.addWidget(split)
         self.update_zoom()
 
+    def _toggle_body(self, collapsed):
+        self.body.setVisible(not collapsed)
+        if collapsed:
+            self.formula_card.hide()
+        elif self.current_formula:
+            self.formula_card.show()
+        self.body_toggle.setText("展开教材与公式" if collapsed else "收起教材与公式")
+
+    def _fill_four(self, card, meta):
+        """Populate the four-question cards from the model card projection."""
+        anchors = meta.get("learning", {}).get("section_anchors", {})
+        values = {
+            "recognition": card["signals"] if card else [],
+            "conditions": card["conditions"] if card else [],
+            "shortcut": [card["first_step"]] if card and card["first_step"] else [],
+            "boundary": card["switch_signals"] if card else [],
+        }
+        for key, items in values.items():
+            if items:
+                extra = f"（另 {len(items) - 1} 条见教材）" if len(items) > 1 else ""
+                self.four_text[key].setText(str(items[0]) + extra)
+                self.four_source[key].setText("来源：模型速览字段")
+            elif anchors.get(key):
+                self.four_text[key].setText(f"见教材章节「{anchors[key]}」。")
+                self.four_source[key].setText("来源：教材定位，尚未形成独立速览")
+            else:
+                self.four_text[key].setText("暂无内容。")
+                self.four_source[key].setText("缺口：未登记，不自动推断")
+
     def open_anchor(self, anchor):
         index = self.anchor_names.get(anchor) if isinstance(anchor, str) else anchor
         if type(index) is int and 0 <= index < len(self.body.heading_ids):
+            if self.body_toggle.isChecked():
+                self.body_toggle.setChecked(False)
             self.body.jump_to_heading(index)
             self.toc.setCurrentRow(index)
             if self.current:
@@ -338,7 +403,8 @@ class KnowledgePanel(QWidget):
         body = re.sub(r"^\s*#\s+" + re.escape(meta["title"]) + r"\s*\n", "", node["body"], count=1)
         card = model_card(self.repo, self.current, drafts=self.drafts(),
                           can_practice=self.can_practice)
-        body = (card_markdown(card) + "\n\n---\n\n" if card else "") + self.handbook_text(body, meta)
+        self._fill_four(card, meta)
+        body = (card_markdown(card, include_four=False) + "\n\n---\n\n" if card else "") + self.handbook_text(body, meta)
         self.body.markdown(body, attachment=self.knowledge_image)
         titles = {}
         for index, title in enumerate(self.body.heading_titles):
@@ -353,7 +419,10 @@ class KnowledgePanel(QWidget):
         for key, button in self.model_jumps.items():
             button.setVisible(key in self.anchor_names)
             button.setToolTip("跳到教材：" + meta.get("learning", {}).get("section_anchors", {}).get(key, ""))
-        self.model_path.setVisible(any(key in self.anchor_names for key in self.model_jumps))
+        has_four = bool(card and (card["signals"] or card["conditions"] or card["first_step"]
+                                  or card["switch_signals"]
+                                  or meta.get("learning", {}).get("section_anchors")))
+        self.model_path.setVisible(has_four)
         self.open_anchor(self.settings.value(f"learning/anchors/{self.current}", ""))
         formulas = meta["formulas"]
         self.current_formula = "\n".join(formula["latex"] for formula in formulas)

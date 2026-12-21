@@ -13,7 +13,8 @@ from .ui_common import card, section_label
 
 class HomePanel(QWidget):
     def __init__(self, training, module, drafts, open_training, open_review, open_memory_cards=None,
-                 *, repository=None, open_knowledge=None, settings=None, open_recognition=None, open_method=None):
+                 *, repository=None, open_knowledge=None, settings=None, open_recognition=None, open_method=None,
+                 open_catalog=None):
         super().__init__()
         self.training, self.module, self.drafts = training, module, drafts
         self.open_training, self.open_review = open_training, open_review
@@ -21,6 +22,7 @@ class HomePanel(QWidget):
         self.repository, self.open_knowledge, self.settings = repository, open_knowledge, settings
         self.open_recognition = open_recognition
         self.open_method = open_method
+        self.open_catalog = open_catalog
         self.pilot_id = None
         self.latest = None
         title = QLabel('今日学习')
@@ -145,6 +147,14 @@ class HomePanel(QWidget):
         self.primary_note = QLabel()
         self.primary_note.setObjectName('ActionDetail')
         self.primary_note.setWordWrap(True)
+        # C1: the next-step card states what to learn, why it is recommended,
+        # and how completion is verified; empty states stay distinct.
+        self.next_basis = QLabel()
+        self.next_basis.setObjectName('ActionDetail')
+        self.next_basis.setWordWrap(True)
+        self.next_verify = QLabel()
+        self.next_verify.setObjectName('ActionDetail')
+        self.next_verify.setWordWrap(True)
         self.start_recognition = QPushButton('开始辨型')
         self.start_recognition.setProperty('variant', 'subtle')
         self.start_recognition.clicked.connect(lambda: self.open_recognition() if self.open_recognition else None)
@@ -154,7 +164,7 @@ class HomePanel(QWidget):
         self.start_method.clicked.connect(lambda: self.open_method() if self.open_method else None)
         self.start_method.setEnabled(bool(self.open_method))
         for index, (name, detail, button) in enumerate((
-            ('知识与方法', self.primary_note, self.learn_model),
+            ('下一步 · 学一个模型', self.primary_note, self.learn_model),
             ('快速辨型', QLabel('先判断共同结构与识别信号，再查看解释。'), self.start_recognition),
             ('选法与迁移', QLabel('核对必要条件，选择第一步，练习反例换法。'), self.start_method),
         )):
@@ -166,9 +176,12 @@ class HomePanel(QWidget):
             detail.setWordWrap(True)
             content.addWidget(heading)
             content.addWidget(detail)
+            if index == 0:
+                content.addWidget(self.next_basis)
+                content.addWidget(self.next_verify)
             content.addStretch()
             content.addWidget(button)
-            primary.addWidget(action, 1)
+            primary.addWidget(action, 2 if index == 0 else 1)
         layout.addLayout(primary)
         layout.addLayout(columns)
         layout.addLayout(bottom)
@@ -351,25 +364,64 @@ class HomePanel(QWidget):
             QMessageBox.warning(self, '无法保存学习计划', str(error))
 
     def reload_model(self, module, drafts):
-        from .learning.model_card import PILOT_NODES
+        from .learning.model_card import PILOT_NODES, model_card
         self.pilot_id = None
+        node = None
         if self.repository and self.open_knowledge:
             for nid in PILOT_NODES:
-                node = self.repository.get('node', nid, drafts=drafts)
-                if node and node['meta']['module'] == module:
-                    self.pilot_id = nid
-                    self.primary_note.setText(node['meta']['title'] +
-                                              (' · 待审核' if node['meta']['status'] != 'published' else ''))
+                candidate = self.repository.get('node', nid, drafts=drafts)
+                if candidate and candidate['meta']['module'] == module:
+                    self.pilot_id, node = nid, candidate
                     break
-        self.learn_model.setEnabled(bool(self.pilot_id))
-        if not self.pilot_id:
-            self.primary_note.setText('当前模块暂无可见试点模型，可从知识目录浏览已有内容。')
+        if node:
+            published = node['meta']['status'] == 'published'
+            self.primary_note.setText(node['meta']['title'] + ('' if published else ' · 待审核'))
+            self.next_basis.setText(
+                '依据：本模块试点模型已发布，可直接首学。' if published else
+                '依据：当前为待审核草稿预览，学到的结构不计正式学习证据。')
+            self.next_verify.setText(self._verify_text(model_card, module, drafts))
+            self.learn_model.setText('学一个模型')
+            self.learn_model.setEnabled(True)
+            return
+        # No visible pilot: distinguish draft-only from no material, and keep
+        # a one-step route to readable textbook content either way.  The
+        # hidden check reads existence only; no draft title is shown.
+        draft_only = bool(self.repository) and any(
+            (hidden := self.repository.get('node', nid, drafts=True))
+            and hidden['meta']['module'] == module
+            for nid in PILOT_NODES)
+        if draft_only:
+            self.primary_note.setText('本模块试点仅有待审核草稿，当前未开启预览。')
+            self.next_basis.setText('依据：草稿不自动开放；先读已发布教材，不把预览当正式首学。')
+        else:
+            self.primary_note.setText('当前模块暂无试点模型资料。')
+            self.next_basis.setText('依据：无可用试点时不硬推模型，也不把重复作答当薄弱证据。')
+        self.next_verify.setText('验证：读完一节后，用快速辨型检验能否认出识别信号。')
+        self.learn_model.setText('打开知识目录')
+        self.learn_model.setEnabled(bool(self.open_catalog))
+
+    def _verify_text(self, model_card, module, drafts):
+        try:
+            card = model_card(self.repository, self.pilot_id, drafts=drafts)
+        except Exception:
+            card = None
+        if not card:
+            return '验证：学完用快速辨型认信号，再到选法与迁移核条件选第一步。'
+        examples = len(card.get('examples') or [])
+        if examples < 2:
+            return (f'验证：对照题不足（现有 {examples} 例），先自述共同结构与必要条件，'
+                    '再用快速辨型核对。')
+        if not (card.get('practice_counts') or {}).get('selection'):
+            return '验证：暂无可练选法题（缺已核策略或复测题），学完先做快速辨型。'
+        return '验证：学完用快速辨型认信号，再到选法与迁移核条件选第一步。'
 
     def open_pilot_model(self):
         # Re-check visibility at the point of activation.
         self.reload_model(self.module(), self.drafts())
         if self.pilot_id and self.open_knowledge:
             self.open_knowledge(self.pilot_id)
+        elif self.open_catalog:
+            self.open_catalog()
 
     def resume_training(self):
         if self.latest:

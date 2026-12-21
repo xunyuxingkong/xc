@@ -124,7 +124,7 @@ def model_card(repo, node_id, *, drafts=False, can_practice=None):
             "blocked_counts": blocked, "gaps": gaps}
 
 
-def card_markdown(card):
+def card_markdown(card, *, include_four=True):
     def lines(title, items, anchor=None):
         body = "\n".join("- " + str(i) for i in items)
         if not body and anchor:
@@ -140,10 +140,13 @@ def card_markdown(card):
     }
     blocked = "；".join(f"{reason_labels.get(name, name)} {count}"
                        for name, count in sorted(card["blocked_counts"].items()))
-    sections = [lines("怎么认", card["signals"], anchors.get("recognition")),
+    # The handbook renders the four questions as native cards on the first
+    # screen, so it can omit them here and keep comparison + counts only.
+    four = [lines("怎么认", card["signals"], anchors.get("recognition")),
         lines("先查什么", card["conditions"], anchors.get("conditions")),
         lines("第一步", [card["first_step"]] if card["first_step"] else [], anchors.get("shortcut")),
-        lines("何时换法", card["switch_signals"], anchors.get("boundary")),
+        lines("何时换法", card["switch_signals"], anchors.get("boundary"))] if include_four else []
+    sections = [*four,
         "## 对照两例（共同结构）\n\n" + comparison_markdown(card["comparison"]),
         (f"关联题 {card['associated_count']} · 权限可见 {card['visible_count']} · "
          f"可练 辨型 {practice['recognition']} / 选法 {practice['selection']} / "

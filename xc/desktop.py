@@ -199,7 +199,8 @@ class MainWindow(QMainWindow):
                               self.open_training, self.open_review, self.open_memory_cards,
                               repository=self.repo, open_knowledge=self.open_knowledge, settings=self.settings,
                               open_recognition=lambda: self.tabs.setCurrentWidget(self.recognition_panel),
-                              open_method=lambda: self.tabs.setCurrentWidget(self.method_panel))
+                              open_method=lambda: self.tabs.setCurrentWidget(self.method_panel),
+                              open_catalog=self.open_catalog)
         self.settings_panel = SettingsPanel(
             self.repo.root, self.data, self.settings,
             xournal_path=lambda: self.practice.scratch.exe,
@@ -662,6 +663,11 @@ class MainWindow(QMainWindow):
                     notices.append('暂时无法读取本次作答结果')
             if notices:
                 self.statusBar().showMessage(' · '.join(notices), 8000)
+
+    def open_catalog(self):
+        """One-step route from the home page to readable textbook content."""
+        if self.activate_workbench():
+            self.workbench.views.setCurrentWidget(self.knowledge)
 
     def open_knowledge(self, identifier, *, anchor=None):
         node = self.repo.get('node', identifier, drafts=self.drafts.isChecked())
