@@ -16,6 +16,20 @@ from .method_comparison import method_comparison
 
 HINT_SOURCES = (("conditions", "strategy_condition"), ("exclusions", "strategy_exclusion"),
                 ("steps", "strategy_step"))
+LOCK_MESSAGE = "本题属于尚未交卷的模考。"
+
+
+def _require_unlocked(can_practice, question_id):
+    """P0-02: re-ask the exam lock at use time, not only when a session opens.
+
+    A session, pending question or preview established before the exam
+    started must not grade, hint, change method, resume or release feedback
+    for a locked question until the exam is submitted.
+    """
+    if not can_practice(question_id):
+        raise ValueError(LOCK_MESSAGE)
+
+
 ROLE_ORDER = {"standard": 0, "shortcut": 1, "alternative": 2}
 LINK_ORDER = {"preferred": 0, "alternative": 1}
 
@@ -96,7 +110,8 @@ class MethodPracticeService:
         result = []
         for strategy in self.repo.search("strategy", module=module, drafts=drafts, limit=-1):
             rows = self._by_strategy(strategy["id"], drafts=drafts)
-            questions = {row["question"]["id"] for row in rows if is_gradable(row["question"])}
+            questions = {row["question"]["id"] for row in rows if is_gradable(row["question"])
+                         and self.can_practice(row["question"]["id"])}
             if not questions:
                 continue
             result.append({"id": strategy["id"], "title": strategy["title"],
@@ -108,6 +123,8 @@ class MethodPracticeService:
 
     def solutions(self, question_id, *, drafts):
         """Verified strategies applicable to one question, preferred first."""
+        if not self.can_practice(question_id):
+            return []  # strategy titles are target labels for a locked question
         rows = self._by_question(question_id, drafts=drafts)
         rows.sort(key=lambda row: (LINK_ORDER.get(row["link"]["role"], 2), row["strategy"]["id"]))
         return [{"strategy_id": row["strategy"]["id"], "title": row["strategy"]["title"],
@@ -148,6 +165,7 @@ class MethodPracticeService:
     def prompt(self, *, drafts):
         if self.pending is None:
             raise ValueError("请先选择一条套路并开始练习。")
+        _require_unlocked(self.can_practice, self.pending["question"]["id"])
         question = self.pending["question"]
         strategy = self.pending["strategy"]
         body, assets = face(question, self.pending["materials"])
@@ -178,10 +196,20 @@ class MethodPracticeService:
             context = {"strategy_id": chosen["strategy_id"], "link_id": chosen["link_id"]}
         return self.training.start(question, materials=self.pending["materials"], strategy=context)
 
+    def _attempt_question_id(self, attempt_id):
+        with self.training._connection() as conn:
+            row = conn.execute("SELECT question_id FROM attempts WHERE id=?",
+                               (attempt_id,)).fetchone()
+        return row["question_id"] if row else None
+
     def reveal_hint(self, attempt_id, level, *, drafts):
         if self.pending is None:
             raise ValueError("请先开始一道同法练习题。")
         question = self.pending["question"]
+        _require_unlocked(self.can_practice, question["id"])
+        attempt_question = self._attempt_question_id(attempt_id)
+        if attempt_question is not None:
+            _require_unlocked(self.can_practice, attempt_question)
         context = self.training.attempt_context(attempt_id)
         if not context or context["strategy_id"] is None:
             raise ValueError("未选定解法，没有可给的套路提示。")
@@ -198,6 +226,9 @@ class MethodPracticeService:
         return hint
 
     def revealed_hints(self, attempt_id, *, drafts):
+        attempt_question = self._attempt_question_id(attempt_id)
+        if attempt_question is not None and not self.can_practice(attempt_question):
+            return []
         context = self.training.attempt_context(attempt_id)
         events = self.training.hint_events(attempt_id)
         if not context or not context["strategy_id"] or not events:
@@ -215,6 +246,8 @@ class MethodPracticeService:
             attempt = conn.execute("SELECT question_id, revision, correct, submitted_at, elapsed_ms FROM attempts "
                                    "WHERE id=?", (attempt_id,)).fetchone()
         context = self.training.attempt_context(attempt_id)
+        if attempt and not self.can_practice(attempt["question_id"]):
+            return None  # history feedback stays withheld until the exam is submitted
         if not attempt or not context or not attempt["submitted_at"]:
             return None
         current = self.repo.get("question", attempt["question_id"], drafts=drafts)
@@ -314,6 +347,7 @@ class IndependentSelectionService:
         self.can_practice = can_practice
         self.rng = rng if rng is not None else Random()
         self.method = MethodPracticeService(repository, training, can_practice, rng=self.rng)
+        self._stage_started = {}  # session_id -> monotonic, P0-05 stage timing
 
     # ---------- helpers ----------
 
@@ -403,20 +437,28 @@ class IndependentSelectionService:
                          (session_id, question_id, question.get("revision", 1), module,
                           _json.dumps(candidates, ensure_ascii=False),
                           _json.dumps(options, ensure_ascii=False), reference["id"]))
+        from time import monotonic as _monotonic
+        self._stage_started[session_id] = _monotonic()
+        # P0-06: presenting the face is exposure, persisted across entries.
+        self.training.record_exposure(question_id, revision=question.get("revision", 1),
+                                      source="independent_selection")
         face = recognition_prompt(question, materials.values(), candidates)
         return {"session_id": session_id, "stage": "recognition", "question_id": question_id,
                 "body": face["body"], "assets": face["assets"], "candidates": face["candidates"]}
 
-    def next_session(self, module, *, drafts):
+    def next_session(self, module, *, drafts, unseen_only=False):
         """Draw one labelled gradable question that has strategy relations."""
         from .recognition import label_status
         questions = self.repo.search("question", module=module, drafts=drafts, limit=-1,
                                      matches=lambda item: bool(label_status(item) and is_gradable(item)
                                                                and item.get("primary_node_id")))
         self.rng.shuffle(questions)
+        exposed = self.training.exposed_question_ids() if unseen_only else set()
         for question in questions:
             if not self.can_practice(question["id"]):
                 continue
+            if question["id"] in exposed:
+                continue  # P0-06: seen questions never re-enter the unseen pool
             if not self._links(question["id"], question.get("revision", 1), drafts=drafts):
                 continue
             try:
@@ -424,6 +466,13 @@ class IndependentSelectionService:
             except ValueError:
                 continue
         return None
+
+    def _stage_elapsed_ms(self, session_id):
+        """P0-05: monotonic stage time from presentation; unknown start
+        (e.g. after restart) stays 0 = missing, never fabricated."""
+        from time import monotonic as _monotonic
+        started = self._stage_started.pop(session_id, None)
+        return max(0, int((_monotonic() - started) * 1000)) if started else 0
 
     def submit_recognition(self, session_id, choice, rationale="", *, drafts, confidence=None,
                            reveal=True):
@@ -433,6 +482,7 @@ class IndependentSelectionService:
         from .recognition import label_status
 
         row = self._row(session_id)
+        _require_unlocked(self.can_practice, row["question_id"])
         if row["stage"] != "recognition":
             return self._recognition_result(row, reveal=reveal)
         question = self._question(row, drafts=drafts)
@@ -450,10 +500,11 @@ class IndependentSelectionService:
             conn.execute("""INSERT INTO recognition_events(id,question_id,question_revision,module,
                             candidate_nodes,selected_node_id,reference_node_id,reference_title,
                             verification,source_status,rationale,correct,elapsed_ms)
-                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0)""",
+                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                          (event_id, row["question_id"], row["question_revision"], row["module"],
                           canonical_candidates(candidates), selected_id, reference_id, reference_title,
-                          label_status(question), question["status"], rationale.strip()[:400], correct))
+                          label_status(question), question["status"], rationale.strip()[:400], correct,
+                          self._stage_elapsed_ms(session_id)))
         self._update(session_id, stage="selection", recognition_event_id=event_id,
                      selected_node_id=selected_id, recognition_correct=correct,
                      recognition_rationale=rationale.strip()[:400], confidence=confidence)
@@ -482,6 +533,7 @@ class IndependentSelectionService:
 
     def finish_recognition_only(self, session_id):
         row = self._row(session_id)
+        _require_unlocked(self.can_practice, row["question_id"])
         if row["stage"] == "recognition_only":
             return self.review(session_id)
         if row["attempt_id"]:
@@ -495,6 +547,7 @@ class IndependentSelectionService:
 
     def submit_selection(self, session_id, strategy_id, rationale="", *, drafts):
         row = self._row(session_id)
+        _require_unlocked(self.can_practice, row["question_id"])
         if row["stage"] in {"solving", "completed"}:
             return self._selection_result(row, drafts=drafts)
         if row["stage"] != "selection":
@@ -557,6 +610,7 @@ class IndependentSelectionService:
         recognition/selection deviations stay separately reviewable.
         """
         row = self._row(session_id)
+        _require_unlocked(self.can_practice, row["question_id"])
         if row["stage"] == "completed" and not row["attempt_id"]:
             return self.review(session_id)
         if row["attempt_id"]:
@@ -574,11 +628,16 @@ class IndependentSelectionService:
 
     def begin_solve(self, session_id, *, drafts, feedback_seen=False):
         row = self._row(session_id)
+        # P0-02: an attempt opened before the exam started is still locked;
+        # check before marking feedback seen or handing the attempt back.
+        _require_unlocked(self.can_practice, row["question_id"])
         if feedback_seen and not row["hinted"]:
             # Continuing after seeing selection feedback is hinted solving.
             self._update(session_id, hinted=1)
             row = self._row(session_id)
         if row["attempt_id"]:
+            if feedback_seen:
+                self.training.mark_feedback_seen(row["attempt_id"])
             return row["attempt_id"]
         if row["stage"] != "solving":
             raise ValueError("请先完成选法。")
@@ -588,6 +647,10 @@ class IndependentSelectionService:
             question, materials=list(materials.values()),
             recognition=row["recognition_event_id"],
             strategy={"strategy_id": row["actual_strategy_id"], "link_id": row["actual_link_id"]})
+        if feedback_seen:
+            # P0-01: feedback-seen solving is hinted in attempt_context too,
+            # so method statistics cannot count it as independent.
+            self.training.mark_feedback_seen(attempt_id)
         self._update(session_id, attempt_id=attempt_id)
         return attempt_id
 
@@ -602,6 +665,7 @@ class IndependentSelectionService:
 
     def set_actual_method(self, session_id, strategy_id, *, drafts, reason=""):
         row = self._row(session_id)
+        _require_unlocked(self.can_practice, row["question_id"])
         if row["stage"] != "solving":
             raise ValueError("当前阶段不能更改实际方法。")
         if strategy_id == self.NO_METHOD:
@@ -629,6 +693,7 @@ class IndependentSelectionService:
     def submit_answer(self, session_id, answer, elapsed_ms=0, *, drafts,
                       actual_strategy_id=None, confirmed_reason=None, change_reason=""):
         row = self._row(session_id)
+        _require_unlocked(self.can_practice, row["question_id"])
         if row["stage"] == "completed":
             return self.review(session_id)
         if actual_strategy_id is not None:
@@ -657,7 +722,8 @@ class IndependentSelectionService:
         return review
 
     def confirm_reason(self, session_id, reason):
-        self._row(session_id)
+        row = self._row(session_id)
+        _require_unlocked(self.can_practice, row["question_id"])
         self._update(session_id, confirmed_reason=reason.strip()[:200])
         return self.review(session_id)
 
@@ -775,6 +841,7 @@ class IndependentSelectionService:
     def submit_short(self, short_id, choice, rationale="", *, drafts):
         import json as _json
         row = self._short_row(short_id)
+        _require_unlocked(self.can_practice, row["question_id"])
         if row["stage"] != "open":
             return self._short_result(row, reveal=row["reveal"] == "immediate"
                                       or row["stage"] == "revealed")
@@ -805,6 +872,7 @@ class IndependentSelectionService:
 
     def reveal_short(self, short_id):
         row = self._short_row(short_id)
+        _require_unlocked(self.can_practice, row["question_id"])
         if row["stage"] == "open":
             raise ValueError("请先提交短练判断。")
         if row["stage"] == "submitted":
@@ -818,6 +886,7 @@ class IndependentSelectionService:
 
     def review(self, session_id):
         row = self._row(session_id)
+        _require_unlocked(self.can_practice, row["question_id"])
         with self.training._connection() as conn:
             changes = [dict(item) for item in conn.execute(
                 """SELECT initial_strategy_id, from_strategy_id, to_strategy_id, reason, created_at

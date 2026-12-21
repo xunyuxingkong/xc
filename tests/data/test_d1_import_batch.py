@@ -597,6 +597,15 @@ class RevisionCompanionTests(BatchImportTests):
         self.assertEqual(result.questions["Q-BATCH-NA-000001"]["revision"], 2)
         self.assertEqual(result.records["paper"]["PAPER-BATCH-000001"]["revision"], 2)
 
+    def test_companion_declared_in_manifest_files(self):
+        # K6-ZT-039 style: revision-only batch declaring the companion file.
+        self.seed_root()
+        self.second_batch({"question_revisions": ["question_revisions.jsonl"]})
+        self.write_jsonl("question_revisions.jsonl",
+                         [question(revision=2, stem="修订后的题干：甲乙合作需多少天？")])
+        changes, originals, report = prepare(self.root, self.batch)
+        self.assertEqual(report["counts"].get("question_revision"), 1)
+
     def test_revision_must_increment_and_target_must_exist(self):
         self.seed_root()
         self.second_batch({"source": "sources.jsonl"})

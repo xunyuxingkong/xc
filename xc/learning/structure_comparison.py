@@ -17,19 +17,61 @@ def _unique(items):
 
 
 def classify_link(link, question, strategy):
-    """One strategy relation bucket; unknown/missing/stale never = rejected."""
+    """One strategy relation bucket; unknown/missing/stale never = rejected.
+
+    This is the shared P0-04 verdict for every entry point.  Only a
+    verified, internally consistent relation earns a conclusion:
+    ``preferred``/``alternative`` + ``applicable`` is applicable and
+    ``rejected`` + ``inapplicable`` is rejected.  Disputed or unverified
+    relations, and contradictory role/applicability pairs (for example a
+    preferred relation marked inapplicable), stay ``unknown`` -- they are
+    neither judged wrong nor recommended.
+    """
     if link.get("question_revision") != question.get("revision", 1):
         return "stale"
     if not strategy:
         return "missing"
-    rejected = link.get("role") == "rejected" or link.get("applicability") in {
-        "inapplicable", "not_applicable"}
-    if link.get("verification") == "verified":
-        if rejected:
-            return "rejected"
-        if link.get("applicability") == "applicable":
-            return "applicable"
+    if link.get("verification") != "verified":
+        return "unknown"
+    role, applicability = link.get("role"), link.get("applicability")
+    if role in {"preferred", "alternative"} and applicability == "applicable":
+        return "applicable"
+    if role == "rejected" and applicability in {"inapplicable", "not_applicable"}:
+        return "rejected"
     return "unknown"
+
+
+def classify_rows(rows, question):
+    """Buckets for one question's relations, aligned with ``rows``.
+
+    P0-03: the same strategy may be preferred for one solution and
+    rejected for another, so relations are kept apart by link identity
+    and solution key.  But when applicable and rejected conclusions for
+    the same strategy overlap (same solution key, or either side unbound
+    to a solution), the conclusions conflict: both sides degrade to
+    ``unknown`` instead of any entry point picking the first row.
+    """
+    buckets = [classify_link(row.get("link") or {}, question, row.get("strategy"))
+               for row in rows]
+    original = list(buckets)
+    for index, row in enumerate(rows):
+        if original[index] not in {"applicable", "rejected"}:
+            continue
+        link = row.get("link") or {}
+        for other_index, other in enumerate(rows):
+            if other_index == index or original[other_index] not in {
+                    "applicable", "rejected"}:
+                continue
+            if original[other_index] == original[index]:
+                continue
+            other_link = other.get("link") or {}
+            if other_link.get("strategy_id") != link.get("strategy_id"):
+                continue
+            keys = {link.get("solution_key"), other_link.get("solution_key")}
+            if len(keys) == 1 or None in keys:
+                buckets[index] = "unknown"
+                break
+    return buckets
 
 
 def _family(question, link):
@@ -83,20 +125,22 @@ def structure_comparison(repo, node_meta, questions, rows_by_question, *, drafts
     for question in questions:
         if can_reveal is not None and not can_reveal(question["id"]):
             continue
-        for row in rows_by_question.get(question["id"], ()):
+        rows = list(rows_by_question.get(question["id"], ()))
+        for row, bucket in zip(rows, classify_rows(rows, question)):
             link, strategy = row.get("link") or {}, row.get("strategy")
-            bucket = classify_link(link, question, strategy)
             entry = {"question": question, "link": link, "strategy": strategy}
             if bucket == "applicable":
                 entries.append(entry)
             elif bucket == "rejected":
                 rejected.append(entry)
-    # One entry per question: preferred role first, then strategy id.
+    # One entry per question: preferred role first, then a deterministic
+    # strategy/solution/link order -- never the caller's row order.
     best = {}
     for entry in entries:
         key = entry["question"]["id"]
         rank = (0 if entry["link"].get("role") == "preferred" else 1,
-                entry["strategy"]["id"])
+                entry["strategy"]["id"], entry["link"].get("solution_key") or "",
+                entry["link"].get("id") or "")
         if key not in best or rank < best[key][0]:
             best[key] = (rank, entry)
     pool = [entry for _, entry in sorted(best.values(), key=lambda item: item[1]["question"]["id"])]

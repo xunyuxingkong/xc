@@ -12,7 +12,7 @@ unreviewed label, no verified strategy).
 from ..projections import is_gradable
 from .exercises import question_materials
 from .recognition import label_status
-from .structure_comparison import classify_link, comparison_markdown, structure_comparison
+from .structure_comparison import classify_rows, comparison_markdown, structure_comparison
 
 PILOT_NODES = ("QR-RAT-01-007", "VR-SEN-02-002", "VR-LEX-01-001", "DA-RATE-01-001")
 BUCKETS = ("applicable", "rejected", "unknown", "missing", "stale")
@@ -62,13 +62,18 @@ def model_card(repo, node_id, *, drafts=False, can_practice=None):
     revealable = [q for q in questions if q["id"] not in locked]
     buckets = {name: [] for name in BUCKETS}
     rows_by_question = {}
+    buckets_by_question = {}
     for question in questions:
         rows = repo.question_strategies(question["id"], drafts=drafts)
         rows_by_question[question["id"]] = rows
-        for row in rows:
-            link, strategy = row.get("link") or {}, row.get("strategy")
-            if question["id"] not in locked:
-                buckets[classify_link(link, question, strategy)].append(row)
+        # P0-03/P0-04: classify the question's relations together, so a
+        # conflicting preferred/rejected pair counts as unknown on both
+        # sides instead of one applicable plus one rejected.
+        verdicts = classify_rows(rows, question)
+        buckets_by_question[question["id"]] = verdicts
+        if question["id"] not in locked:
+            for row, bucket in zip(rows, verdicts):
+                buckets[bucket].append(row)
     practice = {"recognition": 0, "selection": 0, "solving": 0}
     for question in questions:
         reasons = []
@@ -82,9 +87,7 @@ def model_card(repo, node_id, *, drafts=False, can_practice=None):
             reasons.append("ungradable")
         if label_status(question) is None:
             reasons.append("label_unreviewed")
-        has_strategy = any(
-            classify_link(row.get("link") or {}, question, row.get("strategy")) == "applicable"
-            for row in rows_by_question[question["id"]])
+        has_strategy = "applicable" in buckets_by_question[question["id"]]
         if not has_strategy:
             reasons.append("no_verified_strategy")
         for reason in reasons:

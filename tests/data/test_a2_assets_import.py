@@ -255,6 +255,29 @@ class AssetBatchTests(unittest.TestCase):
         errors = ValidationService(self.root).validate().errors
         self.assertTrue(any("素材大小或 SHA256 不符合登记值" in message for message in errors), errors)
 
+    def test_cross_batch_identical_asset_dedupes_but_different_conflicts(self):
+        self.seed()
+        changes, originals, _ = prepare(self.root, self.batch)
+        apply(self.root, changes, originals, validate_candidate=True)
+        # Second batch carrying the same figure (same id/sha/path) dedupes.
+        self.write_manifest({"asset": "assets.jsonl"}, assets=[
+            {"source": "images/shared.png", "target": "questions/assets/a2/shared.png",
+             "sha256": hashlib.sha256(PNG).hexdigest()}])
+        same = asset(ASSET_SHARED, "a2/shared.png"); same["alt"] = "另一卷配图"
+        self.write_jsonl("assets.jsonl", [same])
+        changes, originals, report = prepare(self.root, self.batch)
+        self.assertEqual(report["counts"].get("asset_deduped"), 1)
+        self.assertEqual(report["counts"].get("asset_file_deduped"), 1)
+        self.assertNotIn("questions/assets/a2/shared.png", changes)
+        apply(self.root, changes, originals, validate_candidate=True)
+        self.assertEqual(ValidationService(self.root).validate().errors, [])
+        # Same id with different content still conflicts.
+        different = asset(ASSET_SHARED, "a2/shared.png")
+        different["sha256"] = hashlib.sha256(PNG + b"x").hexdigest()
+        self.write_jsonl("assets.jsonl", [different])
+        with self.assertRaisesRegex(ValueError, "ID 与现有内容冲突"):
+            prepare(self.root, self.batch)
+
 
 if __name__ == "__main__":
     unittest.main()

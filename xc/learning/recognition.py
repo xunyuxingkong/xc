@@ -142,9 +142,8 @@ class RecognitionService:
         return self._finish_without_judgment("abandoned")
 
     def reveal_deferred(self, *, drafts):
-        results = [self.result(eid, drafts=drafts) for eid in self.deferred]
-        self.deferred = []
-        return [r for r in results if r]
+        deferred, self.deferred = self.deferred, []
+        return [r for r in (self.result(eid, drafts=drafts) for eid in deferred) if r]
 
     def pending_is_locked(self):
         return self.pending is not None and not self.can_practice(self.pending[0]["id"])
@@ -186,6 +185,10 @@ class RecognitionService:
                 seen.clear()
             seen.add(question["id"])
             self.pending = (question, candidates, monotonic())
+            # P0-06: presentation is exposure (preview included: face seen).
+            self.training.record_exposure(question["id"],
+                                          revision=question.get("revision", 1),
+                                          source="recognition")
             self.pending_preview = label_status(question, preview=preview) == "preview_exam_draft"
             face = prompt(question, materials.values(), candidates)
             face.update({"mode": self.mode, "timed": self.timed, "limit_s": self.limit_s})
@@ -279,6 +282,12 @@ class RecognitionService:
         return result
 
     def result(self, event_id, *, drafts):
+        # P0-05: continuous-mode results stay deferred until explicit reveal;
+        # page switches / reload must not surface correctness early.
+        if event_id in self.deferred:
+            return {"id": event_id, "deferred": True, "preview": False,
+                    "correct": None, "reference_title": None, "can_solve": False,
+                    "outcome": "submitted"}
         with self.training._connection() as conn:
             row = conn.execute("""SELECT r.*,a.submitted_at AS answered,a.correct AS answer_correct
                                FROM recognition_events r LEFT JOIN attempts a ON a.id=r.attempt_id
@@ -333,6 +342,8 @@ class RecognitionService:
             rows = conn.execute("""SELECT r.id FROM recognition_events r
                                 LEFT JOIN attempts a ON a.id=r.attempt_id
                                 WHERE r.module=? AND (r.source_status='published' OR ?) AND a.submitted_at IS NULL
+                                  AND NOT EXISTS (SELECT 1 FROM selection_sessions s
+                                                  WHERE s.recognition_event_id=r.id)
                                 ORDER BY r.rowid DESC LIMIT 20""", (module, drafts)).fetchall()
         for row in rows:
             result = self.result(row["id"], drafts=drafts)

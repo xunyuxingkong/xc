@@ -9,19 +9,19 @@ Timing is shown only with its source, and a single sample never ranks
 methods or claims one is fastest.
 """
 
-ROLE_ORDER = {"preferred": 0, "alternative": 1}
+from .structure_comparison import classify_rows
+
+ROLE_ORDER = {"preferred": 0, "alternative": 1, "rejected": 2}
 
 
 def _unique(items):
     return list(dict.fromkeys(str(item) for item in items if str(item).strip()))
 
 
-def _status(link):
-    if link.get("role") == "rejected" or link.get("applicability") == "inapplicable":
-        return "rejected" if link.get("verification") == "verified" else "unknown"
-    if link.get("verification") == "verified" and link.get("applicability") == "applicable":
-        return "accepted"
-    return "unknown"
+def _rank(link):
+    """Deterministic relation order; never the caller's row order."""
+    return (ROLE_ORDER.get(link.get("role"), 3), link.get("strategy_id") or "",
+            link.get("solution_key") or "", link.get("id") or "")
 
 
 def method_comparison(repo, question_id, *, drafts=False, selected_strategy_id=None,
@@ -36,29 +36,36 @@ def method_comparison(repo, question_id, *, drafts=False, selected_strategy_id=N
         if item.get("question_revision") == revision:
             analyses[item["solution_key"]] = item
 
-    accepted, rejected, unknown = {}, [], []
-    for row in repo.question_strategies(question_id, drafts=drafts):
+    # P0-03/P0-04: one shared verdict for the question's relations, and
+    # every relation kept under its own link id / solution key -- a
+    # conflicting pair degrades to unknown on both sides and same-strategy
+    # relations are never collapsed to the first row.
+    rows = list(repo.question_strategies(question_id, drafts=drafts))
+    accepted, rejected, unknown = [], [], []
+    for row, status in zip(rows, classify_rows(rows, question)):
         link, strategy = row["link"], row["strategy"]
-        if link.get("question_revision") != revision or not strategy:
+        if status in {"stale", "missing"}:
             continue
-        status = _status(link)
         if status == "unknown":
-            unknown.append({"strategy_id": strategy["id"], "title": strategy["title"],
+            unknown.append({"link_id": link.get("id"),
+                            "strategy_id": strategy["id"], "title": strategy["title"],
+                            "role": link.get("role"),
+                            "solution_key": link.get("solution_key"),
                             "verification": link.get("verification"),
-                            "applicability": link.get("applicability")})
+                            "applicability": link.get("applicability"),
+                            "_rank": _rank(link)})
             continue
         if status == "rejected":
             rejected.append({
+                "link_id": link.get("id"),
                 "strategy_id": strategy["id"], "title": strategy["title"],
+                "solution_key": link.get("solution_key"),
                 "boundaries": _unique(strategy.get("exclusions", ())),
                 "counterexamples": _unique(
                     item.get("description", "") for item in strategy.get("counterexamples", ())),
                 "evidence": link.get("evidence"),
+                "_rank": _rank(link),
             })
-            continue
-        existing = accepted.get(strategy["id"])
-        candidate = (ROLE_ORDER.get(link.get("role"), 2), link.get("solution_key") is None)
-        if existing and existing["_rank"] <= candidate:
             continue
         solution_key = link.get("solution_key")
         analysis = analyses.get(solution_key) if solution_key else None
@@ -85,8 +92,9 @@ def method_comparison(repo, question_id, *, drafts=False, selected_strategy_id=N
                       "（来源：本次 attempt；单次样本，不作方法排名）")
         else:
             timing = "无同题真实计时来源；不宣称最快"
-        accepted[strategy["id"]] = {
-            "_rank": candidate,
+        accepted.append({
+            "_rank": _rank(link),
+            "link_id": link.get("id"),
             "strategy_id": strategy["id"], "title": strategy["title"],
             "role": link.get("role"), "status": strategy.get("status"),
             "selected": selected_strategy_id == strategy["id"],
@@ -104,32 +112,39 @@ def method_comparison(repo, question_id, *, drafts=False, selected_strategy_id=N
             "_node_ids": set(strategy.get("node_ids", ())),
             "_conditions": set(_unique([*link.get("matched_conditions", ()),
                                         *strategy.get("conditions", ())])),
-        }
+        })
 
-    methods = sorted(accepted.values(),
-                     key=lambda item: (item["_rank"], item["strategy_id"]))
+    methods = sorted(accepted, key=lambda item: item["_rank"])
+    rejected.sort(key=lambda item: item["_rank"])
+    unknown.sort(key=lambda item: item["_rank"])
+    # Two relations of one strategy are kept, but they are one method:
+    # comparability counts distinct strategies, not relations.
+    distinct_methods = {item["strategy_id"] for item in methods}
+    comparable = len(distinct_methods) >= 2
     common_conditions = []
     common_nodes = []
-    if len(methods) >= 2:
+    if comparable:
         common_conditions = sorted(set.intersection(
             *(item["_conditions"] for item in methods)))
         common_nodes = sorted(set.intersection(*(item["_node_ids"] for item in methods)))
     for item in methods:
         item.pop("_rank"); item.pop("_node_ids"); item.pop("_conditions")
+    for item in (*rejected, *unknown):
+        item.pop("_rank")
 
     gaps = []
     if not methods:
         gaps.append("本题当前修订没有已核适用方法，不能生成方法比较")
-    elif len(methods) == 1:
+    elif not comparable:
         gaps.append("只有一种已核适用方法；第二方法缺口明确，不伪造")
-    if len(methods) >= 2 and not common_conditions and not common_nodes:
+    if comparable and not common_conditions and not common_nodes:
         gaps.append("共同结构未以相同条件或节点登记，不能自动推断")
     if unknown:
-        gaps.append(f"{len(unknown)} 条关系未核实，不计入可比方法，也不判错")
+        gaps.append(f"{len(unknown)} 条关系未核实/有争议/结论冲突，不计入可比方法，也不判错")
 
     switch_prompts = []
-    if len(methods) >= 2:
-        titles = "、".join(item["title"] for item in methods)
+    if comparable:
+        titles = "、".join(dict.fromkeys(item["title"] for item in methods))
         switch_prompts.append(
             f"可在已核适用方法间切换（{titles}）；切换前逐项复核目标方法的条件与边界。")
     elif methods:
@@ -149,7 +164,7 @@ def method_comparison(repo, question_id, *, drafts=False, selected_strategy_id=N
         "methods": methods, "rejected": rejected, "unknown": unknown,
         "common_conditions": common_conditions, "common_node_ids": common_nodes,
         "switch_prompts": _unique(switch_prompts), "gaps": gaps,
-        "comparable": len(methods) >= 2,
+        "comparable": comparable,
     }
 
 

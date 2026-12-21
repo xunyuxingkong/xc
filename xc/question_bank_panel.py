@@ -23,6 +23,9 @@ class QuestionBankPanel(QWidget):
                  papers=True, open_drill=None, can_reveal=None):
         super().__init__()
         self.repo, self.training, self.module, self.drafts = repository, training, module, drafts
+        # P0-02: the by-question preview honours the same exam lock as the
+        # by-paper axis; without a callback there is no lock to apply.
+        self.can_reveal = can_reveal or (lambda _identifier: True)
         self.open_training = open_training
         self.open_knowledge = open_knowledge
         self.open_drill = open_drill
@@ -232,17 +235,32 @@ class QuestionBankPanel(QWidget):
         self.search.blockSignals(False)
         self.reload()
 
+    def _locked(self, identifier):
+        return bool(identifier) and not self.can_reveal(identifier)
+
+    def _blocked_now(self):
+        """Re-ask the lock for an action on a preview opened before the exam."""
+        if not self._locked(self.current_question):
+            return False
+        self.show_question(self.questions.currentItem())
+        return True
+
     def show_question(self, item, *_):
         identifier = item.data(ROLE) if item else None
         question = self.repo.get('question', identifier, drafts=self.drafts()) if identifier else None
         self.current_question = question['id'] if question else None
-        self.start_training.setEnabled(bool(question))
-        self.paper_button.setEnabled(bool(self.paper_browse and question
+        blocked = bool(question) and self._locked(question['id'])
+        self.start_training.setEnabled(bool(question) and not blocked)
+        self.start_training.setToolTip('交卷后可练习此题。' if blocked else '')
+        self.paper_button.setEnabled(bool(self.paper_browse and question and not blocked
                                           and self.occurrences_of(question['id'])))
         self.knowledge_id = question.get('primary_node_id') if question else None
-        self.knowledge_button.setEnabled(bool(self.open_knowledge and self.knowledge_id
+        self.knowledge_button.setEnabled(bool(self.open_knowledge and self.knowledge_id and not blocked
                                               and self.repo.get('node', self.knowledge_id, drafts=self.drafts())))
-        self.drill_button.setEnabled(bool(self.open_drill and self.knowledge_id))
+        self.knowledge_button.setToolTip('交卷后可查看主知识点。' if blocked else '')
+        self.drill_button.setEnabled(bool(self.open_drill and self.knowledge_id and not blocked))
+        self.drill_button.setToolTip('交卷后可用主知识点组题集。' if blocked
+                                      else '把这道题的主知识点下所有题目冻结成题集')
         if not question:
             self.detail.setPlainText('选择左侧题目预览（答案已隐藏）')
             return
@@ -276,7 +294,10 @@ class QuestionBankPanel(QWidget):
                 assets.setdefault(aid)
                 options.append(f"\n  ![选项 {option['key']} 附图](xc-asset:{aid})")
         lines.append('## 选项\n\n' + '\n'.join(options))
-        lines.append(f"主知识点：{question.get('primary_node_id', '未关联')}")
+        if blocked:
+            lines.append('> 本题属于尚未交卷的模考。交卷后可查看主知识点并组题集。')
+        else:
+            lines.append(f"主知识点：{question.get('primary_node_id', '未关联')}")
         images = {}
         for aid in assets:
             try:
@@ -294,6 +315,8 @@ class QuestionBankPanel(QWidget):
 
     def open_paper_context(self):
         """Cross-axis jump: from a question list straight to its paper slot."""
+        if self._blocked_now():
+            return
         if not (self.paper_browse and self.current_question):
             return
         rows = self.occurrences_of(self.current_question)
@@ -303,16 +326,22 @@ class QuestionBankPanel(QWidget):
         self.paper_browse.jump(rows[0]["paper"]["id"], rows[0]["slot"]["id"])
 
     def open_selected(self):
+        if self._blocked_now():
+            return
         item = self.questions.currentItem()
         identifier = item.data(ROLE) if item else None
         if identifier:
             self.open_training(identifier)
 
     def start_node_drill(self):
+        if self._blocked_now():
+            return
         if self.open_drill and self.knowledge_id:
             self.open_drill('node', self.knowledge_id)
 
     def open_selected_knowledge(self):
+        if self._blocked_now():
+            return
         if self.open_knowledge and self.knowledge_id:
             self.open_knowledge(self.knowledge_id)
 

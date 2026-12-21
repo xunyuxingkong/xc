@@ -21,7 +21,9 @@ def sha(value):
     return hashlib.sha256(value).hexdigest()
 
 
-PROJECTION_VERSION = 2
+# Version 3: question_strategy_index is keyed by link id (P0-03), so an
+# index built with the old (question, strategy) key is rebuilt on refresh.
+PROJECTION_VERSION = 3
 
 # Kinds whose stored payload carries answers or solution text. The generic
 # accessors never hand these out in full; callers that need the content ask
@@ -75,11 +77,18 @@ class Repository:
                 question_id TEXT NOT NULL, analysis_id TEXT NOT NULL, question_revision INTEGER NOT NULL,
                 solution_key TEXT NOT NULL, role TEXT, status TEXT, payload TEXT NOT NULL,
                 PRIMARY KEY(question_id, analysis_id))""")
+            # P0-03: one question/revision/strategy may carry several
+            # relations (preferred for one solution, rejected for another,
+            # or a conflicting pair), so the derived key is the link id --
+            # never (question_id, strategy_id), which collapsed them.
             conn.execute("""CREATE TABLE IF NOT EXISTS question_strategy_index (
-                question_id TEXT NOT NULL, strategy_id TEXT NOT NULL, question_revision INTEGER NOT NULL,
+                link_id TEXT NOT NULL, question_id TEXT NOT NULL, strategy_id TEXT NOT NULL,
+                question_revision INTEGER NOT NULL,
                 solution_key TEXT, role TEXT, applicability TEXT, verification TEXT, status TEXT,
-                payload TEXT NOT NULL, PRIMARY KEY(question_id, strategy_id))""")
+                payload TEXT NOT NULL, PRIMARY KEY(link_id))""")
+            self._migrate_strategy_index(conn)
             conn.execute("CREATE INDEX IF NOT EXISTS question_strategy_by_strategy ON question_strategy_index(strategy_id, role)")
+            conn.execute("CREATE INDEX IF NOT EXISTS question_strategy_by_question ON question_strategy_index(question_id, strategy_id)")
             conn.execute("""CREATE TABLE IF NOT EXISTS variation_members (
                 group_id TEXT NOT NULL, member_kind TEXT NOT NULL, member_id TEXT NOT NULL,
                 relation TEXT NOT NULL, PRIMARY KEY(group_id, member_kind, member_id))""")
@@ -96,6 +105,42 @@ class Repository:
         except BaseException:
             conn.close()
             raise
+
+    @staticmethod
+    def _migrate_strategy_index(conn):
+        """Rebuild a pre-P0-03 index in place, preserving its rows.
+
+        The old table was keyed by (question_id, strategy_id); its rows
+        survive with the link id recovered from each payload, so a reader
+        never loses the current revision merely by opening the index.
+        The next refresh (forced by the projection version bump) rewrites
+        the table from source and can then hold conflicting relations.
+        """
+        columns = [row[1] for row in conn.execute(
+            "PRAGMA table_info(question_strategy_index)")]
+        if not columns or "link_id" in columns:
+            return
+        rows = conn.execute(
+            "SELECT question_id, strategy_id, question_revision, solution_key,"
+            " role, applicability, verification, status, payload"
+            " FROM question_strategy_index").fetchall()
+        migrated = []
+        for row in rows:
+            payload = json.loads(row["payload"])
+            migrated.append((payload["id"], row["question_id"], row["strategy_id"],
+                             row["question_revision"], row["solution_key"],
+                             row["role"], row["applicability"], row["verification"],
+                             row["status"], row["payload"]))
+        with conn:
+            conn.execute("DROP TABLE question_strategy_index")
+            conn.execute("""CREATE TABLE question_strategy_index (
+                link_id TEXT NOT NULL, question_id TEXT NOT NULL, strategy_id TEXT NOT NULL,
+                question_revision INTEGER NOT NULL,
+                solution_key TEXT, role TEXT, applicability TEXT, verification TEXT, status TEXT,
+                payload TEXT NOT NULL, PRIMARY KEY(link_id))""")
+            conn.executemany(
+                "INSERT INTO question_strategy_index VALUES (?,?,?,?,?,?,?,?,?,?)",
+                migrated)
 
     def source_digests(self):
         files = {self.root / "knowledge" / name for name in ("taxonomy.yaml", "redirects.yaml", "sources.yaml")}
@@ -172,8 +217,9 @@ class Repository:
                              item["role"], item["status"], canonical(item)))
         links = []
         for item in records.get("strategy_link", {}).values():
-            links.append((item["question_id"], item["strategy_id"], item["question_revision"],
-                          item["solution_key"], item["role"], item["applicability"], item["verification"],
+            links.append((item["id"], item["question_id"], item["strategy_id"],
+                          item["question_revision"], item["solution_key"], item["role"],
+                          item["applicability"], item["verification"],
                           item["status"], canonical(item)))
         members = []
         for group in records.get("variation", {}).values():
@@ -411,8 +457,20 @@ class Repository:
             items = [json.loads(row["payload"]) for row in rows]
             return items if revealed else [analysis_outline(item) for item in items]
 
+    # Deterministic relation order (P0-03): every relation of a strategy
+    # is returned, ordered by revision, solution key, role and finally
+    # link id, so no caller ever depends on insertion order or silently
+    # takes the first of several relations.
+    _LINK_ORDER = ("l.question_revision, l.solution_key IS NOT NULL, l.solution_key,"
+                   " CASE l.role WHEN 'preferred' THEN 0 WHEN 'alternative' THEN 1"
+                   " WHEN 'rejected' THEN 2 ELSE 3 END, l.link_id")
+
     def question_strategies(self, question_id, *, drafts=False):
-        """Verified strategy relations of one question with their strategy record."""
+        """All strategy relations of one question with their strategy record.
+
+        Relations are returned whatever their verification; the shared
+        applicability verdict is ``classify_link``/``classify_rows``.
+        """
         statuses = self._statuses(drafts)
         marks = ",".join("?" * len(statuses))
         with closing(self._connect()) as conn:
@@ -422,13 +480,19 @@ class Repository:
                     FROM question_strategy_index l
                     LEFT JOIN entries s ON s.kind='strategy' AND s.id=l.strategy_id AND s.status IN ({marks})
                     WHERE l.question_id=? AND l.status IN ({marks})
-                    ORDER BY l.strategy_id""", (*statuses, question_id, *statuses)).fetchall()
+                    ORDER BY l.strategy_id, {self._LINK_ORDER}""",
+                (*statuses, question_id, *statuses)).fetchall()
             return [{"link": json.loads(row["link"]),
                      "strategy": json.loads(row["strategy"]) if row["strategy"] else None}
                     for row in rows]
 
     def strategy_questions(self, strategy_id, *, drafts=False, role=None):
-        """Questions linked to one strategy, optionally filtered by role."""
+        """Questions linked to one strategy, optionally filtered by role.
+
+        Each row also carries the strategy record (or None when it is not
+        visible), so callers can apply the shared applicability verdict
+        instead of re-deriving it from the role alone.
+        """
         statuses = self._statuses(drafts)
         marks = ",".join("?" * len(statuses))
         filters, params = ["l.strategy_id=?", f"l.status IN ({marks})"], [strategy_id, *statuses]
@@ -437,13 +501,15 @@ class Repository:
         with closing(self._connect()) as conn:
             conn.execute("BEGIN")
             rows = conn.execute(
-                f"""SELECT l.payload AS link, q.payload AS question
+                f"""SELECT l.payload AS link, q.payload AS question, s.payload AS strategy
                     FROM question_strategy_index l
                     LEFT JOIN entries q ON q.kind='question' AND q.id=l.question_id AND q.status IN ({marks})
-                    WHERE {' AND '.join(filters)} ORDER BY l.question_id""",
-                (*statuses, *params)).fetchall()
+                    LEFT JOIN entries s ON s.kind='strategy' AND s.id=l.strategy_id AND s.status IN ({marks})
+                    WHERE {' AND '.join(filters)} ORDER BY l.question_id, {self._LINK_ORDER}""",
+                (*statuses, *statuses, *params)).fetchall()
             return [{"link": json.loads(row["link"]),
-                     "question": public_question(json.loads(row["question"])) if row["question"] else None}
+                     "question": public_question(json.loads(row["question"])) if row["question"] else None,
+                     "strategy": json.loads(row["strategy"]) if row["strategy"] else None}
                     for row in rows]
 
     def variations(self, *, member_kind=None, member_id=None, module=None, drafts=False):

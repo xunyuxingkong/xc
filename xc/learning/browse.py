@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from typing import Optional
 
 from .scope import LearningScope
+from .structure_comparison import classify_rows
 
 AXES = ("paper", "module", "knowledge", "method", "variation")
 AXIS_LABELS = {"paper": "原卷", "module": "模块", "knowledge": "知识点",
@@ -109,8 +110,16 @@ def scope_question_ids(repository, scope):
             "question", module=scope.module, drafts=drafts, limit=-1))
     if scope.axis == "method":
         if scope.strategy_id:
-            return tuple(item["question"]["id"] for item in repository.strategy_questions(
-                scope.strategy_id, drafts=drafts, role="applicable") if item["question"])
+            # P0-04: the method axis follows the shared verdict, not the
+            # role alone -- only a verified, consistent, current-revision
+            # applicable relation (and no conflicting rejection of the
+            # same strategy/solution) puts a question on this axis.
+            by_question = {}
+            for item in repository.strategy_questions(scope.strategy_id, drafts=drafts):
+                if item["question"]:
+                    by_question.setdefault(item["question"]["id"], []).append(item)
+            return tuple(qid for qid, rows in by_question.items()
+                         if "applicable" in classify_rows(rows, rows[0]["question"]))
         return tuple(item["id"] for item in repository.search(
             "question", module=scope.module, drafts=drafts, limit=-1,
             matches=lambda item: scope.method_id in item.get("method_ids", [])))
@@ -292,28 +301,64 @@ def slot_markdown(slot, paper=None, question=None, materials=(), analyses=(), *,
                      + " 无法读取。题干与选项文字照常显示，缺图不代表题目缺失。")
 
     lines.append(_analysis_block(analyses, revealed, layers))
-    lines.append(_strategy_block(strategies))
+    lines.append(_strategy_block(strategies, question))
     return "\n\n".join(lines)
 
 
-def _strategy_block(links):
-    """Applied strategies and counterexamples stay in separate sections."""
+def _unknown_reason(link, rows, question):
+    """Why a relation is neither usable nor a counterexample (P0-04)."""
+    verification = link.get("verification")
+    if verification == "disputed":
+        return "关系有争议，待核，不作可用或反例结论"
+    if verification != "verified":
+        return "关系未核，不作可用或反例结论"
+    peers = [item["link"] for item in rows
+             if item["link"].get("strategy_id") == link.get("strategy_id")]
+    conclusions = {(peer.get("role"), peer.get("applicability")) for peer in peers}
+    if len(peers) > 1 and len(conclusions) > 1:
+        return "同策略结论冲突，待核，不自动取第一条"
+    return "角色与适用性不一致，待核，不作可用或反例结论"
+
+
+def _strategy_block(links, question=None):
+    """Applied, rejected and unknown relations stay in separate sections.
+
+    P0-04: the original paper uses the shared ``classify_rows`` verdict.
+    Only verified applicable relations are shown as usable and only
+    verified rejections as counterexamples; disputed, unverified,
+    contradictory or conflicting relations are named as pending, never
+    as usable.  Rows carrying none of the contract's verdict fields are
+    pre-contract minimal rows and keep their role-only reading;
+    repository rows always carry those fields.
+    """
     if not links:
         return "### 方法与套路\n\n本题尚未登记具体套路。通用方法见主知识点。"
-    applied, rejected, unlinked = [], [], []
-    for item in links:
+    question = question or {}
+    buckets = classify_rows(links, question)
+    applied, rejected, unknown, unlinked = [], [], [], []
+    for item, bucket in zip(links, buckets):
+        link = item["link"]
         strategy = item.get("strategy") or {}
-        title = strategy.get("title") or item["link"].get("strategy_id")
-        role = item["link"].get("role")
-        if role == "rejected" or item["link"].get("applicability") == "not_applicable":
+        title = strategy.get("title") or link.get("strategy_id")
+        legacy = not {"verification", "applicability", "question_revision"} & set(link)
+        if legacy:
+            bucket = ("rejected" if link.get("role") == "rejected"
+                      else "missing" if not strategy else "applicable")
+        if bucket == "rejected":
             rejected.append(f"- {title}：本例不适用。")
-        elif not strategy:
-            unlinked.append(f"- {item['link'].get('strategy_id')}：套路记录不可用。")
-        else:
+        elif bucket == "missing" or not strategy:
+            unlinked.append(f"- {link.get('strategy_id')}：套路记录不可用。")
+        elif bucket == "applicable":
             note = "；".join(strategy.get("conditions", [])[:2])
             applied.append(f"- **{title}**" + (f"：{note}" if note else ""))
+        elif bucket == "stale":
+            unknown.append(f"- {title}：关系属于旧修订，待核，不作可用或反例结论。")
+        else:
+            unknown.append(f"- {title}：{_unknown_reason(link, links, question)}。")
     blocks = ["### 方法与套路"]
     blocks.append("\n".join(applied) if applied else "本题尚未登记可用套路。")
+    if unknown:
+        blocks.append("### 待核关系\n\n" + "\n".join(unknown))
     if unlinked:
         blocks.append("\n".join(unlinked))
     if rejected:

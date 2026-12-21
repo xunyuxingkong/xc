@@ -205,7 +205,9 @@ class AnalyticsTests(unittest.TestCase):
         entry = self.service.method_mastery(drafts=True)["entries"][0]
         self.assertEqual((entry["correct"], entry["independent"], entry["hinted"]), (2, 1, 1))
         self.assertEqual(entry["accuracy"], 1.0)
-        self.assertEqual(entry["independent_accuracy"], 0.5)
+        # P0-01: 独立正确率=独立答对/独立提交，提示后提交不入分母。
+        self.assertEqual(entry["independent_correct"], 1)
+        self.assertEqual(entry["independent_accuracy"], 1.0)
 
     def test_reason_events_and_unknown_history(self):
         identifier, _ = self.answer(CHOICE, correct=False)

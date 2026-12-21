@@ -72,6 +72,11 @@ class MethodPanel(QWidget):
         self.finish_short_button.clicked.connect(self.finish_selection_only)
         self.finish_short_button.hide()
         picker.addWidget(self.finish_short_button)
+        self.no_feedback_button = QPushButton("不看反馈，直接作答")
+        self.no_feedback_button.setToolTip("P0-05 全程无提示：选法反馈延迟到复盘")
+        self.no_feedback_button.clicked.connect(self.begin_solving_without_feedback)
+        self.no_feedback_button.hide()
+        picker.addWidget(self.no_feedback_button)
         picker.addStretch()
 
         self.face = RichText()
@@ -208,6 +213,7 @@ class MethodPanel(QWidget):
         self.short_id = None
         self.first_step_options = []
         self.finish_short_button.hide()
+        self.no_feedback_button.hide()
         self.begin_button.setText("开始作答")
         self.view = None
         self.attempt = None
@@ -243,27 +249,33 @@ class MethodPanel(QWidget):
             return
         self.show_question(view)
 
-    def show_question(self, view):
-        self.view = view
-        self.attempt = None
-        self.hints = []
+    def render_face(self, body, assets):
+        """P0-08: every path loads material/option images the same way;
+        missing required images block formal judging."""
         images = {}
-        for identifier in view["assets"]:
+        for identifier in assets or []:
             try:
                 path = self.service.repo.asset_path(identifier)
                 images[f"xc-asset:{identifier}"] = read_raster(path) if path else None
             except (OSError, ValueError, RuntimeError):
                 images[f"xc-asset:{identifier}"] = None
         self.missing_images = any(image is None or image.isNull() for image in images.values())
+        self.face.markdown(body, images=images)
+        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.face.show()
+        return self.missing_images
+
+    def show_question(self, view):
+        self.view = view
+        self.attempt = None
+        self.hints = []
+        self.render_face(view["body"], view["assets"])
         message = "先选择你打算用的解法，再开始作答。"
         if view["draft"]:
             message += " 当前为待审核资料预览。"
         if self.missing_images:
             message += " 部分附图不可用，请换一题。"
         self.status.setText(message)
-        self.face.markdown(view["body"], images=images)
-        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.face.show()
         self.solution_choice.clear()
         for item in view["solutions"]:
             self.solution_choice.addItem(item["title"], item["strategy_id"])
@@ -284,6 +296,12 @@ class MethodPanel(QWidget):
             self.submit_short()
             return
         if self.session_id is not None and self.session_stage == "selection_feedback":
+            if not getattr(self, "feedback_shown", False):
+                self.feedback_shown = True
+                self.no_feedback_button.hide()
+                self.begin_button.setText("开始作答（已看反馈）")
+                self.status.setText(getattr(self, "pending_feedback", ""))
+                return
             self.begin_solving_after_feedback()
             return
         if self.session_id is not None and self.session_stage == "solving":
@@ -469,15 +487,15 @@ class MethodPanel(QWidget):
         self.session_stage = "recognition"
         self.view = {"question": self.selection.repo.get("question", view["question_id"],
                                                         drafts=self.drafts())}
-        self.face.markdown(view["body"])
-        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.face.show()
+        self.render_face(view["body"], view.get("assets"))
+        if self.missing_images:
+            self.status.setText("部分附图不可用，本题不能正式判断，请换一题。")
         self.solution_choice.clear()
         for index, title in enumerate(view["candidates"]):
             self.solution_choice.addItem(title, index)
         self.solution_choice.setCurrentIndex(-1)
         self.begin_button.setText("提交辨型")
-        self.begin_button.setEnabled(True)
+        self.begin_button.setEnabled(not self.missing_images)
         self.selection_row.show()
 
     def advance_selection(self):
@@ -508,15 +526,21 @@ class MethodPanel(QWidget):
                 # action and is then recorded as hinted.  Or end as a
                 # first-step-only short practice with no attempt.
                 self.session_stage = "selection_feedback"
-                self.rationale.clear()
-                self.rationale.setPlaceholderText("换法理由（换法时填写）")
-                self.begin_button.setText("开始作答（已看反馈）")
-                self.finish_short_button.show()
+                self.feedback_shown = False
                 note = result["efficiency_note"]
                 if result["no_reliable_recommendation"]:
                     note += "；本题无可靠推荐"
-                self.status.setText(f"选法状态：{result['selection_status']}。{note}。"
-                                    "可只选第一步结束，或开始作答（记为提示后）。")
+                self.pending_feedback = (f"选法状态：{result['selection_status']}。{note}。"
+                                         "开始作答记为提示后。")
+                self.rationale.clear()
+                self.rationale.setPlaceholderText("换法理由（换法时填写）")
+                # P0-05: feedback is not shown until explicitly requested;
+                # the no-feedback path keeps solving independent.
+                self.begin_button.setText("查看选法反馈")
+                self.finish_short_button.show()
+                self.no_feedback_button.show()
+                self.status.setText("选法已记录。可不看反馈直接作答（独立），"
+                                    "查看反馈后作答（提示后），或只选第一步结束。")
         except ERRORS as error:
             self.status.setText(str(error))
 
@@ -530,6 +554,7 @@ class MethodPanel(QWidget):
         self.session_stage = "solving"
         self.started = monotonic()
         self.finish_short_button.hide()
+        self.no_feedback_button.hide()
         self.build_answers()
         self.answer_row.show()
         # Change-method row stays available: initial/actual/reason recorded.
@@ -540,6 +565,29 @@ class MethodPanel(QWidget):
         self.begin_button.setText("换法并记录理由")
         self.selection_row.show()
         self.status.setText("作答中（已看选法反馈，记为提示后）。换法请选新第一步并写理由。")
+
+    def begin_solving_without_feedback(self):
+        """P0-05: continue solving without revealing selection feedback;
+        correctness stays deferred to review, solving stays independent."""
+        try:
+            self.attempt = self.selection.begin_solve(
+                self.session_id, drafts=self.drafts(), feedback_seen=False)
+        except ERRORS as error:
+            self.status.setText(str(error))
+            return
+        self.session_stage = "solving"
+        self.started = monotonic()
+        self.finish_short_button.hide()
+        self.no_feedback_button.hide()
+        self.build_answers()
+        self.answer_row.show()
+        self.solution_choice.clear()
+        for option in self.first_step_options:
+            self.solution_choice.addItem(option["first_step"], option["strategy_id"])
+        self.solution_choice.setCurrentIndex(-1)
+        self.begin_button.setText("换法并记录理由")
+        self.selection_row.show()
+        self.status.setText("作答中（未看选法反馈，独立作答）。换法请选新第一步并写理由。")
 
     def finish_selection_only(self):
         if self.session_id is None:
@@ -590,15 +638,15 @@ class MethodPanel(QWidget):
             return
         self.show_idle("短练：只做这一步判断，提交后解释，不建作答记录。")
         self.short_id = view["short_id"]
-        self.face.markdown(view["body"])
-        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.face.show()
+        self.render_face(view["body"], view.get("assets"))
+        if self.missing_images:
+            self.status.setText("部分附图不可用，本题不能正式判断，请换一题。")
         self.solution_choice.clear()
         for option in view["options"]:
             self.solution_choice.addItem(option["label"], option["key"])
         self.solution_choice.setCurrentIndex(-1)
         self.begin_button.setText("提交短练")
-        self.begin_button.setEnabled(True)
+        self.begin_button.setEnabled(not self.missing_images)
         self.selection_row.show()
 
     def submit_short(self):

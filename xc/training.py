@@ -58,7 +58,7 @@ class TrainingService:
                                                                  'drill_sets', 'drill_items', 'recognition_events',
                                                                  'attempt_context', 'strategy_hint_events', 'selection_sessions',
                                                                  'mistake_reason_events', 'short_practice_sessions',
-                                                                 'selection_change_events'}, existed=existed)
+                                                                 'selection_change_events', 'question_exposures'}, existed=existed)
             conn.execute("PRAGMA journal_mode=WAL")
             quoted_backup = conn.execute('SELECT quote(?)', (str(backup) if backup else None,)).fetchone()[0]
             script = """
@@ -221,6 +221,16 @@ class TrainingService:
                 );
                 CREATE INDEX IF NOT EXISTS selection_change_session
                     ON selection_change_events(session_id, id);
+                -- P0-06 题族曝光：呈现即记录，跨入口/重启持久；题族分组由 B
+                -- 提供前以题目身份保守排除，同题异卷靠 question_id 一致性。
+                CREATE TABLE IF NOT EXISTS question_exposures (
+                    id INTEGER PRIMARY KEY, question_id TEXT NOT NULL,
+                    question_revision INTEGER, source TEXT NOT NULL,
+                    revealed TEXT NOT NULL DEFAULT 'face',
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS question_exposures_q
+                    ON question_exposures(question_id, created_at);
                 -- MIGRATION_LOG
                 COMMIT;
             """
@@ -353,12 +363,12 @@ class TrainingService:
                     raise ValueError("这个题位已经处理过。")
                 conn.execute("UPDATE attempts SET correct=?, submitted_at=CURRENT_TIMESTAMP WHERE id=?",
                              (correct, attempt_id))
-                context = conn.execute("SELECT hint_count FROM attempt_context WHERE attempt_id=?",
+                context = conn.execute("SELECT hint_count,independent_answer FROM attempt_context WHERE attempt_id=?",
                                        (attempt_id,)).fetchone()
                 if context:
                     # 独立作答与提示后作答分开；旧作答没有这行，保持 unknown。
                     conn.execute("UPDATE attempt_context SET independent_answer=? WHERE attempt_id=?",
-                                 (int(context["hint_count"] == 0), attempt_id))
+                                 (int(context["hint_count"] == 0 and context["independent_answer"] == 1), attempt_id))
                 if not correct:
                     first_interval = self._review_intervals(conn)[0]
                     conn.execute("INSERT INTO review(attempt_id,due,interval_days) VALUES (?,date('now','localtime',?),?)",
@@ -424,6 +434,39 @@ class TrainingService:
         with self._connection() as conn:
             row = conn.execute("SELECT * FROM attempt_context WHERE attempt_id=?", (attempt_id,)).fetchone()
         return dict(row) if row else None
+
+    def record_exposure(self, question_id, *, revision=None, source, revealed="face"):
+        """P0-06: a presented question is exposed; loading without showing
+        must not call this."""
+        if not question_id or not source:
+            raise ValueError("曝光记录缺少题目或来源。")
+        with self._connection() as conn:
+            conn.execute("INSERT INTO question_exposures(question_id,question_revision,source,revealed) "
+                         "VALUES (?,?,?,?)", (question_id, revision, source, revealed))
+
+    def exposed_question_ids(self):
+        with self._connection() as conn:
+            return {row[0] for row in conn.execute(
+                "SELECT DISTINCT question_id FROM question_exposures")}
+
+    def unseen_eligible(self, question_id):
+        """Conservative: any prior exposure (any entry/revision) disqualifies.
+        Family-level grouping pending B; unknown family never upgrades."""
+        return question_id not in self.exposed_question_ids()
+
+    def mark_feedback_seen(self, attempt_id):
+        """P0-01: seeing selection feedback makes later solving hinted,
+        even if no explicit hint level was revealed."""
+        with self._connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT submitted_at FROM attempts WHERE id=?", (attempt_id,)).fetchone()
+            if not row:
+                raise KeyError(attempt_id)
+            if row["submitted_at"]:
+                raise ValueError("已提交的作答不能追加反馈标记。")
+            conn.execute("INSERT INTO attempt_context(attempt_id,practice_kind,independent_answer) "
+                         "VALUES (?,'strategy',0) ON CONFLICT(attempt_id) DO UPDATE SET independent_answer=0",
+                         (attempt_id,))
 
     def set_attempt_strategy(self, attempt_id, strategy_id, link_id):
         """Record the method actually used; initial choice lives in the session."""

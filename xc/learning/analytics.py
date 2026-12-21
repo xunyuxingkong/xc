@@ -255,21 +255,25 @@ class LearningAnalytics:
                 continue
             entry = totals.setdefault(row["strategy_id"], dict(
                 strategy_id=row["strategy_id"], attempts=0, submitted=0, correct=0,
-                independent=0, hinted=0, unsubmitted=0))
+                independent=0, independent_correct=0, hinted=0, unsubmitted=0))
             entry["attempts"] += 1
             if not row["submitted_at"]:
                 entry["unsubmitted"] += 1
                 continue
             entry["submitted"] += 1
             entry["correct"] += int(bool(row["correct"]))
-            entry["independent"] += int(row["independent_answer"] == 1)
-            entry["hinted"] += int(row["hint_count"] > 0)
+            # P0-01: feedback-seen solving is hinted even without an explicit
+            # hint; independent submissions/correct are separate counts.
+            independent = row["independent_answer"] == 1 and not row["hint_count"]
+            entry["independent"] += int(independent)
+            entry["independent_correct"] += int(independent and bool(row["correct"]))
+            entry["hinted"] += int(not independent)
         result = []
         for identifier, entry in sorted(totals.items(), key=lambda pair: (-pair[1]["submitted"], pair[0])):
             strategy = self.repo.get("strategy", identifier, drafts=drafts)
             result.append({**entry, "title": (strategy or {}).get("title", identifier),
                            "accuracy": _rate(entry["correct"], entry["submitted"]),
-                           "independent_accuracy": _rate(entry["independent"], entry["submitted"]),
+                           "independent_accuracy": _rate(entry["independent_correct"], entry["independent"]),
                            "sample": _sample(entry["submitted"])})
         return {"entries": result, "legacy_unknown_attempts": unknown,
                 "filters": dict(module=module, drafts=drafts, strategy_id=strategy_id),

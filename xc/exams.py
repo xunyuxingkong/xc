@@ -323,12 +323,41 @@ class ExamService:
             conn.execute("INSERT OR REPLACE INTO exam_answers VALUES (?,?,?)", (session_id, qid, canonical(answer)))
             return True
 
-    def active_question(self, identifier):
+    def question_locked(self, identifier):
+        """Unified exam-lock judgement for every non-exam entry point.
+
+        A question is locked while any unsubmitted, unexpired exam contains
+        it. Identity is the question ID (the same logical question printed in
+        several papers shares one ID across its occurrences); a distinct ID
+        carrying the same non-empty ``content_hash`` is the same question
+        under another paper's record and locks with it. Callers must re-ask
+        at display, submit, hint and resume time instead of trusting state
+        captured before the exam started. Submission (or expiry) unlocks.
+        """
+        question_id = identifier.get('id') if isinstance(identifier, dict) else identifier
+        content_hash = identifier.get('content_hash') if isinstance(identifier, dict) else None
         with self.training._connection() as conn:
-            return any(item['id'] == identifier
-                       for row in conn.execute("SELECT snapshot FROM exams WHERE submitted IS NULL AND deadline>?",
-                                               (int(time.time()),))
-                       for item in json.loads(row['snapshot'])['items'])
+            items = [item for row in conn.execute(
+                "SELECT snapshot FROM exams WHERE submitted IS NULL AND deadline>?",
+                (int(time.time()),)) for item in json.loads(row['snapshot'])['items']]
+        if any(item['id'] == question_id for item in items):
+            return True
+        hashes = {item.get('content_hash') for item in items} - {None, ''}
+        if not hashes:
+            return False
+        if not content_hash and question_id:
+            # Resolve the alias identity from the catalogue, drafts included:
+            # a locked draft must not become reachable through its other ID.
+            try:
+                record = self.repo.get('question', question_id, drafts=True)
+            except Exception:
+                record = None
+            content_hash = record.get('content_hash') if record else None
+        return bool(content_hash) and content_hash in hashes
+
+    def active_question(self, identifier):
+        """Backward-compatible name for the unified lock judgement."""
+        return self.question_locked(identifier)
 
     def state(self, session_id, *, submit=False):
         with self.training._connection() as conn:
