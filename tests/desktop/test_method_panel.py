@@ -113,6 +113,28 @@ class MethodPanelTests(unittest.TestCase):
         self.assertIn("提示后作答", self.panel.result_view.source)
         self.assertTrue(self.panel.next_button.isVisible())
 
+    def test_selection_flow_defers_recognition_and_short_finish(self):
+        # P0-3: recognition correctness must not hint selection; selection
+        # feedback does not auto-start solving; first-step-only ends with
+        # no attempt.
+        self.window.drafts.setChecked(True)
+        self.panel.selection_button.click()
+        self.assertEqual(self.panel.session_stage, "recognition")
+        self.panel.solution_choice.setCurrentIndex(0)
+        self.panel.begin_button.click()
+        self.assertEqual(self.panel.session_stage, "selection")
+        self.assertNotIn("命中", self.panel.status.text())
+        self.panel.solution_choice.setCurrentIndex(0)
+        self.panel.begin_button.click()
+        self.assertEqual(self.panel.session_stage, "selection_feedback")
+        self.assertIsNone(self.panel.attempt)
+        self.assertTrue(self.panel.finish_short_button.isVisible())
+        self.panel.finish_short_button.click()
+        self.assertEqual(self.panel.session_stage, "completed")
+        self.assertTrue(self.panel.result_view.isVisible())
+        with self.window.practice.training._connection() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM attempts").fetchone()[0], 0)
+
     def test_open_question_is_cleared_if_it_enters_an_active_exam(self):
         self.window.drafts.setChecked(True)
         self.panel.start_button.click()

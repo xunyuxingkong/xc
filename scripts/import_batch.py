@@ -119,6 +119,11 @@ def load_manifest(directory):
     if not files and not any((directory / name).is_file()
                              for names in REVISION_FILES.values() for name in names):
         raise ValueError("批次清单缺少 files 且无伴随修订文件")
+    # Plural alias used by link-only batches (K6-ZT-038); canonical kind is singular.
+    if "strategy_links" in files:
+        if "strategy_link" in files:
+            raise ValueError("批次清单 strategy_link 与 strategy_links 不能同时声明")
+        files = {("strategy_link" if k == "strategy_links" else k): v for k, v in files.items()}
     known = set(JSONL_FOLDERS) | set(YAML_FOLDERS) | {"source"}
     unknown = set(files) - known
     if unknown:

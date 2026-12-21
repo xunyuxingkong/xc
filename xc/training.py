@@ -57,7 +57,8 @@ class TrainingService:
                                                                  'memory_card_events', 'xc_schema_migrations',
                                                                  'drill_sets', 'drill_items', 'recognition_events',
                                                                  'attempt_context', 'strategy_hint_events', 'selection_sessions',
-                                                                 'mistake_reason_events'}, existed=existed)
+                                                                 'mistake_reason_events', 'short_practice_sessions',
+                                                                 'selection_change_events'}, existed=existed)
             conn.execute("PRAGMA journal_mode=WAL")
             quoted_backup = conn.execute('SELECT quote(?)', (str(backup) if backup else None,)).fetchone()[0]
             script = """
@@ -194,6 +195,32 @@ class TrainingService:
                 );
                 CREATE INDEX IF NOT EXISTS selection_sessions_open
                     ON selection_sessions(stage, created_at);
+                -- P0-3 短练：只辨型/只核条件/只选第一步/只拒绝误用。
+                -- 独立记录，不建 attempt、错题或整题分；reveal 区分独立短练
+                -- 答后解释与连续训练延迟揭示。
+                CREATE TABLE IF NOT EXISTS short_practice_sessions (
+                    id TEXT PRIMARY KEY, question_id TEXT NOT NULL, question_revision INTEGER NOT NULL,
+                    module TEXT NOT NULL,
+                    kind TEXT NOT NULL CHECK (kind IN
+                        ('recognition','conditions','first_step','reject_misuse')),
+                    stage TEXT NOT NULL CHECK (stage IN ('open','submitted','revealed')),
+                    reveal TEXT NOT NULL DEFAULT 'immediate'
+                        CHECK (reveal IN ('immediate','deferred')),
+                    options TEXT NOT NULL, choice TEXT, correct INTEGER,
+                    rationale TEXT, explanation TEXT,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                -- P0-3 换法记录：初选与实际方法分列，理由单独留痕。
+                CREATE TABLE IF NOT EXISTS selection_change_events (
+                    id INTEGER PRIMARY KEY,
+                    session_id TEXT NOT NULL REFERENCES selection_sessions(id),
+                    initial_strategy_id TEXT, from_strategy_id TEXT, to_strategy_id TEXT,
+                    reason TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS selection_change_session
+                    ON selection_change_events(session_id, id);
                 -- MIGRATION_LOG
                 COMMIT;
             """
@@ -201,7 +228,8 @@ class TrainingService:
                    f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('recognition',1,{quoted_backup});"
                    f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('strategy_practice',1,{quoted_backup});"
                    f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('learning_stats',1,{quoted_backup});"
-                   f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('selection_session',1,{quoted_backup});")
+                   f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('selection_session',1,{quoted_backup});"
+                   f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('short_practice',1,{quoted_backup});")
             conn.executescript(script.replace('-- MIGRATION_LOG', log))
             conn.execute("UPDATE xc_schema_migrations SET version=max(version,3), backup_file=COALESCE(backup_file,?) "
                          "WHERE component='training'", (str(backup) if backup else None,))

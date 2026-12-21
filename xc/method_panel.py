@@ -26,6 +26,8 @@ class MethodPanel(QWidget):
         self.selection = selection_service
         self.session_id = None
         self.session_stage = None
+        self.short_id = None
+        self.first_step_options = []
         self.context = None
         self.view = None
         self.attempt = None
@@ -53,6 +55,22 @@ class MethodPanel(QWidget):
         self.selection_button.clicked.connect(self.start_selection)
         self.selection_button.setVisible(selection_service is not None)
         picker.addWidget(self.selection_button)
+        self.short_choice = QComboBox()
+        self.short_choice.setAccessibleName("短练类型")
+        for label, kind in (("只辨型", "recognition"), ("只核条件", "conditions"),
+                            ("只选第一步", "first_step"), ("只拒绝误用", "reject_misuse")):
+            self.short_choice.addItem(label, kind)
+        self.short_button = QPushButton("短练")
+        self.short_button.setToolTip("只练一步判断，不建作答/错题/整题分")
+        self.short_button.clicked.connect(self.start_short)
+        self.short_button.setVisible(selection_service is not None)
+        self.short_choice.setVisible(selection_service is not None)
+        picker.addWidget(self.short_choice)
+        picker.addWidget(self.short_button)
+        self.finish_short_button = QPushButton("只选第一步，结束")
+        self.finish_short_button.clicked.connect(self.finish_selection_only)
+        self.finish_short_button.hide()
+        picker.addWidget(self.finish_short_button)
         picker.addStretch()
 
         self.face = RichText()
@@ -181,6 +199,10 @@ class MethodPanel(QWidget):
     def show_idle(self, message):
         self.session_id = None
         self.session_stage = None
+        self.short_id = None
+        self.first_step_options = []
+        self.finish_short_button.hide()
+        self.begin_button.setText("开始作答")
         self.view = None
         self.attempt = None
         self.hints = []
@@ -251,6 +273,15 @@ class MethodPanel(QWidget):
     # ---------- answering ----------
 
     def begin(self, attempt_id=None, selection=None, hints=()):
+        if self.short_id is not None:
+            self.submit_short()
+            return
+        if self.session_id is not None and self.session_stage == "selection_feedback":
+            self.begin_solving_after_feedback()
+            return
+        if self.session_id is not None and self.session_stage == "solving":
+            self.change_method()
+            return
         if self.session_id is not None:
             self.advance_selection()
             return
@@ -446,34 +477,136 @@ class MethodPanel(QWidget):
             return
         try:
             if self.session_stage == "recognition":
+                # P0-3: continuous flow defers recognition correctness to
+                # review so it cannot hint the selection stage.
                 result = self.selection.submit_recognition(
                     self.session_id, self.solution_choice.currentData(),
-                    self.rationale.text(), drafts=self.drafts())
+                    self.rationale.text(), drafts=self.drafts(), reveal=False)
                 self.session_stage = "selection"
+                self.first_step_options = result["first_step_options"]
                 self.solution_choice.clear()
                 for option in result["first_step_options"]:
                     self.solution_choice.addItem(option["first_step"], option["strategy_id"])
                 self.solution_choice.setCurrentIndex(-1)
                 self.rationale.clear()
                 self.begin_button.setText("提交选法")
-                self.status.setText(("辨型命中。" if result["recognition_correct"] else "辨型未命中。")
-                                    + "现在选第一步及依据，推荐仍未揭示。")
+                self.status.setText("已记录辨型（正误延迟到复盘）。现在选第一步及依据，推荐仍未揭示。")
             elif self.session_stage == "selection":
                 result = self.selection.submit_selection(
                     self.session_id, self.solution_choice.currentData(),
                     self.rationale.text(), drafts=self.drafts())
-                self.session_stage = "solving"
-                self.attempt = self.selection.begin_solve(self.session_id, drafts=self.drafts())
-                self.started = monotonic()
-                self.selection_row.hide()
-                self.build_answers()
-                self.answer_row.show()
+                # Feedback is shown first; solving starts only on explicit
+                # action and is then recorded as hinted.  Or end as a
+                # first-step-only short practice with no attempt.
+                self.session_stage = "selection_feedback"
+                self.rationale.clear()
+                self.rationale.setPlaceholderText("换法理由（换法时填写）")
+                self.begin_button.setText("开始作答（已看反馈）")
+                self.finish_short_button.show()
                 note = result["efficiency_note"]
                 if result["no_reliable_recommendation"]:
                     note += "；本题无可靠推荐"
-                self.status.setText(f"选法状态：{result['selection_status']}。{note}。可换法后作答。")
+                self.status.setText(f"选法状态：{result['selection_status']}。{note}。"
+                                    "可只选第一步结束，或开始作答（记为提示后）。")
         except ERRORS as error:
             self.status.setText(str(error))
+
+    def begin_solving_after_feedback(self):
+        try:
+            self.attempt = self.selection.begin_solve(
+                self.session_id, drafts=self.drafts(), feedback_seen=True)
+        except ERRORS as error:
+            self.status.setText(str(error))
+            return
+        self.session_stage = "solving"
+        self.started = monotonic()
+        self.finish_short_button.hide()
+        self.build_answers()
+        self.answer_row.show()
+        # Change-method row stays available: initial/actual/reason recorded.
+        self.solution_choice.clear()
+        for option in self.first_step_options:
+            self.solution_choice.addItem(option["first_step"], option["strategy_id"])
+        self.solution_choice.setCurrentIndex(-1)
+        self.begin_button.setText("换法并记录理由")
+        self.selection_row.show()
+        self.status.setText("作答中（已看选法反馈，记为提示后）。换法请选新第一步并写理由。")
+
+    def finish_selection_only(self):
+        if self.session_id is None:
+            return
+        try:
+            review = self.selection.finish_selection_only(self.session_id)
+        except ERRORS as error:
+            self.status.setText(str(error))
+            return
+        self.session_stage = "completed"
+        self.selection_row.hide()
+        self.finish_short_button.hide()
+        dev = review["deviations"]
+        def mark(value):
+            return "未知" if value is None else ("有偏差" if value else "无偏差")
+        self.result_view.markdown(
+            f"**只选第一步短练完成**\n\n辨型：{mark(dev['recognition'])}；"
+            f"选法：{mark(dev['selection'])}。未建作答、错题或整题分。")
+        self.result_view.show()
+        self.status.setText("短练结束。")
+
+    def change_method(self):
+        if self.solution_choice.currentIndex() < 0:
+            self.status.setText("请先选择新的第一步。")
+            return
+        try:
+            result = self.selection.set_actual_method(
+                self.session_id, self.solution_choice.currentData(),
+                drafts=self.drafts(), reason=self.rationale.text())
+        except ERRORS as error:
+            self.status.setText(str(error))
+            return
+        self.rationale.clear()
+        self.status.setText("已换法并记录理由。" if result["changed"] else "实际方法未变化。")
+
+    def start_short(self):
+        if self.selection is None:
+            return
+        kind = self.short_choice.currentData()
+        try:
+            view = self.selection.next_short(self.module(), kind, drafts=self.drafts())
+        except ERRORS as error:
+            self.show_idle(f"暂时无法开始短练：{error}")
+            return
+        if view is None:
+            self.show_idle("本模块暂无可做该短练的题（需已审核标签与策略关系）。")
+            return
+        self.show_idle("短练：只做这一步判断，提交后解释，不建作答记录。")
+        self.short_id = view["short_id"]
+        self.face.markdown(view["body"])
+        self.face.show()
+        self.solution_choice.clear()
+        for option in view["options"]:
+            self.solution_choice.addItem(option["label"], option["key"])
+        self.solution_choice.setCurrentIndex(-1)
+        self.begin_button.setText("提交短练")
+        self.begin_button.setEnabled(True)
+        self.selection_row.show()
+
+    def submit_short(self):
+        if self.solution_choice.currentIndex() < 0:
+            self.status.setText("请先作出选择。")
+            return
+        try:
+            result = self.selection.submit_short(
+                self.short_id, self.solution_choice.currentData(),
+                self.rationale.text(), drafts=self.drafts())
+        except ERRORS as error:
+            self.status.setText(str(error))
+            return
+        self.short_id = None
+        self.selection_row.hide()
+        verdict = {True: "判断成立", False: "判断不成立", None: "未核实，不判对错"}[result["correct"]]
+        self.result_view.markdown(f"**{verdict}**\n\n{result['explanation']}")
+        self.result_view.show()
+        self.status.setText("短练完成，未建作答、错题或整题分。")
 
     def submit_selection_answer(self):
         answer = self.current_answer()
@@ -490,6 +623,7 @@ class MethodPanel(QWidget):
         self.session_stage = "completed"
         self.answer_box.hide()
         self.answer_row.hide()
+        self.selection_row.hide()
         self.hint_view.hide()
         dev = review["deviations"]
         def mark(value):
@@ -499,7 +633,8 @@ class MethodPanel(QWidget):
                  f"计算/阅读：{mark(dev['execution'])}。",
                  f"初选方法：{review['initial_strategy_id'] or '常规解法'}；"
                  f"实际方法：{review['actual_strategy_id'] or '常规解法'}"
-                 + ("（已换法）" if review["method_changed"] else ""),
+                 + ("（已换法）" if review["method_changed"] else "")
+                 + (f"；换法理由：{review['change_reason']}" if review.get("change_reason") else ""),
                  f"效率：{review['efficiency_note']}"]
         self.result_view.markdown("\n\n".join(lines))
         self.result_view.show()

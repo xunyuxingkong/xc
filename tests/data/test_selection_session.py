@@ -161,6 +161,75 @@ class SelectionSessionTests(unittest.TestCase):
         self.assertEqual(resumed_service.submit_answer(sid, "A", 100, drafts=True)["answer_correct"], True)
         self.assertEqual(self.counts(), (1, 1))
 
+    def test_recognition_deferred_until_review_and_feedback_hinted(self):
+        view = self.service.start(CHOICE, drafts=True)
+        sid = view["session_id"]
+        row = self.service._row(sid)
+        candidates = [tuple(i) for i in json.loads(row["candidate_nodes"])]
+        correct = next(i for i, (nid, _) in enumerate(candidates)
+                       if nid == row["reference_node_id"])
+        result = self.service.submit_recognition(sid, correct, drafts=True, reveal=False)
+        self.assertIsNone(result["recognition_correct"])
+        self.assertIsNone(result["reference_node_id"])
+        self.assertTrue(result["deferred"])
+        self.service.submit_selection(sid, "STR-A", drafts=True)
+        self.service.begin_solve(sid, drafts=True, feedback_seen=True)
+        review = self.service.submit_answer(sid, "C", 100, drafts=True)
+        self.assertTrue(review["recognition_correct"])
+        self.assertTrue(review["hinted"])
+
+    def test_finish_selection_only_no_attempt(self):
+        sid, _ = self.start()
+        self.service.submit_selection(sid, "STR-C", drafts=True)
+        review = self.service.finish_selection_only(sid)
+        self.assertEqual(review["short_kind"], "first_step")
+        self.assertIsNone(review["attempt_id"])
+        self.assertTrue(review["deviations"]["selection"])
+        self.assertEqual(self.counts(), (0, 1))
+        with self.training._connection() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM review").fetchone()[0], 0)
+
+    def test_change_method_records_reason(self):
+        sid, _ = self.start()
+        self.service.submit_selection(sid, "STR-C", drafts=True)
+        self.service.begin_solve(sid, drafts=True)
+        self.service.set_actual_method(sid, "STR-B", drafts=True, reason="丙法条件不成立")
+        review = self.service.submit_answer(sid, "C", 100, drafts=True)
+        self.assertEqual(review["change_reason"], "丙法条件不成立")
+        self.assertEqual(review["change_events"][0]["initial_strategy_id"], "STR-C")
+        self.assertEqual(review["change_events"][0]["to_strategy_id"], "STR-B")
+
+    def test_four_short_kinds_create_no_attempt_or_mistake(self):
+        cases = (("recognition", None), ("conditions", "STR-A"),
+                 ("first_step", "STR-B"), ("reject_misuse", "STR-C"))
+        for kind, key in cases:
+            view = self.service.start_short(CHOICE, kind, drafts=True)
+            self.assertTrue(all(set(o) == {"key", "label"} for o in view["options"]))
+            if key is None:
+                row = self.service._short_row(view["short_id"])
+                key = next(o["key"] for o in json.loads(row["options"]) if o["verdict"])
+            result = self.service.submit_short(view["short_id"], key, "依据", drafts=True)
+            self.assertTrue(result["correct"], kind)
+            self.assertIsNone(result["attempt_id"])
+            again = self.service.submit_short(view["short_id"], key, drafts=True)
+            self.assertTrue(again["correct"], kind)
+        self.assertEqual(self.counts(), (0, 0))
+        with self.training._connection() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM review").fetchone()[0], 0)
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM short_practice_sessions").fetchone()[0], 4)
+
+    def test_short_deferred_reveal_and_unverified_not_wrong(self):
+        view = self.service.start_short(CHOICE, "first_step", drafts=True, reveal="deferred")
+        result = self.service.submit_short(view["short_id"], "STR-D", drafts=True)
+        self.assertTrue(result["deferred"])
+        self.assertIsNone(result["explanation"])
+        revealed = self.service.reveal_short(view["short_id"])
+        self.assertIsNone(revealed["correct"])  # unverified never wrong
+        self.assertIn("未核实", revealed["explanation"])
+        with self.assertRaises(ValueError):
+            self.service.start_short(NO_REC, "reject_misuse", drafts=True)
+
     def test_hint_after_selection_marks_hinted(self):
         sid, _ = self.start()
         self.service.submit_selection(sid, "STR-A", drafts=True)
