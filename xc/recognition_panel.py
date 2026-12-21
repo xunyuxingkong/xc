@@ -30,7 +30,7 @@ class RecognitionPanel(QWidget):
         self.choice.setPlaceholderText("请选择主考点")
         self.choice.currentIndexChanged.connect(self.update_submit)
         self.rationale = QLineEdit()
-        self.rationale.setPlaceholderText("选填：你根据什么条件判断？")
+        self.rationale.setPlaceholderText("先写识别信号/必要条件，再选主考点（选填）")
         self.rationale.setAccessibleName("辨型依据")
         self.rationale.setMaxLength(400)
         self.submit_button = QPushButton("提交判断")
@@ -39,14 +39,14 @@ class RecognitionPanel(QWidget):
         self.judgment = QWidget()
         fields = QHBoxLayout(self.judgment)
         fields.setContentsMargins(0, 0, 0, 0)
-        fields.addWidget(self.choice, 1)
         fields.addWidget(self.rationale, 2)
+        fields.addWidget(self.choice, 1)
         fields.addWidget(self.submit_button)
         self.judgment.hide()
 
         self.mode_choice = QComboBox()
         self.mode_choice.setAccessibleName("辨型模式")
-        self.mode_choice.addItems(["独立辨型（提交后解释）", "连续训练（暂缓公布）"])
+        self.mode_choice.addItems(["独立测评 · 提交后解释", "连续训练 · 结果暂缓公布"])
         self.confidence_choice = QComboBox()
         self.confidence_choice.setAccessibleName("信心")
         self.confidence_choice.addItems(["信心：未填", "猜测", "较有把握", "确定"])
@@ -69,7 +69,17 @@ class RecognitionPanel(QWidget):
         self.clock.timeout.connect(self.tick)
         self.preview_toggle = QCheckBox("真题预览辨型（候选分类，不计入统计）")
         self.preview_toggle.setAccessibleName("真题预览辨型")
-        self.preview_toggle.toggled.connect(lambda _checked: self.reload())
+        self.preview_toggle.toggled.connect(lambda _checked: (self.update_banner(), self.reload()))
+        self.mode_choice.currentIndexChanged.connect(lambda _i: self.update_banner())
+        # C4: mode banner states teaching vs assessment, feedback timing
+        # and counting before the question appears, not only in tooltips.
+        self.mode_banner = QLabel()
+        self.mode_banner.setObjectName("ActionDetail")
+        self.mode_banner.setWordWrap(True)
+        banner = QFrame(); banner.setObjectName("Note")
+        banner_layout = QVBoxLayout(banner)
+        banner_layout.setContentsMargins(14, 9, 14, 9)
+        banner_layout.addWidget(self.mode_banner)
         self.next_button = QPushButton("开始辨型")
         self.next_button.setProperty("variant", "primary")
         self.next_button.clicked.connect(self.next_question)
@@ -102,6 +112,7 @@ class RecognitionPanel(QWidget):
         heading.setObjectName("PageTitle")
         card_layout.addWidget(heading)
         card_layout.addLayout(options)
+        card_layout.addWidget(banner)
         card_layout.addWidget(self.preview_toggle)
         card_layout.addWidget(self.status)
         card_layout.addWidget(self.face, 1)
@@ -112,6 +123,23 @@ class RecognitionPanel(QWidget):
         layout.setContentsMargins(0, 2, 0, 0)
         layout.addWidget(card, 1)
         layout.addStretch(0)
+        self.update_banner()
+
+    def update_banner(self):
+        if self.preview_toggle.isChecked():
+            text = "预览模式：真题候选分类，提交后看依据，不计入统计，也不算独立测评。"
+        elif self.mode_choice.currentIndex():
+            text = "连续训练：结果暂缓公布，避免提示后续选法；结束后再复盘正误。"
+        else:
+            text = "独立测评：目标标签与推荐在提交前隐藏，提交后立即解释并记录。"
+        self.mode_banner.setText(text)
+
+    def set_options_enabled(self, enabled):
+        # Mode/preview switches discard the pending question, so they lock
+        # while a question is active instead of silently resetting it.
+        for widget in (self.mode_choice, self.preview_toggle,
+                       self.recall_toggle, self.timed_toggle):
+            widget.setEnabled(enabled)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -164,6 +192,7 @@ class RecognitionPanel(QWidget):
         for w in (self.pause_button, self.skip_button, self.abandon_button, self.reveal_button):
             w.hide()
         self.clock.stop(); self.timer_label.setText("")
+        self.set_options_enabled(True)
         self.status.setText(message)
         self.next_button.setText("开始辨型")
 
@@ -219,6 +248,7 @@ class RecognitionPanel(QWidget):
             self.status.setText(message + " 先回忆模型，再展开候选。")
         else:
             self.judgment.show(); self.reveal_button.hide()
+        self.set_options_enabled(False)
         self.clock.start(500)
         self.update_submit()
         self.next_button.setText("换一题")
@@ -244,6 +274,7 @@ class RecognitionPanel(QWidget):
     def show_result(self, result):
         self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         self.clock.stop()
+        self.set_options_enabled(True)
         if result is not None and result.get("deferred"):
             self.event_id = result["id"]; self.result = result
             self.face.hide(); self.judgment.hide(); self.solve.hide()

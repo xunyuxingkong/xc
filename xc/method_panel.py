@@ -35,6 +35,7 @@ class MethodPanel(QWidget):
         self.choices = None
         self.missing_images = False
         self.started = 0
+        self.picker_locked = False
 
         self.status = QLabel("选择一条套路，开始同法练习。")
         self.status.setObjectName("PageLead")
@@ -48,6 +49,11 @@ class MethodPanel(QWidget):
         self.start_button.clicked.connect(self.start_practice)
         picker = QHBoxLayout()
         picker.setSpacing(8)
+        # C5: teaching practice and independent assessment are labelled
+        # groups, not one undifferentiated row of buttons.
+        teach_label = QLabel("教学练习")
+        teach_label.setObjectName("SectionTitle")
+        picker.addWidget(teach_label)
         picker.addWidget(self.strategy_choice, 1)
         picker.addWidget(self.start_button)
         self.selection_button = QPushButton("独立选法")
@@ -55,6 +61,10 @@ class MethodPanel(QWidget):
         self.selection_button.setToolTip("辨型 → 选第一步 → 作答，推荐在选法后才揭示")
         self.selection_button.clicked.connect(self.start_selection)
         self.selection_button.setVisible(selection_service is not None)
+        assess_label = QLabel("独立测评")
+        assess_label.setObjectName("SectionTitle")
+        assess_label.setVisible(selection_service is not None)
+        picker.addWidget(assess_label)
         picker.addWidget(self.selection_button)
         self.short_choice = QComboBox()
         self.short_choice.setAccessibleName("短练类型")
@@ -66,14 +76,18 @@ class MethodPanel(QWidget):
         self.short_button.clicked.connect(self.start_short)
         self.short_button.setVisible(selection_service is not None)
         self.short_choice.setVisible(selection_service is not None)
-        picker.addWidget(self.short_choice)
-        picker.addWidget(self.short_button)
+        # Teaching group order: strategy, start, short practice, then the
+        # independent-assessment group.
+        picker.insertWidget(picker.indexOf(assess_label), self.short_choice)
+        picker.insertWidget(picker.indexOf(assess_label), self.short_button)
         self.finish_short_button = QPushButton("只选第一步，结束")
+        self.finish_short_button.setProperty("variant", "subtle")
         self.finish_short_button.clicked.connect(self.finish_selection_only)
         self.finish_short_button.hide()
         picker.addWidget(self.finish_short_button)
         self.no_feedback_button = QPushButton("不看反馈，直接作答")
-        self.no_feedback_button.setToolTip("P0-05 全程无提示：选法反馈延迟到复盘")
+        self.no_feedback_button.setProperty("variant", "primary")
+        self.no_feedback_button.setToolTip("全程无提示：选法反馈延迟到复盘，作答记为独立")
         self.no_feedback_button.clicked.connect(self.begin_solving_without_feedback)
         self.no_feedback_button.hide()
         picker.addWidget(self.no_feedback_button)
@@ -145,6 +159,14 @@ class MethodPanel(QWidget):
         heading = QLabel("选法与迁移")
         heading.setObjectName("PageTitle")
         card_layout.addWidget(heading)
+        self.stage_banner = QLabel()
+        self.stage_banner.setObjectName("ActionDetail")
+        self.stage_banner.setWordWrap(True)
+        banner = QFrame(); banner.setObjectName("Note")
+        banner_layout = QVBoxLayout(banner)
+        banner_layout.setContentsMargins(14, 9, 14, 9)
+        banner_layout.addWidget(self.stage_banner)
+        card_layout.addWidget(banner)
         card_layout.addWidget(self.status)
         card_layout.addLayout(picker)
         card_layout.addWidget(self.face, 1)
@@ -160,8 +182,20 @@ class MethodPanel(QWidget):
         layout.setContentsMargins(0, 2, 0, 0)
         layout.addWidget(card, 1)
         layout.addStretch(0)
+        self.set_stage("教学练习可看提示与解析；独立测评在提交前隐藏推荐，反馈可延迟到复盘。")
 
     # ---------- state ----------
+
+    def set_stage(self, text):
+        self.stage_banner.setText(text)
+
+    def set_picker_enabled(self, enabled):
+        # Entry controls lock during an active question/session so a stray
+        # click cannot discard independent-assessment state.
+        self.picker_locked = not enabled
+        for widget in (self.strategy_choice, self.start_button,
+                       self.selection_button, self.short_choice, self.short_button):
+            widget.setEnabled(enabled)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -197,7 +231,7 @@ class MethodPanel(QWidget):
         if self.strategy_choice.count():
             index = self.strategy_choice.findData(current)
             self.strategy_choice.setCurrentIndex(index if index >= 0 else 0)
-            self.start_button.setEnabled(True)
+            self.start_button.setEnabled(not self.picker_locked)
             return
         self.strategy_choice.setPlaceholderText("本模块暂无套路")
         self.start_button.setEnabled(False)
@@ -230,6 +264,8 @@ class MethodPanel(QWidget):
         self.extra.hide()
         self.back_button.hide()
         self.next_button.hide()
+        self.set_picker_enabled(True)
+        self.set_stage("教学练习可看提示与解析；独立测评在提交前隐藏推荐，反馈可延迟到复盘。")
         self.status.setText(message)
 
     # ---------- question ----------
@@ -283,6 +319,8 @@ class MethodPanel(QWidget):
         self.solution_choice.setCurrentIndex(-1)
         self.selection_row.show()
         self.begin_button.setEnabled(not self.missing_images)
+        self.set_picker_enabled(False)
+        self.set_stage("教学练习 · 同法练习：先选解法再作答，提示会记录，解析在提交后。")
         self.next_button.setText("换一题")
         self.next_button.show()
 
@@ -329,6 +367,7 @@ class MethodPanel(QWidget):
         self.render_hints()
         self.answer_row.show()
         self.next_button.hide()
+        self.set_stage("教学练习 · 作答中：看提示会记为提示后作答。")
         self.status.setText("作答中。提示会记录在这次练习里。")
 
     def build_answers(self):
@@ -466,6 +505,8 @@ class MethodPanel(QWidget):
         self.back_button.setVisible(bool(result["back_to_study"]["node_id"]))
         self.next_button.setText("下一题")
         self.next_button.show()
+        self.set_picker_enabled(True)
+        self.set_stage("教学练习 · 复盘：解析、反例与变式已揭示。")
         self.status.setText("已提交。解析、反例与变式见下。")
 
 
@@ -496,6 +537,8 @@ class MethodPanel(QWidget):
         self.solution_choice.setCurrentIndex(-1)
         self.begin_button.setText("提交辨型")
         self.begin_button.setEnabled(not self.missing_images)
+        self.set_picker_enabled(False)
+        self.set_stage("独立测评 1/4 · 辨型：目标标签与推荐隐藏，先写信号与条件。")
         self.selection_row.show()
 
     def advance_selection(self):
@@ -517,6 +560,7 @@ class MethodPanel(QWidget):
                 self.solution_choice.setCurrentIndex(-1)
                 self.rationale.clear()
                 self.begin_button.setText("提交选法")
+                self.set_stage("独立测评 2/4 · 选法：辨型正误延迟到复盘，推荐仍未揭示。")
                 self.status.setText("已记录辨型（正误延迟到复盘）。现在选第一步及依据，推荐仍未揭示。")
             elif self.session_stage == "selection":
                 result = self.selection.submit_selection(
@@ -539,6 +583,7 @@ class MethodPanel(QWidget):
                 self.begin_button.setText("查看选法反馈")
                 self.finish_short_button.show()
                 self.no_feedback_button.show()
+                self.set_stage("独立测评 3/4 · 反馈选择：不看反馈作答记为独立，看反馈后记为提示后。")
                 self.status.setText("选法已记录。可不看反馈直接作答（独立），"
                                     "查看反馈后作答（提示后），或只选第一步结束。")
         except ERRORS as error:
@@ -564,6 +609,7 @@ class MethodPanel(QWidget):
         self.solution_choice.setCurrentIndex(-1)
         self.begin_button.setText("换法并记录理由")
         self.selection_row.show()
+        self.set_stage("独立测评 3/4 · 作答（提示后）：已看选法反馈，换法须记录理由。")
         self.status.setText("作答中（已看选法反馈，记为提示后）。换法请选新第一步并写理由。")
 
     def begin_solving_without_feedback(self):
@@ -587,6 +633,7 @@ class MethodPanel(QWidget):
         self.solution_choice.setCurrentIndex(-1)
         self.begin_button.setText("换法并记录理由")
         self.selection_row.show()
+        self.set_stage("独立测评 3/4 · 作答（独立）：未看反馈；看提示将记为提示后。")
         self.status.setText("作答中（未看选法反馈，独立作答）。换法请选新第一步并写理由。")
 
     def finish_selection_only(self):
@@ -608,6 +655,8 @@ class MethodPanel(QWidget):
             f"选法：{mark(dev['selection'])}。未建作答、错题或整题分。")
         self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.result_view.show()
+        self.set_picker_enabled(True)
+        self.set_stage("独立测评 4/4 · 复盘：只选第一步，未建作答记录。")
         self.status.setText("短练结束。")
 
     def change_method(self):
@@ -647,6 +696,8 @@ class MethodPanel(QWidget):
         self.solution_choice.setCurrentIndex(-1)
         self.begin_button.setText("提交短练")
         self.begin_button.setEnabled(not self.missing_images)
+        self.set_picker_enabled(False)
+        self.set_stage("教学练习 · 环节短练：只做这一步判断，不建作答/错题/整题分。")
         self.selection_row.show()
 
     def submit_short(self):
@@ -666,6 +717,8 @@ class MethodPanel(QWidget):
         self.result_view.markdown(f"**{verdict}**\n\n{result['explanation']}")
         self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.result_view.show()
+        self.set_picker_enabled(True)
+        self.set_stage("教学练习 · 短练复盘：解释已揭示，未建作答记录。")
         self.status.setText("短练完成，未建作答、错题或整题分。")
 
     def submit_selection_answer(self):
@@ -699,6 +752,8 @@ class MethodPanel(QWidget):
         self.result_view.markdown("\n\n".join(lines))
         self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.result_view.show()
+        self.set_picker_enabled(True)
+        self.set_stage("独立测评 4/4 · 复盘：辨型、选法、执行偏差分列。")
         self.status.setText("复盘完成：三阶段偏差分列，最终答对不抹除前两步偏差。")
 
     def back_to_study(self):

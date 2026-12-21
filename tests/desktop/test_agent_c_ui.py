@@ -114,3 +114,51 @@ class ModelFourTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TeachingAssessmentSeparationTests(unittest.TestCase):
+    """Round 2: mode/stage banners and entry-control locking."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_banners_and_locks(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        for name in ("knowledge", "schemas", "questions"):
+            shutil.copytree(ROOT / name, root / name,
+                            ignore=shutil.ignore_patterns(".obsidian", "private", ".trash"))
+        data = root / "test-data"
+        data.mkdir()
+        window = MainWindow(root, data)
+        self.addCleanup(window.close)
+        window.show()
+        self.assertTrue(QThreadPool.globalInstance().waitForDone(30000))
+        self.app.processEvents()
+        window.drafts.setChecked(True)
+        window.set_module("quantitative")
+
+        rec = window.recognition_panel
+        window.tabs.setCurrentWidget(rec)
+        self.assertIn("独立测评", rec.mode_banner.text())
+        rec.mode_choice.setCurrentIndex(1)
+        self.assertIn("暂缓公布", rec.mode_banner.text())
+        rec.mode_choice.setCurrentIndex(0)
+        rec.next_button.click()
+        self.app.processEvents()
+        if rec.face.isVisible():  # a prompt is active: mode switches lock
+            self.assertFalse(rec.mode_choice.isEnabled())
+            self.assertFalse(rec.preview_toggle.isEnabled())
+
+        method = window.method_panel
+        window.tabs.setCurrentWidget(method)
+        self.assertIn("教学练习", method.stage_banner.text())
+        self.assertIn("独立测评", method.stage_banner.text())
+        method.selection_button.click()
+        self.app.processEvents()
+        if method.session_stage == "recognition":
+            self.assertIn("独立测评 1/4", method.stage_banner.text())
+            self.assertFalse(method.selection_button.isEnabled())
+            self.assertFalse(method.start_button.isEnabled())
