@@ -125,6 +125,15 @@ def main(argv=None):
     init.add_argument("--output", type=Path, required=True)
     verify = acc_sub.add_parser("verify", help="校验记录完整性与结论一致")
     verify.add_argument("record", type=Path)
+    pub = subparsers.add_parser("publication", help="正式发布资格只读核查")
+    pub_sub = pub.add_subparsers(dest="pub_command", required=True)
+    pub_check = pub_sub.add_parser("check", help="按题族规格核发布条件")
+    pub_check.add_argument("--family", type=Path, required=True,
+                           help="题族规格 JSON（见 engineering/families/）")
+    pub_check.add_argument("--data-root", type=Path, required=True,
+                           help="正式资料根（只读，不改内容）")
+    pub_check.add_argument("--json", action="store_true",
+                           help="输出 xc-engineering-result-v1 JSON")
     args = parser.parse_args(argv)
     if args.command == "check":
         if args.profile == "matrix":
@@ -153,6 +162,9 @@ def main(argv=None):
         print(f"acceptance verify: {'PASS' if ok else 'FAIL'} {counts}")
         for problem in problems: print(" -", problem)
         return 0 if ok else 1
+    if args.command == "publication":
+        from engineering.publication import run as publication_run
+        return publication_run(args.family, args.data_root, args.json)
     return doctor(args.root, strict=args.strict)
 
 

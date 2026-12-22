@@ -21,6 +21,7 @@
 | `python -m engineering.cli doctor --strict` | 同上，WARN 也返回非零 |
 | `python -m engineering.cli acceptance init --baseline <sha> --date <YYYY-MM-DD> --output <记录.md>` | 按 Windows 清单 24 项生成全 NOT_RUN 实机验收记录模板 |
 | `python -m engineering.cli acceptance verify <记录.md>` | 校验记录完整性、状态合法与结论逐项一致（不推断实机结果） |
+| `python -m engineering.cli publication check --family engineering/families/vr-sen.json --data-root <正式根>` | 正式发布资格只读核查：题目/解析齐全、links、保留密封、draft 状态逐项 PASS/FAIL/NOT_RUN；人工七维审核恒 NOT_RUN，退出码 0=PASS、1=FAIL、3=NOT_RUN |
 | `python -m engineering.cli --root <隔离副本> check quick` | 对指定仓库根运行（默认本包所在仓库） |
 
 退出码：`0` 通过；`1` 必需检查失败（`check quick` 任一项失败、
