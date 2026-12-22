@@ -7,6 +7,18 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel,
 from .rich_text import RichText, read_raster
 
 
+def timing_text(timing):
+    """P0-05 split for display; unknown stays unknown, never zero-filled."""
+    if not timing or timing.get("timing_status") != "measured":
+        return "计时分列：未知（旧记录不倒推）"
+    parts = [f"有效 {timing['active_ms'] / 1000:.0f}s"]
+    if timing["paused_ms"]:
+        parts.append(f"暂停 {timing['paused_ms'] / 1000:.0f}s")
+    if timing["unavailable_ms"]:
+        parts.append(f"不可操作 {timing['unavailable_ms'] / 1000:.0f}s")
+    return "计时：" + " · ".join(parts) + "（暂停/不可操作不计入有效）"
+
+
 class RecognitionPanel(QWidget):
     def __init__(self, service, module, drafts, open_training):
         super().__init__()
@@ -143,7 +155,13 @@ class RecognitionPanel(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
+        self.service.mark_available()
         self.reload()
+
+    def hideEvent(self, event):
+        # Page away = face not operable: unavailable bucket, not paused.
+        self.service.mark_unavailable()
+        super().hideEvent(event)
 
     def reload(self):
         context = (self.module(), self.drafts(), self.preview_toggle.isChecked())
@@ -167,13 +185,31 @@ class RecognitionPanel(QWidget):
     def tick(self):
         if self.service.pending is None:
             self.clock.stop(); self.timer_label.setText(""); return
-        self.timer_label.setText(f"{self.service.elapsed_ms() / 1000:.0f}s" if self.timed_toggle.isChecked() else "")
+        if not self.timed_toggle.isChecked():
+            self.timer_label.setText(""); return
+        timing = self.service.timing()
+        label = f"有效 {timing['active_ms'] / 1000:.0f}s"
+        if timing["paused_ms"]:
+            label += f" · 暂停 {timing['paused_ms'] / 1000:.0f}s"
+        if timing["unavailable_ms"]:
+            label += f" · 不可操作 {timing['unavailable_ms'] / 1000:.0f}s"
+        self.timer_label.setText(label)
 
     def toggle_pause(self):
         if self.service.paused_at is None:
             self.service.pause(); self.pause_button.setText("继续")
+            # Paused = not operable: only resume stays available.
+            for widget in (self.judgment, self.skip_button,
+                           self.abandon_button, self.reveal_button, self.next_button):
+                widget.setEnabled(False)
+            self.mode_banner.setText("已暂停：有效计时停止，暂停时长单独记录、不计入有效用时。点「继续」恢复。")
         else:
             self.service.resume(); self.pause_button.setText("暂停")
+            for widget in (self.judgment, self.skip_button,
+                           self.abandon_button, self.reveal_button, self.next_button):
+                widget.setEnabled(True)
+            self.update_banner()
+        self.tick()
 
     def finish_without(self, outcome):
         record = self.service.skip() if outcome == "skipped" else self.service.abandon()
@@ -193,6 +229,7 @@ class RecognitionPanel(QWidget):
             w.hide()
         self.clock.stop(); self.timer_label.setText("")
         self.set_options_enabled(True)
+        self.update_banner()
         self.status.setText(message)
         self.next_button.setText("开始辨型")
 
@@ -214,7 +251,9 @@ class RecognitionPanel(QWidget):
             gaps = self.service.preview_gaps(self.module(), drafts=self.drafts())
             if gaps:
                 message += f" 另有 {len(gaps)} 题因分类/答案/材料缺口仅可查阅、不作判分。"
+            message += "可换模块，或先学模型再回来辨型。"
             self.show_idle(message)
+            self.mode_banner.setText("辨型 · 空池：本模块没有可判分的辨型题，未用缺口题充数。")
             return
         images = {}
         for identifier in prompt["assets"]:
@@ -230,7 +269,8 @@ class RecognitionPanel(QWidget):
             message += " 当前为待审核资料预览。"
         self.missing_images = any(image is None or image.isNull() for image in images.values())
         if self.missing_images:
-            message += " 部分附图不可用，请换一题。"
+            message += " 部分附图不可用，本题已阻止提交，请换一题。"
+            self.mode_banner.setText("附图缺失：本题不能正式判断，提交已禁用，换一题继续。")
         self.status.setText(message)
         self.face.markdown(prompt["body"], images=images)
         self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -306,7 +346,8 @@ class RecognitionPanel(QWidget):
         scoring = ("解题正确" if result["answer_correct"] else "解题错误") if result["answered"] else "解题未提交"
         draft = "（待审核，仅供预览）" if result["source_status"] != "published" else ""
         self.status.setText(f"{outcome}{draft}\n你的判断：{result['selected_title']}\n"
-                            f"参考主考点：{result['reference_title']}\n{scoring}")
+                            f"参考主考点：{result['reference_title']}\n{scoring}\n"
+                            f"{timing_text(result.get('timing'))}")
         self.next_button.setText("下一道辨型题")
         self.solve.setText("查看解题结果" if result["answered"] else
                            "继续解题" if result["attempt_id"] else "进入解题")

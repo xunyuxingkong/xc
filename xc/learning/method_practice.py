@@ -436,7 +436,7 @@ class IndependentSelectionService:
 
     # ---------- stage 1: recognition ----------
 
-    def start(self, question_id, *, drafts):
+    def start(self, question_id, *, drafts, unseen=False):
         from uuid import uuid4
 
         from .recognition import candidate_nodes, label_status, prompt as recognition_prompt
@@ -474,11 +474,11 @@ class IndependentSelectionService:
         import json as _json
         with self.training._connection() as conn:
             conn.execute("""INSERT INTO selection_sessions(id,question_id,question_revision,module,stage,
-                            candidate_nodes,candidate_strategies,reference_node_id)
-                            VALUES (?,?,?,?, 'recognition',?,?,?)""",
+                            candidate_nodes,candidate_strategies,reference_node_id,unseen)
+                            VALUES (?,?,?,?, 'recognition',?,?,?,?)""",
                          (session_id, question_id, question.get("revision", 1), module,
                           _json.dumps(candidates, ensure_ascii=False),
-                          _json.dumps(options, ensure_ascii=False), reference["id"]))
+                          _json.dumps(options, ensure_ascii=False), reference["id"], int(bool(unseen))))
         self._stage_timers[session_id] = StageTimer()
         # P0-06: presenting the face is exposure, persisted across entries.
         self.training.record_exposure(question_id, revision=question.get("revision", 1),
@@ -507,7 +507,7 @@ class IndependentSelectionService:
             if not self._links(question["id"], question.get("revision", 1), drafts=drafts):
                 continue
             try:
-                return self.start(question["id"], drafts=drafts)
+                return self.start(question["id"], drafts=drafts, unseen=unseen_only)
             except ValueError:
                 continue
         return None

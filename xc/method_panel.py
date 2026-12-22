@@ -2,11 +2,13 @@
 import sqlite3
 from time import monotonic
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QRadioButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from .learning.method_comparison import comparison_markdown
+from .learning.timing import StageTimer
+from .recognition_panel import timing_text
 from .rich_text import RichText, read_raster
 
 NO_STRATEGY = "不套用套路（按常规解法）"
@@ -36,6 +38,10 @@ class MethodPanel(QWidget):
         self.missing_images = False
         self.started = 0
         self.picker_locked = False
+        self.unseen_session = False
+        self.empty_kind = None
+        self.teach_timer = None  # P0-05 split for same-method practice
+        self.paused = False
 
         self.status = QLabel("选择一条套路，开始同法练习。")
         self.status.setObjectName("PageLead")
@@ -150,7 +156,16 @@ class MethodPanel(QWidget):
         self.next_button = QPushButton("下一题")
         self.next_button.clicked.connect(self.next_question)
         self.next_button.hide()
+        self.pause_button = QPushButton("暂停")
+        self.pause_button.clicked.connect(self.toggle_pause)
+        self.pause_button.hide()
+        self.timer_label = QLabel("")
+        self.timer_label.setObjectName("Clock")
+        self.clock = QTimer(self)
+        self.clock.timeout.connect(self.tick)
         footer = QHBoxLayout()
+        footer.addWidget(self.pause_button)
+        footer.addWidget(self.timer_label)
         footer.addWidget(self.next_button)
         footer.addWidget(self.back_button)
         footer.addStretch()
@@ -195,17 +210,124 @@ class MethodPanel(QWidget):
     def set_stage(self, text):
         self.stage_banner.setText(text)
 
+    # ---------- P0-05 pause / unavailable wiring ----------
+
+    def _timing_id(self):
+        return self.session_id or self.short_id
+
+    def _timing_snapshot(self):
+        if self.teach_timer is not None:
+            return self.teach_timer.snapshot()
+        timing_id = self._timing_id()
+        if timing_id and self.selection is not None:
+            return self.selection.stage_timing(timing_id)
+        return None
+
+    def tick(self):
+        timing = self._timing_snapshot()
+        if not timing or timing.get("timing_status") != "measured":
+            self.timer_label.setText("")
+            return
+        label = f"有效 {timing['active_ms'] / 1000:.0f}s"
+        if timing["paused_ms"]:
+            label += f" · 暂停 {timing['paused_ms'] / 1000:.0f}s"
+        if timing["unavailable_ms"]:
+            label += f" · 不可操作 {timing['unavailable_ms'] / 1000:.0f}s"
+        self.timer_label.setText(label)
+
+    def _set_operable(self, enabled):
+        for widget in (self.selection_row, self.answer_box, self.answer_row,
+                       self.finish_short_button, self.no_feedback_button,
+                       self.next_button):
+            widget.setEnabled(enabled)
+
+    def toggle_pause(self):
+        timing_id = self._timing_id()
+        if self.teach_timer is None and not timing_id:
+            return
+        self.paused = not self.paused
+        if self.teach_timer is not None:
+            self.teach_timer.pause() if self.paused else self.teach_timer.resume()
+        elif self.selection is not None:
+            (self.selection.pause_timing if self.paused
+             else self.selection.resume_timing)(timing_id)
+        self.pause_button.setText("继续" if self.paused else "暂停")
+        self._set_operable(not self.paused)
+        if self.paused:
+            self._stage_before_pause = self.stage_banner.text()
+            self.set_stage("已暂停：有效计时停止，暂停时长单独记录、不计入有效用时。点「继续」恢复。")
+        else:
+            self.set_stage(getattr(self, "_stage_before_pause", self.stage_banner.text()))
+        self.tick()
+
+    def _mark_unavailable(self):
+        if self.teach_timer is not None:
+            self.teach_timer.mark_unavailable()
+        timing_id = self._timing_id()
+        if timing_id and self.selection is not None:
+            self.selection.mark_unavailable(timing_id)
+
+    def _mark_available(self):
+        if self.teach_timer is not None:
+            self.teach_timer.mark_available()
+        timing_id = self._timing_id()
+        if timing_id and self.selection is not None:
+            self.selection.mark_available(timing_id)
+
+    def assess_name(self):
+        return "未见复测" if self.unseen_session else "独立测评"
+
+    def show_empty(self, kind):
+        # Empty pool is a state, not an error: say what the pool requires,
+        # that nothing was substituted, and what can be done instead.
+        # The service returns no reason code, so causes are listed as
+        # possibilities, never asserted.
+        self.show_idle("")
+        self.empty_kind = kind
+        drafts_hint = ("" if self.drafts() else
+                       "当前未开启「查看待审核内容」，已标注样例不在池内。")
+        if kind == "unseen":
+            self.set_stage("未见复测 · 空池：没有从未呈现过的合格题族，未用已见题充数。")
+            self.status.setText(
+                "本模块暂无未见合格题。合格需同时满足：已审核标签、可判分、"
+                "有已核策略关系，且题族从未呈现过。" + drafts_hint +
+                "可换模块，或先做教学练习/短练；补齐新题族后这里会自动有题。")
+        elif kind == "selection":
+            self.set_stage("独立测评 · 空池：没有可独立选法的题，未降级为教学练习。")
+            self.status.setText(
+                "本模块暂无可独立选法的题（需已审核标签、可判分与已核策略关系）。"
+                + drafts_hint + "可换模块，或先做教学练习/环节短练。")
+        elif kind == "short":
+            self.set_stage("教学练习 · 短练空池：该环节暂无合格题。")
+            self.status.setText(
+                "本模块暂无可做该短练的题（需已审核标签与策略关系）。"
+                + drafts_hint + "可换一种短练、换模块，或先学模型。")
+        elif kind == "practice":
+            self.set_stage("教学练习 · 空池：这条套路暂时没有可练的题目。")
+            self.status.setText(
+                "这条套路暂时没有可练的题目，未用其他套路的题替代。"
+                + drafts_hint + "可换一条套路或换模块。")
+
     def set_picker_enabled(self, enabled):
         # Entry controls lock during an active question/session so a stray
         # click cannot discard independent-assessment state.
         self.picker_locked = not enabled
         for widget in (self.strategy_choice, self.start_button,
-                       self.selection_button, self.short_choice, self.short_button):
+                       self.selection_button, self.unseen_button,
+                       self.short_choice, self.short_button):
             widget.setEnabled(enabled)
+        if enabled and not self.strategy_choice.count():
+            self.start_button.setEnabled(False)
 
     def showEvent(self, event):
         super().showEvent(event)
+        self._mark_available()
         self.reload()
+
+    def hideEvent(self, event):
+        # Page away = face not operable: unavailable bucket, not paused.
+        self._mark_unavailable()
+        super().hideEvent(event)
 
     def reload(self):
         context = (self.module(), self.drafts())
@@ -241,6 +363,8 @@ class MethodPanel(QWidget):
             return
         self.strategy_choice.setPlaceholderText("本模块暂无套路")
         self.start_button.setEnabled(False)
+        if self.empty_kind:
+            return
         message = "本模块还没有经过验证的套路练习。"
         if not self.drafts():
             message += "可开启「查看待审核内容」，体验已标注的原创样例。"
@@ -270,7 +394,15 @@ class MethodPanel(QWidget):
         self.extra.hide()
         self.back_button.hide()
         self.next_button.hide()
+        self.teach_timer = None
+        self.paused = False
+        self.pause_button.setText("暂停")
+        self.pause_button.hide()
+        self.clock.stop()
+        self.timer_label.setText("")
+        self._set_operable(True)
         self.set_picker_enabled(True)
+        self.empty_kind = None
         self.set_stage("教学练习可看提示与解析；独立测评在提交前隐藏推荐，反馈可延迟到复盘。")
         self.status.setText(message)
 
@@ -287,7 +419,7 @@ class MethodPanel(QWidget):
             self.show_idle(f"暂时无法读取同法练习题：{error}")
             return
         if view is None:
-            self.show_idle("这条套路暂时没有可练的题目。")
+            self.show_empty("practice")
             return
         self.show_question(view)
 
@@ -326,7 +458,8 @@ class MethodPanel(QWidget):
         self.selection_row.show()
         self.begin_button.setEnabled(not self.missing_images)
         self.set_picker_enabled(False)
-        self.set_stage("教学练习 · 同法练习：先选解法再作答，提示会记录，解析在提交后。")
+        self.set_stage("教学练习 · 同法练习：先选解法再作答，提示会记录，解析在提交后。"
+                       + ("附图缺失，本题已阻止开始作答。" if self.missing_images else ""))
         self.next_button.setText("换一题")
         self.next_button.show()
 
@@ -368,6 +501,9 @@ class MethodPanel(QWidget):
         self.attempt = attempt_id
         self.hints = list(hints)
         self.started = monotonic()
+        self.teach_timer = StageTimer()
+        self.pause_button.show()
+        self.clock.start(500)
         self.selection_row.hide()
         self.build_answers()
         self.render_hints()
@@ -458,9 +594,11 @@ class MethodPanel(QWidget):
             self.status.setText("请先作答。")
             return
         try:
+            timing = self.teach_timer.snapshot() if self.teach_timer else None
             result = self.service.submit_answer(
-                self.attempt, answer, int((monotonic() - self.started) * 1000),
-                drafts=self.drafts())
+                self.attempt, answer,
+                timing["active_ms"] if timing else int((monotonic() - self.started) * 1000),
+                drafts=self.drafts(), timing=timing)
         except ERRORS as error:
             self.status.setText(f"无法提交：{error}")
             return
@@ -512,6 +650,8 @@ class MethodPanel(QWidget):
         self.next_button.setText("下一题")
         self.next_button.show()
         self.set_picker_enabled(True)
+        self.pause_button.hide()
+        self.clock.stop()
         self.set_stage("教学练习 · 复盘：解析、反例与变式已揭示。")
         self.status.setText("已提交。解析、反例与变式见下。")
 
@@ -527,10 +667,10 @@ class MethodPanel(QWidget):
             self.show_idle(f"暂时无法开始独立选法：{error}")
             return
         if view is None:
-            self.show_idle("本模块暂无未见合格题（已见题族不回退普通练习）。" if unseen_only
-                           else "本模块暂无可独立选法的题（需已审核标签与策略关系）。")
+            self.show_empty("unseen" if unseen_only else "selection")
             return
         self.show_idle("先辨型：选择模型并写依据，推荐尚未揭示。")
+        self.unseen_session = unseen_only
         self.session_id = view["session_id"]
         self.session_stage = "recognition"
         self.view = {"question": self.selection.repo.get("question", view["question_id"],
@@ -545,7 +685,10 @@ class MethodPanel(QWidget):
         self.begin_button.setText("提交辨型")
         self.begin_button.setEnabled(not self.missing_images)
         self.set_picker_enabled(False)
-        self.set_stage("独立测评 1/4 · 辨型：目标标签与推荐隐藏，先写信号与条件。")
+        self.pause_button.show()
+        self.clock.start(500)
+        self.set_stage(f"{self.assess_name()} 1/4 · 辨型：目标标签与推荐隐藏，先写信号与条件。"
+                       + ("附图缺失，本题已阻止提交。" if self.missing_images else ""))
         self.selection_row.show()
 
     def advance_selection(self):
@@ -567,7 +710,7 @@ class MethodPanel(QWidget):
                 self.solution_choice.setCurrentIndex(-1)
                 self.rationale.clear()
                 self.begin_button.setText("提交选法")
-                self.set_stage("独立测评 2/4 · 选法：辨型正误延迟到复盘，推荐仍未揭示。")
+                self.set_stage(f"{self.assess_name()} 2/4 · 选法：辨型正误延迟到复盘，推荐仍未揭示。")
                 self.status.setText("已记录辨型（正误延迟到复盘）。现在选第一步及依据，推荐仍未揭示。")
             elif self.session_stage == "selection":
                 result = self.selection.submit_selection(
@@ -590,7 +733,7 @@ class MethodPanel(QWidget):
                 self.begin_button.setText("查看选法反馈")
                 self.finish_short_button.show()
                 self.no_feedback_button.show()
-                self.set_stage("独立测评 3/4 · 反馈选择：不看反馈作答记为独立，看反馈后记为提示后。")
+                self.set_stage(f"{self.assess_name()} 3/4 · 反馈选择：不看反馈作答记为独立，看反馈后记为提示后。")
                 self.status.setText("选法已记录。可不看反馈直接作答（独立），"
                                     "查看反馈后作答（提示后），或只选第一步结束。")
         except ERRORS as error:
@@ -616,7 +759,7 @@ class MethodPanel(QWidget):
         self.solution_choice.setCurrentIndex(-1)
         self.begin_button.setText("换法并记录理由")
         self.selection_row.show()
-        self.set_stage("独立测评 3/4 · 作答（提示后）：已看选法反馈，换法须记录理由。")
+        self.set_stage(f"{self.assess_name()} 3/4 · 作答（提示后）：已看选法反馈，换法须记录理由。")
         self.status.setText("作答中（已看选法反馈，记为提示后）。换法请选新第一步并写理由。")
 
     def begin_solving_without_feedback(self):
@@ -640,7 +783,7 @@ class MethodPanel(QWidget):
         self.solution_choice.setCurrentIndex(-1)
         self.begin_button.setText("换法并记录理由")
         self.selection_row.show()
-        self.set_stage("独立测评 3/4 · 作答（独立）：未看反馈；看提示将记为提示后。")
+        self.set_stage(f"{self.assess_name()} 3/4 · 作答（独立）：未看反馈；看提示将记为提示后。")
         self.status.setText("作答中（未看选法反馈，独立作答）。换法请选新第一步并写理由。")
 
     def finish_selection_only(self):
@@ -657,13 +800,20 @@ class MethodPanel(QWidget):
         dev = review["deviations"]
         def mark(value):
             return "未知" if value is None else ("有偏差" if value else "无偏差")
+        timing = review.get("timing") or {}
+        timing_lines = "".join(
+            f"\n\n{name}{timing_text(timing[key])}"
+            for name, key in (("辨型", "recognition"), ("选法", "selection"))
+            if key in timing)
         self.result_view.markdown(
             f"**只选第一步短练完成**\n\n辨型：{mark(dev['recognition'])}；"
-            f"选法：{mark(dev['selection'])}。未建作答、错题或整题分。")
+            f"选法：{mark(dev['selection'])}。未建作答、错题或整题分。{timing_lines}")
         self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.result_view.show()
         self.set_picker_enabled(True)
-        self.set_stage("独立测评 4/4 · 复盘：只选第一步，未建作答记录。")
+        self.pause_button.hide()
+        self.clock.stop()
+        self.set_stage(f"{self.assess_name()} 4/4 · 复盘：只选第一步，未建作答记录。")
         self.status.setText("短练结束。")
 
     def change_method(self):
@@ -690,7 +840,7 @@ class MethodPanel(QWidget):
             self.show_idle(f"暂时无法开始短练：{error}")
             return
         if view is None:
-            self.show_idle("本模块暂无可做该短练的题（需已审核标签与策略关系）。")
+            self.show_empty("short")
             return
         self.show_idle("短练：只做这一步判断，提交后解释，不建作答记录。")
         self.short_id = view["short_id"]
@@ -704,7 +854,10 @@ class MethodPanel(QWidget):
         self.begin_button.setText("提交短练")
         self.begin_button.setEnabled(not self.missing_images)
         self.set_picker_enabled(False)
-        self.set_stage("教学练习 · 环节短练：只做这一步判断，不建作答/错题/整题分。")
+        self.pause_button.show()
+        self.clock.start(500)
+        self.set_stage("教学练习 · 环节短练：只做这一步判断，不建作答/错题/整题分。"
+                       + ("附图缺失，本题已阻止提交。" if self.missing_images else ""))
         self.selection_row.show()
 
     def submit_short(self):
@@ -721,10 +874,13 @@ class MethodPanel(QWidget):
         self.short_id = None
         self.selection_row.hide()
         verdict = {True: "判断成立", False: "判断不成立", None: "未核实，不判对错"}[result["correct"]]
-        self.result_view.markdown(f"**{verdict}**\n\n{result['explanation']}")
+        self.result_view.markdown(f"**{verdict}**\n\n{result['explanation']}\n\n"
+                                  f"{timing_text(result.get('timing'))}")
         self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.result_view.show()
         self.set_picker_enabled(True)
+        self.pause_button.hide()
+        self.clock.stop()
         self.set_stage("教学练习 · 短练复盘：解释已揭示，未建作答记录。")
         self.status.setText("短练完成，未建作答、错题或整题分。")
 
@@ -735,8 +891,7 @@ class MethodPanel(QWidget):
             return
         try:
             review = self.selection.submit_answer(
-                self.session_id, answer, int((monotonic() - self.started) * 1000),
-                drafts=self.drafts())
+                self.session_id, answer, 0, drafts=self.drafts())
         except ERRORS as error:
             self.status.setText(f"无法提交：{error}")
             return
@@ -756,11 +911,18 @@ class MethodPanel(QWidget):
                  + ("（已换法）" if review["method_changed"] else "")
                  + (f"；换法理由：{review['change_reason']}" if review.get("change_reason") else ""),
                  f"效率：{review['efficiency_note']}"]
+        timing = review.get("timing") or {}
+        for stage_name, key in (("辨型", "recognition"), ("选法", "selection"),
+                                ("作答", "solving")):
+            if key in timing:
+                lines.append(f"{stage_name}{timing_text(timing[key])}")
         self.result_view.markdown("\n\n".join(lines))
         self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.result_view.show()
         self.set_picker_enabled(True)
-        self.set_stage("独立测评 4/4 · 复盘：辨型、选法、执行偏差分列。")
+        self.pause_button.hide()
+        self.clock.stop()
+        self.set_stage(f"{self.assess_name()} 4/4 · 复盘：辨型、选法、执行偏差分列。")
         self.status.setText("复盘完成：三阶段偏差分列，最终答对不抹除前两步偏差。")
 
     def back_to_study(self):

@@ -354,6 +354,118 @@ class LearningAnalytics:
                 "skipped": sum(item["skipped"] for item in result),
                 "sample": _sample(sum(item["answered"] for item in result))}
 
+
+    # ---------- S3 个人五问：证据不足一律待评估 ----------
+
+    def five_questions(self, *, module=None, drafts=False):
+        """Personal capability five questions, each judged on its own evidence.
+
+        认得出 / 漏条件 / 选法 / 时间 / 未见. Every question carries its own
+        sample and denominator; below MIN_SAMPLE (or with no identifiable
+        records) the status is 待评估 and no rate/conclusion is invented.
+        Rates describe recorded behaviour only, never mastery or speed rank.
+        """
+        def keep(status):
+            return drafts or status == "published"
+
+        with self.training._connection() as conn:
+            rec = [dict(r) for r in conn.execute("SELECT * FROM recognition_events")]
+            sel_cols = {r[1] for r in conn.execute("PRAGMA table_info(selection_sessions)")}
+            sel = [dict(r) for r in conn.execute("SELECT * FROM selection_sessions")]
+            short = [dict(r) for r in conn.execute(
+                "SELECT * FROM short_practice_sessions WHERE stage IN ('submitted','revealed')")]
+            attempts = [dict(r) for r in conn.execute(
+                "SELECT a.*,c.hint_count,c.independent_answer FROM attempts a "
+                "LEFT JOIN attempt_context c ON c.attempt_id=a.id "
+                "WHERE a.submitted_at IS NOT NULL")]
+        if module:
+            rec = [r for r in rec if r["module"] == module]
+            sel = [r for r in sel if r["module"] == module]
+            short = [r for r in short if r["module"] == module]
+            attempts = [r for r in attempts
+                        if json.loads(r["snapshot"]).get("module") == module]
+        rec = [r for r in rec if keep(r["source_status"])]
+        # Selection/short rows carry no source status; drafts gate applies to
+        # recognition/attempts only, stated in each evidence note.
+        attempts = [r for r in attempts if keep(json.loads(r["snapshot"]).get("status"))]
+
+        def item(key, question, total, evidence, conclusion):
+            sufficient = total >= MIN_SAMPLE
+            return {"key": key, "question": question,
+                    "status": "可评估" if sufficient else "待评估",
+                    "sample": _sample(total), "evidence": evidence,
+                    "conclusion": conclusion if sufficient else None}
+
+        # Q1 认得出：辨型事件（预览不落库，天然排除）
+        q1_total = len(rec)
+        q1_correct = sum(int(r["correct"]) for r in rec)
+        q1 = item("recognition", "能否认出这类题？", q1_total,
+                  {"events": q1_total, "correct": q1_correct,
+                   "accuracy": _rate(q1_correct, q1_total) if q1_total >= MIN_SAMPLE else None,
+                   "distinct_questions": len({r["question_id"] for r in rec})},
+                  f"辨型 {q1_correct}/{q1_total} 认对（仅已记录事件，不等于掌握）")
+
+        # Q2 漏条件：只核条件/只拒绝误用短练 + 选法被核为不适用
+        cond = [r for r in short if r["kind"] in ("conditions", "reject_misuse")
+                and r["correct"] is not None]
+        rejected_sel = [r for r in sel if r["selection_status"] == "rejected"]
+        judged_sel = [r for r in sel if r["selection_correct"] is not None]
+        q2_total = len(cond)
+        q2_correct = sum(int(r["correct"]) for r in cond)
+        q2 = item("conditions", "是否漏核必要条件？", q2_total,
+                  {"short_drills": q2_total, "short_correct": q2_correct,
+                   "short_accuracy": _rate(q2_correct, q2_total) if q2_total >= MIN_SAMPLE else None,
+                   "selection_rejected": len(rejected_sel),
+                   "selection_judged": len(judged_sel)},
+                  f"核条件/拒误用短练 {q2_correct}/{q2_total} 对；"
+                  f"选法被核不适用 {len(rejected_sel)}/{len(judged_sel)}")
+
+        # Q3 选法：已核判定分母，未核/争议不判错
+        q3_total = len(judged_sel)
+        q3_correct = sum(int(r["selection_correct"]) for r in judged_sel)
+        switched = [r for r in sel if r["initial_strategy_id"] and r["actual_strategy_id"]
+                    and r["initial_strategy_id"] != r["actual_strategy_id"]]
+        q3 = item("selection", "选法是否合理？", q3_total,
+                  {"judged": q3_total, "accepted": q3_correct,
+                   "accepted_rate": _rate(q3_correct, q3_total) if q3_total >= MIN_SAMPLE else None,
+                   "unverified": sum(1 for r in sel if r["selection_status"] == "unverified"),
+                   "switched": len(switched)},
+                  f"已核选法 {q3_correct}/{q3_total} 适用（未核不判错，不排个人快慢）")
+
+        # Q4 时间：三阶段 active 中位，缺测不填零；样本=有分列的阶段数
+        stages = {}
+        for name, values in (
+                ("recognition", [r["active_ms"] for r in rec if r["active_ms"] is not None]),
+                ("selection", [r["selection_active_ms"] for r in sel
+                               if r.get("selection_active_ms") is not None]),
+                ("solving", [r["active_ms"] for r in attempts if r["active_ms"] is not None])):
+            stages[name] = _timing(values)
+        q4_total = sum(v["sample"] for v in stages.values())
+        slowest = max((v["median_ms"] or 0, k) for k, v in stages.items())[1] if q4_total else None
+        q4 = item("timing", "时间主要耗在哪一环？", q4_total,
+                  {"stages": stages, "slowest_stage_by_median": slowest if q4_total >= MIN_SAMPLE else None,
+                   "paused_ms_total": sum(r["paused_ms"] or 0 for r in rec + attempts),
+                   "note": "仅 active 分列；旧记录 NULL 为未知，不填零"},
+                  f"中位耗时最长环节：{slowest}（暂停已分列，不计入有效）")
+
+        # Q5 未见：仅 unseen=1 且已完成作答；旧记录 NULL 不倒推
+        unseen = [r for r in sel if r.get("unseen") == 1 and r["answer_correct"] is not None] \
+            if "unseen" in sel_cols else []
+        q5_total = len(unseen)
+        q5_correct = sum(int(r["answer_correct"]) for r in unseen)
+        q5 = item("unseen", "换一道陌生题还能否做对？", q5_total,
+                  {"unseen_completed": q5_total, "correct": q5_correct,
+                   "accuracy": _rate(q5_correct, q5_total) if q5_total >= MIN_SAMPLE else None,
+                   "legacy_unknown_sessions": sum(1 for r in sel if r.get("unseen") is None)},
+                  f"未见复测 {q5_correct}/{q5_total} 答对（曝光/同族已排除）")
+
+        items = [q1, q2, q3, q4, q5]
+        return {"items": items,
+                "assessable": sum(1 for i in items if i["status"] == "可评估"),
+                "pending": sum(1 for i in items if i["status"] == "待评估"),
+                "filters": dict(module=module, drafts=drafts),
+                "note": "每问独立样本与分母；不足待评估，不用全部正确率代替模型掌握，不宣称个人最快。"}
+
     # ---------- 可解释的学习建议 ----------
 
     def suggestions(self, *, module=None, drafts=False):

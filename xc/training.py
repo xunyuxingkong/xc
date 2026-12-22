@@ -202,6 +202,7 @@ class TrainingService:
                     selection_active_ms INTEGER CHECK(selection_active_ms >= 0),
                     selection_paused_ms INTEGER CHECK(selection_paused_ms >= 0),
                     selection_unavailable_ms INTEGER CHECK(selection_unavailable_ms >= 0),
+                    unseen INTEGER CHECK(unseen IN (0,1)),
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
@@ -256,6 +257,11 @@ class TrainingService:
                    f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('selection_session',1,{quoted_backup});"
                    f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('short_practice',1,{quoted_backup});")
             conn.executescript(script.replace('-- MIGRATION_LOG', log))
+            # S3: unseen marker on selection sessions; NULL = legacy unknown,
+            # never inferred as unseen for the fifth personal question.
+            sel_cols = {row[1] for row in conn.execute("PRAGMA table_info(selection_sessions)")}
+            if "unseen" not in sel_cols:
+                conn.execute("ALTER TABLE selection_sessions ADD COLUMN unseen INTEGER CHECK(unseen IN (0,1))")
             columns = {row[1] for row in conn.execute("PRAGMA table_info(question_exposures)")}
             if "family_key" not in columns:
                 conn.execute("ALTER TABLE question_exposures ADD COLUMN family_key TEXT")
