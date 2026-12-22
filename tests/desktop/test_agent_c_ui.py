@@ -287,3 +287,38 @@ class PauseWiringTests(unittest.TestCase):
         self.assertTrue(panel.selection_row.isEnabled())
         self.assertIn("1/4", panel.stage_banner.text())
         self.assertEqual(calls, [("pause", "S1"), ("resume", "S1")])
+
+
+class FiveQuestionsCardTests(unittest.TestCase):
+    """S3: five-question cards show pending state without inventing rates."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_five_cards_pending_on_empty_evidence(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        for name in ("knowledge", "schemas", "questions"):
+            shutil.copytree(ROOT / name, root / name,
+                            ignore=shutil.ignore_patterns(".obsidian", "private", ".trash"))
+        data = root / "test-data"
+        data.mkdir()
+        window = MainWindow(root, data)
+        self.addCleanup(window.close)
+        window.show()
+        self.assertTrue(QThreadPool.globalInstance().waitForDone(30000))
+        self.app.processEvents()
+        window.set_module("quantitative")
+        window.tabs.setCurrentWidget(window.learning)
+        window.learning.tabs.setCurrentWidget(window.learning.summary_page)
+        self.app.processEvents()
+        cards = window.learning.five_cards
+        self.assertEqual(len(cards), 5)
+        for key, (question, status, detail) in cards.items():
+            self.assertTrue(question.text(), key)
+            self.assertIn("待评估", status.text(), key)
+            self.assertIn("样本 0/5", status.text(), key)
+            self.assertIn("下一步", detail.text(), key)
+        self.assertIn("可评估 0/5", window.learning.analytics_view.toPlainText())

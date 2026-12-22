@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout,
     QInputDialog, QLabel, QLineEdit,
     QDateEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
-    QTabWidget, QTextEdit, QVBoxLayout, QWidget,
+    QFrame, QTabWidget, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from scripts.catalog import MODULES
@@ -133,6 +133,35 @@ class LearningPanel(QWidget):
         date_filters.addStretch()
         summary_layout.addLayout(date_filters)
         summary_layout.addWidget(self.stats)
+        five_title = QLabel("个人能力五问（每问独立样本，不足 5 条待评估，不用总正确率代替）")
+        five_title.setObjectName("SectionTitle")
+        summary_layout.addWidget(five_title)
+        self.five_cards = {}
+        five_grid = QGridLayout()
+        five_grid.setSpacing(10)
+        for index, key in enumerate(
+                ("recognition", "conditions", "selection", "timing", "unseen")):
+            card = QFrame()
+            card.setObjectName("Card")
+            box = QVBoxLayout(card)
+            box.setContentsMargins(14, 10, 14, 10)
+            box.setSpacing(4)
+            question = QLabel("")
+            question.setObjectName("SectionTitle")
+            question.setWordWrap(True)
+            status = QLabel("")
+            status.setObjectName("Caption")
+            status.setWordWrap(True)
+            detail = QLabel("")
+            detail.setObjectName("Caption")
+            detail.setWordWrap(True)
+            box.addWidget(question)
+            box.addWidget(status)
+            box.addWidget(detail)
+            box.addStretch()
+            five_grid.addWidget(card, index // 3, index % 3)
+            self.five_cards[key] = (question, status, detail)
+        summary_layout.addLayout(five_grid)
         self.analytics_view = QTextEdit()
         self.analytics_view.setReadOnly(True)
         self.analytics_view.setObjectName("Caption")
@@ -343,6 +372,28 @@ class LearningPanel(QWidget):
             return f"样本 {sample['total']}"
         return f"缺数据（样本 {sample['total']} < {sample['minimum']}）"
 
+    FIVE_NEXT = {
+        "recognition": "下一步：快速辨型，先写信号与条件再选标签。",
+        "conditions": "下一步：环节短练选「只核条件 / 只拒绝误用」。",
+        "selection": "下一步：独立选法，先选第一步再看反馈。",
+        "timing": "下一步：完成带分列计时的辨型/选法/作答。",
+        "unseen": "下一步：未见复测，陌生题独立做完。",
+    }
+
+    def _refresh_five(self, module, drafts):
+        five = self.analytics.five_questions(module=module, drafts=drafts)
+        for item in five["items"]:
+            question, status, detail = self.five_cards[item["key"]]
+            question.setText(item["question"])
+            sample = item["sample"]
+            if item["status"] == "可评估":
+                status.setText(f"可评估 · 样本 {sample['total']}")
+                detail.setText(item["conclusion"] or "")
+            else:
+                status.setText(f"待评估 · 样本 {sample['total']}/{sample['minimum']}")
+                detail.setText("证据不足，不下结论。" + self.FIVE_NEXT[item["key"]])
+        return five
+
     def refresh_analytics(self):
         """Render the D3-04 view from one consistent read of saved events."""
         module, drafts = self.module(), self.drafts()
@@ -354,11 +405,14 @@ class LearningPanel(QWidget):
             reasons = self.analytics.reason_stats(module=module, drafts=drafts)
             drills = self.analytics.drill_stats(module=module)
             advice = self.analytics.suggestions(module=module, drafts=drafts)
+            five = self._refresh_five(module, drafts)
         except (sqlite3.Error, ValueError, KeyError) as exc:
             self.analytics_view.setPlainText(f"统计读取失败：{exc}")
             return
 
         lines = [f"口径：{'草稿与正式' if drafts else '仅正式'} · 索引修订 {frequency['index_revision']}"]
+        lines.append(f"【个人能力五问】可评估 {five['assessable']}/5 · 待评估 {five['pending']}/5"
+                     "（详见上方五问卡；每问独立分母）")
         lines.append("【考频：已核验卷位，题次与独立题分开】")
         lines.append(f"已找到 {frequency['papers']} 卷 · 题次 {frequency['slots']} · 独立题 {frequency['questions']} · "
                      f"未分类 {frequency['unclassified_slots']} · "
