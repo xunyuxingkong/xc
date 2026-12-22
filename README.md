@@ -12,6 +12,7 @@
 - [平台后续实现与改造步骤](docs/roadmap/xc_implementation_v5.1.md) 按 S0～S4 推进首页入口、模型卡、短练、同法迁移和个人比较，给出 LRN 验收用例。
 - [真题数据基础建设](docs/roadmap/xc_exam_data_v5.1.md) 说明批量接入、增量更新、核验和恢复。
 - [AGENTS.md](AGENTS.md) 约定 A/B/C 职责与分项验收。设计版本与数据契约分别管理，当前基线为 G1-D1-R6。
+- [文档索引](docs/index.md) 为唯一文档索引；[GOALS.md](GOALS.md) 长期目标，[ARCHITECTURE.md](ARCHITECTURE.md) 架构总览，[项目状态](docs/context/PROJECT_STATE.md) 当前状态。
 
 ### v5.2.1 执行入口
 
