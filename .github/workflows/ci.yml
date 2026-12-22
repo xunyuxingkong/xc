@@ -6,8 +6,8 @@ name: XC software regression
 # Obsidian GUI are NOT covered here and are reported separately by humans.
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    - cron: '0 19 * * *'
   pull_request:
     branches: [main]
   workflow_dispatch:
