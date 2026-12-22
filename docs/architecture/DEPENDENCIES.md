@@ -2,8 +2,8 @@
 
 > 负责：Agent A。允许和禁止的依赖方向、存量例外。
 > 检查方法与例外登记见
-> [ARCHITECTURE_RULES](../standards/ARCHITECTURE_RULES.md)（检查器待建，
-> 现以代码评审与行为回归为准）。
+> [ARCHITECTURE_RULES](../standards/ARCHITECTURE_RULES.md)（检查器
+> `python -m engineering.cli check architecture` 已落地）。
 
 ## 允许
 
@@ -22,6 +22,6 @@
 
 ## 存量例外
 
-- 尚未按实际导入图建立基线（方案 S1.8）；存量问题先记录于
+- 已按实际导入图建立基线（方案 S1.8）：6 个 learning UI 相邻模块用 Qt 为存量例外并分列报告；其余存量问题记录于
   [TECH_DEBT](../governance/TECH_DEBT.md)，不随检查自动刷新基线
   以消除失败。新增违规与存量问题分列报告。

@@ -15,6 +15,8 @@
 | 入口 | 作用 |
 |---|---|
 | `python -m engineering.cli check quick` | 依次运行 `scripts/validate.py` 与现行契约快照 verify，逐项打印 PASS/FAIL |
+| `python -m engineering.cli check matrix` | XC-H01~H10 专项回归矩阵，逐场景映射现有产品测试并报 PASS/FAIL/NOT_RUN |
+| `python -m engineering.cli check architecture` | 静态导入图依赖检查（服务层 Qt/面板反向依赖、工程层导入业务、循环依赖），存量例外分列 |
 | `python -m engineering.cli doctor` | 报告解释器、依赖（PyYAML/jsonschema 必需，PySide6 桌面可选）、外部工具（git/xournalpp 可选）与仓库路径 |
 | `python -m engineering.cli doctor --strict` | 同上，WARN 也返回非零 |
 | `python -m engineering.cli --root <隔离副本> check quick` | 对指定仓库根运行（默认本包所在仓库） |

@@ -112,13 +112,19 @@ def main(argv=None):
                         help="仓库根目录（默认本包所在仓库；隔离副本检查时指定）")
     subparsers = parser.add_subparsers(dest="command", required=True)
     check = subparsers.add_parser("check", help="运行检查组")
-    check.add_argument("profile", choices=("quick",),
-                       help="quick = validate + 现行契约快照")
+    check.add_argument("profile", choices=("quick", "matrix", "architecture"),
+                       help="quick=validate+契约；matrix=XC-H01~H10；architecture=依赖检查")
     doctor_parser = subparsers.add_parser("doctor", help="环境检查")
     doctor_parser.add_argument("--strict", action="store_true",
                                help="WARN 也返回非零")
     args = parser.parse_args(argv)
     if args.command == "check":
+        if args.profile == "matrix":
+            from engineering.checks import run_matrix
+            return run_matrix(args.root)
+        if args.profile == "architecture":
+            from engineering.checks import check_architecture
+            return check_architecture(args.root)
         return check_quick(args.root)
     return doctor(args.root, strict=args.strict)
 
