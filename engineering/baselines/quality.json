@@ -1,0 +1,9 @@
+{
+  "schema": "xc-quality-baseline-v1",
+  "baseline_commit": "740504d",
+  "note": "Reviewed baseline; update only by explicit review, never auto-refresh. Regression = count below baseline.",
+  "matrix_scenarios_pass": 10,
+  "matrix_scenarios_total": 10,
+  "architecture_violations": 0,
+  "validate": "PASS"
+}

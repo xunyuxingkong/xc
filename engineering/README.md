@@ -57,3 +57,7 @@
   记录未验，不把跳过写成通过。
 - Windows 中文显示异常：当前会话设 `PYTHONUTF8=1`。
 - 隔离目标（资料根/数据目录）无法确认时停止写入。
+
+## 结果协议与质量基线
+
+`engineering/results.py` 定义 `xc-engineering-result-v1`（PASS/FAIL/NOT_RUN + 明细 + 汇总，不含题面/答案/用户记录）。`python -m engineering.cli check baseline` 按 `engineering/baselines/quality.json`（审核基线，禁止自动刷新）输出协议 JSON。

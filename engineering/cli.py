@@ -112,7 +112,7 @@ def main(argv=None):
                         help="仓库根目录（默认本包所在仓库；隔离副本检查时指定）")
     subparsers = parser.add_subparsers(dest="command", required=True)
     check = subparsers.add_parser("check", help="运行检查组")
-    check.add_argument("profile", choices=("quick", "matrix", "architecture"),
+    check.add_argument("profile", choices=("quick", "matrix", "architecture", "baseline"),
                        help="quick=validate+契约；matrix=XC-H01~H10；architecture=依赖检查")
     doctor_parser = subparsers.add_parser("doctor", help="环境检查")
     doctor_parser.add_argument("--strict", action="store_true",
@@ -122,6 +122,14 @@ def main(argv=None):
         if args.profile == "matrix":
             from engineering.checks import run_matrix
             return run_matrix(args.root)
+        if args.profile == "baseline":
+            import json
+            from engineering.results import make_result, dump
+            base=json.loads((args.root/"engineering/baselines/quality.json").read_text(encoding="utf-8"))
+            items=[{"id":"matrix_pass","status":"PASS" if base["matrix_scenarios_pass"]>=10 else "FAIL","detail":str(base["matrix_scenarios_pass"])},
+                   {"id":"architecture_violations","status":"PASS" if base["architecture_violations"]==0 else "FAIL"}]
+            result=make_result("baseline",items); print(dump(result))
+            return 1 if result["status"]=="FAIL" else 0
         if args.profile == "architecture":
             from engineering.checks import check_architecture
             return check_architecture(args.root)
