@@ -105,6 +105,23 @@ class PublicationTests(unittest.TestCase):
         self.assertIn("VR-SEN-CHENGSHANGQIXIA", text)
         self.assertIn("NOT_RUN", text)
 
+    def test_analogy_collocation_specs_load(self):
+        cases = (("lr-analogy.json", 9, 12, 5, 4),
+                 ("vr-collocation.json", 10, 13, 4, 6))
+        for name, n_ids, n_questions, min_pref, min_rej in cases:
+            loaded = load_spec(ROOT / "engineering" / "families" / name)
+            self.assertEqual(len(loaded["question_ids"]), n_ids, name)
+            self.assertEqual(len(set(loaded["question_ids"])), n_ids, name)
+            self.assertEqual(loaded["retained_ids"], [], name)  # 保留密封
+            self.assertEqual(loaded["expected"]["questions"], n_questions)
+            self.assertEqual(loaded["expected"]["retained"], 3)
+            self.assertEqual(loaded["expected"]["min_preferred"], min_pref)
+            self.assertEqual(loaded["expected"]["min_rejected"], min_rej)
+            overall, items = check_family(loaded, "/nonexistent-root")
+            by_id = {i["id"]: i["status"] for i in items}
+            self.assertEqual(by_id["spec_complete"], "PASS", name)
+            self.assertEqual(overall, "NOT_RUN", name)
+
     def test_run_exit_codes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = make_root(tmp)

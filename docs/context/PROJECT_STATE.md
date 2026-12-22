@@ -7,12 +7,12 @@
 
 ## 基线
 
-- 代码基线：`main@9e02358`（2026-12-22）；设计基线 `cebe1ee`，
+- 代码基线：`main@80d867e`（2026-12-22）；设计基线 `cebe1ee`，
   产品执行版 v5.2.1，数据契约 G1-D1-R6。
 - 公开树口径：492 分类、167 知识节点、138 公式、14 通用方法、
   12 公开样题。正式资料根：28 套真题、occurrences 3,195、
-  questions 3,204、assets 464、analyses 54、unclassified 54、
-  strategies 23、strategy_links 179（K6-ZT-052 导入后）、
+  questions 3,204、assets 464、analyses 366、unclassified 54、
+  strategies 32、strategy_links 301（K6-ZT-071 导入后）、
   materials/groups 116/116，none published；真实题均为草稿，
   独立选法正式资格仍为 0。
 - CI 改为每日定时（北京时间 03:00）+ 手动/PR 触发，推送不再
@@ -46,14 +46,21 @@
 - S3 个人五问：服务层+卡片呈现已落地，样本不足显示待评估。
 - Harness：22 项核心文档、engineering.cli、XC-H01~H10 回归矩阵
   （10 PASS）、架构依赖检查已落地。
-- 六模块试点齐：言语（承上启下/搭配）、数量（工程）、资料
-  （增长率）、判断（类比 042）、政治（PT-INS 044）、常识
-  （GK 045）均有策略试点导入（links 179，含类比对应 051/图形 052/综合分析 049/搭配对应 043/048/年均间隔节点 046）；闭环验收、内容
-  审核发布与正式资格仍未完成。
+- 六模块试点齐并持续扩族：言语（承上启下/搭配/对应/主旨/
+  细节）、数量（工程/行程/概率/和差倍比）、资料（增长率/
+  年均间隔/综合分析/比重）、判断（类比/图形/定义/论证/真假）、
+  政治（PT-INS）、常识（法律/文化）均有策略试点导入
+  （links 301）；解析补齐至 366 条。闭环验收、内容审核发布
+  与正式资格仍未完成。
+- 发布资格只读核查工具已落地（`engineering/publication.py`），
+  题族规格三族：承上启下 `vr-sen.json`、类比 `lr-analogy.json`、
+  搭配 `vr-collocation.json`（非保留题由正式根 links 推导，
+  保留题密封未写公开仓库）；人工七维审核恒 NOT_RUN。
 
 ## 阻塞与下一步
 
-- 040~052 已导入（links 66→179，strategies 12→23）。实机验收
+- 040~071 已导入（links 66→301，strategies 12→32，
+  analyses 54→366）。实机验收
   清单已自动化：`engineering.cli acceptance init/verify` 按清单
   24 项生成全 NOT_RUN 记录并校验结论一致，实机 PASS 仍须人在
   Windows 逐项填证据。下一步：内容审核发布一批正式题 →
