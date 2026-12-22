@@ -45,6 +45,18 @@ def _allowlisted(record, fields):
     return {key: value for key, value in record.items() if key in fields}
 
 
+def question_family_key(question):
+    """P0-06 family identity: B partition first, then same-content hash,
+    else the question itself (unknown family never groups strangers)."""
+    family = question.get("family_id") or question.get("question_family_id")
+    if family:
+        return f"family:{family}"
+    digest = question.get("content_hash")
+    if digest:
+        return f"hash:{digest}"
+    return f"id:{question.get('id')}"
+
+
 def public_question(question):
     """A question without its answer, grading rule or explanation."""
     return _allowlisted(question, PUBLIC_QUESTION_FIELDS)

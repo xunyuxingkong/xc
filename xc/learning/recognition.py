@@ -4,7 +4,7 @@ from random import Random
 from time import monotonic
 from uuid import uuid4
 
-from ..projections import is_gradable
+from ..projections import is_gradable, question_family_key
 from ..repository import canonical
 from .exercises import question_materials
 
@@ -188,7 +188,8 @@ class RecognitionService:
             # P0-06: presentation is exposure (preview included: face seen).
             self.training.record_exposure(question["id"],
                                           revision=question.get("revision", 1),
-                                          source="recognition")
+                                          source="recognition",
+                                          family_key=question_family_key(question))
             self.pending_preview = label_status(question, preview=preview) == "preview_exam_draft"
             face = prompt(question, materials.values(), candidates)
             face.update({"mode": self.mode, "timed": self.timed, "limit_s": self.limit_s})

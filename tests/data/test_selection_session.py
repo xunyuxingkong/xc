@@ -85,7 +85,7 @@ class SelectionSessionTests(unittest.TestCase):
         sid, rec = self.start()
         self.assertTrue(rec["recognition_correct"])
         # 推荐前只见第一步，不见核验状态
-        self.assertTrue(all(set(o) == {"strategy_id", "first_step"} for o in rec["first_step_options"]))
+        self.assertTrue(all(set(o) == {"strategy_id", "link_id", "first_step"} for o in rec["first_step_options"]))
         sel = self.service.submit_selection(sid, "STR-C", "觉得能套", drafts=True)
         self.assertEqual(sel["selection_status"], "rejected")
         self.assertFalse(sel["selection_correct"])

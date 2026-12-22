@@ -66,6 +66,12 @@ class MethodPanel(QWidget):
         assess_label.setVisible(selection_service is not None)
         picker.addWidget(assess_label)
         picker.addWidget(self.selection_button)
+        self.unseen_button = QPushButton("未见复测")
+        self.unseen_button.setProperty("variant", "subtle")
+        self.unseen_button.setToolTip("只抽从未呈现过的题族；无合格题时不回退普通练习")
+        self.unseen_button.clicked.connect(lambda: self.start_selection(unseen_only=True))
+        self.unseen_button.setVisible(selection_service is not None)
+        picker.addWidget(self.unseen_button)
         self.short_choice = QComboBox()
         self.short_choice.setAccessibleName("短练类型")
         for label, kind in (("只辨型", "recognition"), ("只核条件", "conditions"),
@@ -512,16 +518,17 @@ class MethodPanel(QWidget):
 
     # ---------- A5-08 independent selection ----------
 
-    def start_selection(self):
+    def start_selection(self, unseen_only=False):
         if self.selection is None:
             return
         try:
-            view = self.selection.next_session(self.module(), drafts=self.drafts())
+            view = self.selection.next_session(self.module(), drafts=self.drafts(), unseen_only=unseen_only)
         except ERRORS as error:
             self.show_idle(f"暂时无法开始独立选法：{error}")
             return
         if view is None:
-            self.show_idle("本模块暂无可独立选法的题（需已审核标签与策略关系）。")
+            self.show_idle("本模块暂无未见合格题（已见题族不回退普通练习）。" if unseen_only
+                           else "本模块暂无可独立选法的题（需已审核标签与策略关系）。")
             return
         self.show_idle("先辨型：选择模型并写依据，推荐尚未揭示。")
         self.session_id = view["session_id"]
@@ -556,7 +563,7 @@ class MethodPanel(QWidget):
                 self.first_step_options = result["first_step_options"]
                 self.solution_choice.clear()
                 for option in result["first_step_options"]:
-                    self.solution_choice.addItem(option["first_step"], option["strategy_id"])
+                    self.solution_choice.addItem(option["first_step"], option.get("link_id") or option["strategy_id"])
                 self.solution_choice.setCurrentIndex(-1)
                 self.rationale.clear()
                 self.begin_button.setText("提交选法")
@@ -605,7 +612,7 @@ class MethodPanel(QWidget):
         # Change-method row stays available: initial/actual/reason recorded.
         self.solution_choice.clear()
         for option in self.first_step_options:
-            self.solution_choice.addItem(option["first_step"], option["strategy_id"])
+            self.solution_choice.addItem(option["first_step"], option.get("link_id") or option["strategy_id"])
         self.solution_choice.setCurrentIndex(-1)
         self.begin_button.setText("换法并记录理由")
         self.selection_row.show()
@@ -629,7 +636,7 @@ class MethodPanel(QWidget):
         self.answer_row.show()
         self.solution_choice.clear()
         for option in self.first_step_options:
-            self.solution_choice.addItem(option["first_step"], option["strategy_id"])
+            self.solution_choice.addItem(option["first_step"], option.get("link_id") or option["strategy_id"])
         self.solution_choice.setCurrentIndex(-1)
         self.begin_button.setText("换法并记录理由")
         self.selection_row.show()

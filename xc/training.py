@@ -7,7 +7,7 @@ from fractions import Fraction
 from uuid import uuid4
 
 from scripts.catalog import MODULES
-from .projections import is_gradable, public_question
+from .projections import is_gradable, public_question, question_family_key
 from .repository import canonical
 from .schema_migration import backup_before_schema_change
 
@@ -225,7 +225,7 @@ class TrainingService:
                 -- 提供前以题目身份保守排除，同题异卷靠 question_id 一致性。
                 CREATE TABLE IF NOT EXISTS question_exposures (
                     id INTEGER PRIMARY KEY, question_id TEXT NOT NULL,
-                    question_revision INTEGER, source TEXT NOT NULL,
+                    question_revision INTEGER, family_key TEXT, source TEXT NOT NULL,
                     revealed TEXT NOT NULL DEFAULT 'face',
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
@@ -241,6 +241,9 @@ class TrainingService:
                    f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('selection_session',1,{quoted_backup});"
                    f"INSERT OR IGNORE INTO xc_schema_migrations(component,version,backup_file) VALUES ('short_practice',1,{quoted_backup});")
             conn.executescript(script.replace('-- MIGRATION_LOG', log))
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(question_exposures)")}
+            if "family_key" not in columns:
+                conn.execute("ALTER TABLE question_exposures ADD COLUMN family_key TEXT")
             conn.execute("UPDATE xc_schema_migrations SET version=max(version,3), backup_file=COALESCE(backup_file,?) "
                          "WHERE component='training'", (str(backup) if backup else None,))
             conn.execute("INSERT OR IGNORE INTO learning_plan "
@@ -435,24 +438,44 @@ class TrainingService:
             row = conn.execute("SELECT * FROM attempt_context WHERE attempt_id=?", (attempt_id,)).fetchone()
         return dict(row) if row else None
 
-    def record_exposure(self, question_id, *, revision=None, source, revealed="face"):
+    def record_exposure(self, question_id, *, revision=None, source, revealed="face",
+                        family_key=None):
         """P0-06: a presented question is exposed; loading without showing
         must not call this."""
         if not question_id or not source:
             raise ValueError("曝光记录缺少题目或来源。")
         with self._connection() as conn:
-            conn.execute("INSERT INTO question_exposures(question_id,question_revision,source,revealed) "
-                         "VALUES (?,?,?,?)", (question_id, revision, source, revealed))
+            conn.execute("INSERT INTO question_exposures(question_id,question_revision,family_key,source,revealed) "
+                         "VALUES (?,?,?,?,?)",
+                         (question_id, revision, family_key or f"id:{question_id}", source, revealed))
 
     def exposed_question_ids(self):
         with self._connection() as conn:
             return {row[0] for row in conn.execute(
                 "SELECT DISTINCT question_id FROM question_exposures")}
 
-    def unseen_eligible(self, question_id):
-        """Conservative: any prior exposure (any entry/revision) disqualifies.
-        Family-level grouping pending B; unknown family never upgrades."""
-        return question_id not in self.exposed_question_ids()
+    def exposed_family_keys(self):
+        with self._connection() as conn:
+            return {row[0] for row in conn.execute(
+                "SELECT DISTINCT family_key FROM question_exposures WHERE family_key IS NOT NULL")}
+
+    def seen_question_ids(self):
+        """Any prior contact disqualifies unseen: exposures plus legacy
+        attempts/recognition/selection rows whose entry is unknown."""
+        with self._connection() as conn:
+            seen = set()
+            for table in ("question_exposures", "attempts", "recognition_events",
+                          "selection_sessions", "short_practice_sessions"):
+                seen.update(row[0] for row in conn.execute(
+                    f"SELECT DISTINCT question_id FROM {table}"))
+            return seen
+
+    def unseen_eligible(self, question_id, family_key=None):
+        """Conservative: prior exposure of the question or its family
+        (same content / B partition, any entry or revision) disqualifies."""
+        if question_id in self.seen_question_ids():
+            return False
+        return (family_key or f"id:{question_id}") not in self.exposed_family_keys()
 
     def mark_feedback_seen(self, attempt_id):
         """P0-01: seeing selection feedback makes later solving hinted,
@@ -496,7 +519,8 @@ class TrainingService:
                                    submitted_at=row['submitted_at'], module=question['module'],
                                    status=question['status'], difficulty=question.get('difficulty'),
                                    question_source=source.get('type'),
-                                   primary_node_id=question.get('primary_node_id')))
+                                   primary_node_id=question.get('primary_node_id'),
+                                   family_key=question_family_key(question)))
             return result
 
     def attempt_detail(self, attempt_id, *, drafts=False):
@@ -536,7 +560,8 @@ class TrainingService:
                                        submitted_at=submitted_at, module=question['module'],
                                        status=question['status'], difficulty=question.get('difficulty'),
                                        question_source=source.get('type'),
-                                       primary_node_id=question.get('primary_node_id')))
+                                       primary_node_id=question.get('primary_node_id'),
+                                   family_key=question_family_key(question)))
             return result
 
     def exam_detail(self, exam_id, question_id, *, drafts=False):
@@ -826,9 +851,18 @@ class TrainingService:
             if (from_date and local_date < from_date) or (to_date and local_date > to_date):
                 continue
             item = totals.setdefault(node_id, dict(node_id=node_id, module=row['module'],
-                                                  attempts=0, correct=0, elapsed_ms=0, elapsed_count=0))
+                                                  attempts=0, correct=0, elapsed_ms=0, elapsed_count=0,
+                                                  _families=set(), _wrong_families=set()))
             item['attempts'] += 1
             item['correct'] += int(row['correct'])
+            # R16: repeats of one question/family are rehearsal, not
+            # independent samples; only distinct families count.
+            family = row.get('family_key') or question_family_key(
+                {'id': row.get('question_id'), 'content_hash': row.get('content_hash'),
+                 'family_id': row.get('family_id')})
+            item['_families'].add(family)
+            if not row['correct']:
+                item['_wrong_families'].add(family)
             if row.get('elapsed_ms', 0) > 0:
                 item['elapsed_ms'] += row['elapsed_ms']
                 item['elapsed_count'] += 1
@@ -837,7 +871,12 @@ class TrainingService:
             item['accuracy'] = item['correct'] / item['attempts']
             item['average_elapsed_ms'] = (item['elapsed_ms'] / item['elapsed_count']
                                           if item['elapsed_count'] else None)
-            item['sample_sufficient'] = item['attempts'] >= 5
+            item['independent_families'] = len(item.pop('_families'))
+            item['wrong_families'] = len(item.pop('_wrong_families'))
+            # Weak only with enough independent families AND a decidable
+            # error basis; all-correct repeats stay 待评估.
+            item['sample_sufficient'] = (item['independent_families'] >= 5
+                                         and item['wrong_families'] > 0)
             result.append(item)
         return sorted(result, key=lambda item: (item['accuracy'], -item['attempts'], item['node_id']))
 

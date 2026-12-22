@@ -38,7 +38,8 @@ class KnowledgeLinkTests(unittest.TestCase):
             with conn:
                 conn.executemany('INSERT INTO metadata VALUES (?,?)', [
                     ('revision', canonical(1)), ('fingerprint', canonical('first')),
-                    ('redirects', canonical({'OLD': 'B'}))])
+                    ('redirects', canonical({'OLD': 'B'})),
+                    ('root_id', canonical(repo._root_id))])
                 for item in (a, b):
                     meta = item['meta']
                     conn.execute('INSERT INTO entries VALUES (?,?,?,?,?,?,?)',
