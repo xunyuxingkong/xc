@@ -1380,6 +1380,12 @@ modules:
       - id: DA-RATE-01-002
         name: 混合增长率
         status: draft
+      - id: DA-RATE-01-003
+        name: 年均增长率
+        status: draft
+      - id: DA-RATE-01-004
+        name: 间隔增长率
+        status: draft
   - id: DA-BASE
     name: 基期与现期
     models:
