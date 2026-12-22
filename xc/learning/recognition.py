@@ -7,6 +7,7 @@ from uuid import uuid4
 from ..projections import is_gradable, question_family_key
 from ..repository import canonical
 from .exercises import question_materials
+from .timing import StageTimer, row_timing, unknown_timing
 
 # Keep in sync with scripts/validation.py: a question stays in its source module
 # while only this whitelisted pair may point at another module's primary node.
@@ -96,8 +97,7 @@ class RecognitionService:
         self.mode = "independent"
         self.timed = True
         self.limit_s = None
-        self.paused_at = None
-        self.paused_total = 0.0
+        self._timer = None  # P0-05 active/paused/unavailable split
         self.outcomes = []
         self.deferred = []
         self.confidences = {}
@@ -105,31 +105,51 @@ class RecognitionService:
     def discard(self):
         self.pending = None
         self.pending_preview = False
-        self.paused_at = None
-        self.paused_total = 0.0
+        self._timer = None
+
+    @property
+    def paused_at(self):
+        # Legacy panel check (is None / is not None); stamp is monotonic.
+        return self._timer.paused_since if self._timer else None
+
+    @property
+    def paused_total(self):
+        return self._timer.paused_total_s if self._timer else 0.0
+
+    def timing(self):
+        return self._timer.snapshot() if self._timer else unknown_timing()
 
     def elapsed_ms(self):
-        if self.pending is None:
-            return 0
-        end = self.paused_at if self.paused_at is not None else monotonic()
-        return max(0, int((end - self.pending[2] - self.paused_total) * 1000))
+        # Effective time only: paused/unavailable buckets never count.
+        return self._timer.elapsed_ms if self._timer else 0
 
     def pause(self):
-        if self.pending is not None and self.paused_at is None:
-            self.paused_at = monotonic()
+        if self._timer is not None:
+            self._timer.pause()
         return self.paused_at is not None
 
     def resume(self):
-        if self.paused_at is not None:
-            self.paused_total += monotonic() - self.paused_at
-            self.paused_at = None
+        if self._timer is not None:
+            self._timer.resume()
         return self.pending is not None
+
+    def mark_unavailable(self):
+        """Face not operable (page away / locked): excluded, not paused."""
+        if self._timer is not None:
+            self._timer.mark_unavailable()
+        return self._timer.state if self._timer else None
+
+    def mark_available(self):
+        if self._timer is not None:
+            self._timer.mark_available()
+        return self._timer.state if self._timer else None
 
     def _finish_without_judgment(self, outcome):
         if self.pending is None:
             return None
         record = {"outcome": outcome, "question_id": self.pending[0]["id"],
-                  "elapsed_ms": self.elapsed_ms(), "preview": self.pending_preview,
+                  "elapsed_ms": self.elapsed_ms(), "timing": self.timing(),
+                  "preview": self.pending_preview,
                   "mode": self.mode, "attempt_id": None, "correct": None}
         self.outcomes.append(record)
         self.discard()
@@ -185,6 +205,7 @@ class RecognitionService:
                 seen.clear()
             seen.add(question["id"])
             self.pending = (question, candidates, monotonic())
+            self._timer = StageTimer()
             # P0-06: presentation is exposure (preview included: face seen).
             self.training.record_exposure(question["id"],
                                           revision=question.get("revision", 1),
@@ -206,6 +227,8 @@ class RecognitionService:
             raise ValueError("信心须为 1（猜测）/2（较有把握）/3（确定）。")
         if self.paused_at is not None:
             raise ValueError("已暂停，请先继续。")
+        if self._timer is not None and self._timer.state == "unavailable":
+            raise ValueError("当前不可操作，请先回到本题。")
         if self.timed and self.limit_s and self.elapsed_ms() > self.limit_s * 1000:
             record = self._finish_without_judgment("timeout")
             return {**record, "id": "timeout-" + uuid4().hex, "deferred": False,
@@ -242,13 +265,15 @@ class RecognitionService:
                 "verification": "preview_exam_draft", "source_status": question["status"],
                 "rationale": rationale.strip()[:400], "basis": basis,
                 "correct": int(selected_id == reference_id),
-                "elapsed_ms": self.elapsed_ms(), "confidence": confidence, "outcome": "submitted",
+                "elapsed_ms": self.elapsed_ms(), "timing": self.timing(),
+                "confidence": confidence, "outcome": "submitted",
                 "mode": self.mode, "hinted": self.mode == "independent",
                 "attempt_id": None, "answered": None, "answer_correct": None,
                 "can_solve": False,
             }
             self.outcomes.append({"outcome": "submitted", "question_id": identifier,
-                                  "elapsed_ms": result["elapsed_ms"], "preview": True,
+                                  "elapsed_ms": result["elapsed_ms"], "timing": result["timing"],
+                                  "preview": True,
                                   "mode": self.mode, "confidence": confidence})
             self.discard()
             if self.mode == "continuous":
@@ -257,18 +282,21 @@ class RecognitionService:
                         "outcome": "submitted", "elapsed_ms": result["elapsed_ms"]}
             return result
         event_id = uuid4().hex
+        timing = self.timing()
         with self.training._connection() as conn:
             conn.execute("""INSERT INTO recognition_events(
                          id,question_id,question_revision,module,candidate_nodes,selected_node_id,
-                         reference_node_id,reference_title,verification,source_status,rationale,correct,elapsed_ms
-                         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                         reference_node_id,reference_title,verification,source_status,rationale,correct,elapsed_ms,
+                         active_ms,paused_ms,unavailable_ms
+                         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                          (event_id, identifier, question.get("revision", 1), module, canonical(candidates),
                           selected_id, reference_id, titles[reference_id], label_status(question),
                           question["status"], rationale.strip()[:400],
-                          int(selected_id == reference_id), self.elapsed_ms()))
+                          int(selected_id == reference_id), timing["active_ms"],
+                          timing["active_ms"], timing["paused_ms"], timing["unavailable_ms"]))
         self.confidences[event_id] = confidence
         self.outcomes.append({"outcome": "submitted", "question_id": identifier,
-                              "elapsed_ms": self.elapsed_ms(), "preview": False,
+                              "elapsed_ms": self.elapsed_ms(), "timing": timing, "preview": False,
                               "mode": self.mode, "confidence": confidence})
         self.discard()
         if self.mode == "continuous":
@@ -297,6 +325,7 @@ class RecognitionService:
                 or not self.can_practice(row["question_id"])):
             return None
         result = dict(row)
+        result["timing"] = row_timing(row)
         result["selected_title"] = dict(json.loads(row["candidate_nodes"]))[row["selected_node_id"]]
         question = self.repo.get("question", row["question_id"], drafts=drafts)
         result["can_solve"] = bool(question and is_gradable(question)

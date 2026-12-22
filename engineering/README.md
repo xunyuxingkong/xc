@@ -5,9 +5,23 @@
 
 ## 现状
 
-统一命令入口 `python -m engineering.cli` 为实施目标（方案 4.2），
-**当前尚未实现，不能作为已经存在的命令调用**。现阶段复用现有脚本，
-不重复跑整套、不再实现业务判定逻辑。
+统一命令入口 `python -m engineering.cli` 最小版已实现（方案 4.2）：
+`check quick` 与 `doctor`。它只编排现有脚本、报告环境，
+不重复实现业务判断逻辑（结构校验、契约、评分仍在 `scripts/` 与
+产品测试）。`context build/check/select`、`check architecture`、
+`verify --profile learning/full`、`report` 仍为计划接口，尚未实现，
+不能作为已经存在的命令调用。
+
+| 入口 | 作用 |
+|---|---|
+| `python -m engineering.cli check quick` | 依次运行 `scripts/validate.py` 与现行契约快照 verify，逐项打印 PASS/FAIL |
+| `python -m engineering.cli doctor` | 报告解释器、依赖（PyYAML/jsonschema 必需，PySide6 桌面可选）、外部工具（git/xournalpp 可选）与仓库路径 |
+| `python -m engineering.cli doctor --strict` | 同上，WARN 也返回非零 |
+| `python -m engineering.cli --root <隔离副本> check quick` | 对指定仓库根运行（默认本包所在仓库） |
+
+退出码：`0` 通过；`1` 必需检查失败（`check quick` 任一项失败、
+`doctor` 出现 FAIL，`--strict` 时 WARN 亦然）；`2` 用法错误。
+入口脚本缺失按 FAIL 报告，不抛堆栈。
 
 ## 现有命令（仓库根目录、隔离副本运行）
 
@@ -15,7 +29,7 @@
 |---|---|
 | `python scripts/validate.py` | 结构校验 |
 | `python scripts/contract_package.py verify --package snapshots/contracts/g1-d1-r6 --root .` | 现行契约快照 |
-| `python -m unittest discover -s tests/data -v` | 数据回归 |
+| `python -m unittest discover -s tests/data -v` | 数据回归（含 `test_engineering_cli.py`） |
 | `python -m unittest discover -s tests/math -v` | 数学规则回归 |
 | `python -m unittest discover -s tests/desktop -v` | 桌面测试，需桌面依赖 |
 | `python scripts/check_all.py --unit --desktop` | 汇总常规验证，审查跳过项 |
@@ -26,9 +40,9 @@
 [QUALITY_GATES](../docs/standards/QUALITY_GATES.md)、
 [TESTING](../docs/standards/TESTING.md)。
 
-## 计划接口（待建，方案 S1.6 起）
+## 计划接口（待建）
 
-`doctor`、`context build/check/select`、`check quick/architecture`、
+`context build/check/select`、`check architecture`、
 `verify --profile learning/full`、`report`。落地时按实际职责拆分
 `config/`、`context/`、`harness/`、`schemas/`、`baselines/`、
 `tests/`；禁止提交空目录或无执行逻辑的检查器。本地生成物放
@@ -36,6 +50,7 @@
 
 ## 排障
 
+- 先跑 `python -m engineering.cli doctor` 看缺项与原因。
 - 桌面测试缺 Qt 系统库/PySide6：按 [TESTING](../docs/standards/TESTING.md)
   记录未验，不把跳过写成通过。
 - Windows 中文显示异常：当前会话设 `PYTHONUTF8=1`。

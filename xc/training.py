@@ -7,6 +7,7 @@ from fractions import Fraction
 from uuid import uuid4
 
 from scripts.catalog import MODULES
+from .learning.timing import normalize_timing, row_timing
 from .projections import is_gradable, public_question, question_family_key
 from .repository import canonical
 from .schema_migration import backup_before_schema_change
@@ -70,6 +71,10 @@ class TrainingService:
                 CREATE TABLE IF NOT EXISTS attempts (
                     id TEXT PRIMARY KEY, question_id TEXT NOT NULL, revision INTEGER NOT NULL,
                     snapshot TEXT NOT NULL, answer TEXT, elapsed_ms INTEGER NOT NULL DEFAULT 0,
+                    -- P0-05 分列：elapsed_ms=有效(active)；三列 NULL=旧记录未知，不倒推。
+                    active_ms INTEGER CHECK(active_ms >= 0),
+                    paused_ms INTEGER CHECK(paused_ms >= 0),
+                    unavailable_ms INTEGER CHECK(unavailable_ms >= 0),
                     correct INTEGER, started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, submitted_at TEXT
                 );
                 CREATE INDEX IF NOT EXISTS attempts_question ON attempts(question_id, submitted_at);
@@ -137,6 +142,9 @@ class TrainingService:
                     reference_title TEXT NOT NULL, verification TEXT NOT NULL, source_status TEXT NOT NULL,
                     rationale TEXT NOT NULL, correct INTEGER NOT NULL CHECK(correct IN (0,1)),
                     elapsed_ms INTEGER NOT NULL CHECK(elapsed_ms >= 0),
+                    active_ms INTEGER CHECK(active_ms >= 0),
+                    paused_ms INTEGER CHECK(paused_ms >= 0),
+                    unavailable_ms INTEGER CHECK(unavailable_ms >= 0),
                     attempt_id TEXT UNIQUE REFERENCES attempts(id),
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
@@ -190,6 +198,10 @@ class TrainingService:
                     answer_correct INTEGER, deviation_recognition INTEGER,
                     deviation_selection INTEGER, deviation_execution INTEGER,
                     confirmed_reason TEXT,
+                    -- P0-05 选法阶段分列（辨型在 recognition_events，求解在 attempts）。
+                    selection_active_ms INTEGER CHECK(selection_active_ms >= 0),
+                    selection_paused_ms INTEGER CHECK(selection_paused_ms >= 0),
+                    selection_unavailable_ms INTEGER CHECK(selection_unavailable_ms >= 0),
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
@@ -208,6 +220,9 @@ class TrainingService:
                         CHECK (reveal IN ('immediate','deferred')),
                     options TEXT NOT NULL, choice TEXT, correct INTEGER,
                     rationale TEXT, explanation TEXT,
+                    active_ms INTEGER CHECK(active_ms >= 0),
+                    paused_ms INTEGER CHECK(paused_ms >= 0),
+                    unavailable_ms INTEGER CHECK(unavailable_ms >= 0),
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
@@ -244,6 +259,17 @@ class TrainingService:
             columns = {row[1] for row in conn.execute("PRAGMA table_info(question_exposures)")}
             if "family_key" not in columns:
                 conn.execute("ALTER TABLE question_exposures ADD COLUMN family_key TEXT")
+            # P0-05: additive nullable timing buckets; existing rows keep
+            # NULL = unknown breakdown, never backfilled from elapsed_ms.
+            for table, prefix in (("attempts", ""), ("recognition_events", ""),
+                                  ("selection_sessions", "selection_"),
+                                  ("short_practice_sessions", "")):
+                existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+                for bucket in ("active_ms", "paused_ms", "unavailable_ms"):
+                    column = prefix + bucket
+                    if column not in existing:
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} "
+                                     f"INTEGER CHECK({column} >= 0)")
             conn.execute("UPDATE xc_schema_migrations SET version=max(version,3), backup_file=COALESCE(backup_file,?) "
                          "WHERE component='training'", (str(backup) if backup else None,))
             conn.execute("INSERT OR IGNORE INTO learning_plan "
@@ -341,13 +367,38 @@ class TrainingService:
             question = json.loads(row["snapshot"])
             return {"id": attempt_id, "question": public_question(question),
                     "answer": json.loads(row["answer"]) if row["answer"] is not None else None,
-                    "elapsed_ms": row["elapsed_ms"], "submitted": bool(row["submitted_at"])}
+                    "elapsed_ms": row["elapsed_ms"], "timing": row_timing(row),
+                    "submitted": bool(row["submitted_at"])}
 
-    def save_answer(self, attempt_id, answer, elapsed_ms):
+    def save_answer(self, attempt_id, answer, elapsed_ms, timing=None):
+        """Save answer + effective time; ``timing`` adds the P0-05 split.
+
+        With a measured breakdown, elapsed_ms is its active bucket (paused
+        and unavailable never count). Without one (legacy caller), advancing
+        elapsed_ms invalidates any stored breakdown back to unknown instead
+        of leaving a stale split that no longer sums to the record.
+        """
+        buckets = normalize_timing(timing)
+        if buckets is not None:
+            elapsed_ms = buckets[0]
+        elapsed_ms = max(0, int(elapsed_ms))
         with self._connection() as conn:
-            conn.execute("UPDATE attempts SET answer=?, elapsed_ms=max(elapsed_ms,?) "
-                         "WHERE id=? AND submitted_at IS NULL",
-                         (canonical(answer), max(0, int(elapsed_ms)), attempt_id))
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT elapsed_ms, submitted_at FROM attempts WHERE id=?",
+                               (attempt_id,)).fetchone()
+            if row is None or row["submitted_at"] is not None:
+                return
+            if buckets is not None and elapsed_ms >= row["elapsed_ms"]:
+                conn.execute("UPDATE attempts SET answer=?, elapsed_ms=?, active_ms=?, "
+                             "paused_ms=?, unavailable_ms=? WHERE id=?",
+                             (canonical(answer), elapsed_ms, *buckets, attempt_id))
+            elif buckets is None and elapsed_ms > row["elapsed_ms"]:
+                conn.execute("UPDATE attempts SET answer=?, elapsed_ms=?, active_ms=NULL, "
+                             "paused_ms=NULL, unavailable_ms=NULL WHERE id=?",
+                             (canonical(answer), elapsed_ms, attempt_id))
+            else:  # monotonic guard: never rewind time or its breakdown
+                conn.execute("UPDATE attempts SET answer=? WHERE id=?",
+                             (canonical(answer), attempt_id))
 
     def submit(self, attempt_id):
         with self._connection() as conn:
@@ -507,7 +558,7 @@ class TrainingService:
 
     def history(self):
         with self._connection() as conn:
-            rows = conn.execute("SELECT rowid AS sequence,id,question_id,revision,elapsed_ms,correct,submitted_at,snapshot FROM attempts "
+            rows = conn.execute("SELECT rowid AS sequence,id,question_id,revision,elapsed_ms,active_ms,paused_ms,unavailable_ms,correct,submitted_at,snapshot FROM attempts "
                                 "WHERE submitted_at IS NOT NULL ORDER BY rowid DESC")
             result = []
             for row in rows:
@@ -515,7 +566,7 @@ class TrainingService:
                 source = question.get('source') or {}
                 result.append(dict(id=row['id'], attempt_id=row['id'], sequence=row['sequence'], source_kind='training',
                                    question_id=row['question_id'], revision=row['revision'],
-                                   elapsed_ms=row['elapsed_ms'], correct=bool(row['correct']),
+                                   elapsed_ms=row['elapsed_ms'], timing=row_timing(row), correct=bool(row['correct']),
                                    submitted_at=row['submitted_at'], module=question['module'],
                                    status=question['status'], difficulty=question.get('difficulty'),
                                    question_source=source.get('type'),
@@ -525,7 +576,7 @@ class TrainingService:
 
     def attempt_detail(self, attempt_id, *, drafts=False):
         with self._connection() as conn:
-            row = conn.execute('SELECT question_id,revision,snapshot,answer,correct,elapsed_ms,submitted_at '
+            row = conn.execute('SELECT question_id,revision,snapshot,answer,correct,elapsed_ms,active_ms,paused_ms,unavailable_ms,submitted_at '
                                'FROM attempts WHERE id=? AND submitted_at IS NOT NULL', (attempt_id,)).fetchone()
         if row is None:
             return None
@@ -533,7 +584,7 @@ class TrainingService:
         if question['status'] != 'published' and not drafts:
             return None
         return dict(question=question, answer=json.loads(row['answer']) if row['answer'] is not None else None,
-                    correct=bool(row['correct']), revision=row['revision'], elapsed_ms=row['elapsed_ms'],
+                    correct=bool(row['correct']), revision=row['revision'], elapsed_ms=row['elapsed_ms'], timing=row_timing(row),
                     submitted_at=row['submitted_at'])
 
     def exam_history(self):
@@ -584,7 +635,7 @@ class TrainingService:
     def unfinished(self, *, module=None, drafts=False):
         with self._connection() as conn:
             result = []
-            for row in conn.execute('SELECT id,question_id,snapshot,elapsed_ms FROM attempts a '
+            for row in conn.execute('SELECT id,question_id,snapshot,elapsed_ms,active_ms,paused_ms,unavailable_ms FROM attempts a '
                                     'WHERE submitted_at IS NULL AND rowid=(SELECT max(b.rowid) FROM attempts b '
                                     'WHERE b.question_id=a.question_id AND NOT EXISTS ('
                                     'SELECT 1 FROM drill_items i WHERE i.attempt_id=b.id) AND NOT EXISTS ('
@@ -593,7 +644,7 @@ class TrainingService:
                 question = json.loads(row['snapshot'])
                 if (module is None or question['module'] == module) and (drafts or question['status'] == 'published'):
                     result.append(dict(id=row['id'], question_id=row['question_id'], module=question['module'],
-                                       elapsed_ms=row['elapsed_ms']))
+                                       elapsed_ms=row['elapsed_ms'], timing=row_timing(row)))
             return result
 
     def attempted_question_ids(self):

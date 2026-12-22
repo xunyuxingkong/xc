@@ -14,6 +14,7 @@ from ..projections import is_gradable, public_question, question_family_key
 from .exercises import question_materials
 from .method_comparison import method_comparison
 from .structure_comparison import classify_rows
+from .timing import StageTimer, row_timing, unknown_timing
 
 HINT_SOURCES = (("conditions", "strategy_condition"), ("exclusions", "strategy_exclusion"),
                 ("steps", "strategy_step"))
@@ -216,7 +217,7 @@ class MethodPracticeService:
             context = {"strategy_id": chosen["strategy_id"], "link_id": chosen["link_id"]}
         return self.training.start(question, materials=self.pending["materials"], strategy=context)
 
-    def submit_answer(self, attempt_id, answer, elapsed_ms, *, drafts):
+    def submit_answer(self, attempt_id, answer, elapsed_ms, *, drafts, timing=None):
         """Grade a same-method attempt only after re-checking the exam lock.
 
         P0-02: the panel must not call training.submit directly; a session
@@ -226,7 +227,7 @@ class MethodPracticeService:
         if question_id is None:
             raise ValueError("这次练习不存在，请重新开始。")
         _require_unlocked(self.can_practice, question_id)
-        self.training.save_answer(attempt_id, answer, elapsed_ms)
+        self.training.save_answer(attempt_id, answer, elapsed_ms, timing=timing)
         self.training.submit(attempt_id)
         return self.result(attempt_id, drafts=drafts)
 
@@ -381,7 +382,10 @@ class IndependentSelectionService:
         self.can_practice = can_practice
         self.rng = rng if rng is not None else Random()
         self.method = MethodPracticeService(repository, training, can_practice, rng=self.rng)
-        self._stage_started = {}  # session_id -> monotonic, P0-05 stage timing
+        # P0-05: session/short id -> StageTimer for the presented stage.
+        # Restart loses the in-memory timer: that stage stays unknown
+        # (elapsed 0 = missing), never reconstructed from wall clock.
+        self._stage_timers = {}
 
     # ---------- helpers ----------
 
@@ -475,8 +479,7 @@ class IndependentSelectionService:
                          (session_id, question_id, question.get("revision", 1), module,
                           _json.dumps(candidates, ensure_ascii=False),
                           _json.dumps(options, ensure_ascii=False), reference["id"]))
-        from time import monotonic as _monotonic
-        self._stage_started[session_id] = _monotonic()
+        self._stage_timers[session_id] = StageTimer()
         # P0-06: presenting the face is exposure, persisted across entries.
         self.training.record_exposure(question_id, revision=question.get("revision", 1),
                                       source="independent_selection",
@@ -509,12 +512,32 @@ class IndependentSelectionService:
                 continue
         return None
 
-    def _stage_elapsed_ms(self, session_id):
-        """P0-05: monotonic stage time from presentation; unknown start
-        (e.g. after restart) stays 0 = missing, never fabricated."""
-        from time import monotonic as _monotonic
-        started = self._stage_started.pop(session_id, None)
-        return max(0, int((_monotonic() - started) * 1000)) if started else 0
+    def _pop_stage_timing(self, session_id):
+        """Measured split for the finished stage, or unknown after restart."""
+        timer = self._stage_timers.pop(session_id, None)
+        return timer.snapshot() if timer else unknown_timing()
+
+    # P0-05 panel hooks: pause is the learner's, unavailable is the face
+    # not being operable (page away / locked); neither counts as active.
+    def pause_timing(self, session_id):
+        timer = self._stage_timers.get(session_id)
+        return timer.pause() if timer else None
+
+    def resume_timing(self, session_id):
+        timer = self._stage_timers.get(session_id)
+        return timer.resume() if timer else None
+
+    def mark_unavailable(self, session_id):
+        timer = self._stage_timers.get(session_id)
+        return timer.mark_unavailable() if timer else None
+
+    def mark_available(self, session_id):
+        timer = self._stage_timers.get(session_id)
+        return timer.mark_available() if timer else None
+
+    def stage_timing(self, session_id):
+        timer = self._stage_timers.get(session_id)
+        return timer.snapshot() if timer else unknown_timing()
 
     def submit_recognition(self, session_id, choice, rationale="", *, drafts, confidence=None,
                            reveal=True):
@@ -538,15 +561,19 @@ class IndependentSelectionService:
         reference_title = dict(candidates)[reference_id]
         event_id = uuid4().hex
         correct = int(selected_id == reference_id)
+        timing = self._pop_stage_timing(session_id)
         with self.training._connection() as conn:
             conn.execute("""INSERT INTO recognition_events(id,question_id,question_revision,module,
                             candidate_nodes,selected_node_id,reference_node_id,reference_title,
-                            verification,source_status,rationale,correct,elapsed_ms)
-                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                            verification,source_status,rationale,correct,elapsed_ms,
+                            active_ms,paused_ms,unavailable_ms)
+                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                          (event_id, row["question_id"], row["question_revision"], row["module"],
                           canonical_candidates(candidates), selected_id, reference_id, reference_title,
                           label_status(question), question["status"], rationale.strip()[:400], correct,
-                          self._stage_elapsed_ms(session_id)))
+                          timing["active_ms"] or 0, timing["active_ms"],
+                          timing["paused_ms"], timing["unavailable_ms"]))
+        self._stage_timers[session_id] = StageTimer()  # selection stage presented
         self._update(session_id, stage="selection", recognition_event_id=event_id,
                      selected_node_id=selected_id, recognition_correct=correct,
                      recognition_rationale=rationale.strip()[:400], confidence=confidence)
@@ -581,6 +608,7 @@ class IndependentSelectionService:
             return self.review(session_id)
         if row["attempt_id"]:
             raise ValueError("已开始作答，不能改为只辨型。")
+        self._stage_timers.pop(session_id, None)
         self._update(session_id, stage="recognition_only",
                      deviation_recognition=int(not row["recognition_correct"])
                      if row["recognition_correct"] is not None else None)
@@ -636,13 +664,19 @@ class IndependentSelectionService:
                 efficiency = "关系未核实，效率与适用性均未知"
             else:
                 efficiency = "该关系已核为不适用"
-        self._update(session_id, stage="solving", initial_strategy_id=None if strategy_id == self.NO_METHOD else strategy_id,
+        timing = self._pop_stage_timing(session_id)
+        self._update(session_id, stage="solving",
+                     selection_active_ms=timing["active_ms"],
+                     selection_paused_ms=timing["paused_ms"],
+                     selection_unavailable_ms=timing["unavailable_ms"],
+                     initial_strategy_id=None if strategy_id == self.NO_METHOD else strategy_id,
                      initial_link_id=link_id, first_step=first_step,
                      selection_rationale=rationale.strip()[:400], selection_status=status,
                      selection_correct=correct, efficiency_note=efficiency,
                      recommendation=recommendation,
                      actual_strategy_id=None if strategy_id == self.NO_METHOD else strategy_id,
                      actual_link_id=link_id)
+        self._stage_timers[session_id] = StageTimer()  # solving stage presented
         return self._selection_result(self._row(session_id), drafts=drafts)
 
     def _selection_result(self, row, *, drafts):
@@ -673,6 +707,7 @@ class IndependentSelectionService:
             raise ValueError("已开始作答，不能改为只选第一步。")
         if row["stage"] != "solving":
             raise ValueError("请先完成选法。")
+        self._stage_timers.pop(session_id, None)
         self._update(session_id, stage="completed",
                      deviation_recognition=int(not row["recognition_correct"]),
                      deviation_selection=None if row["selection_correct"] is None
@@ -752,7 +787,8 @@ class IndependentSelectionService:
                 "changed": changed, "change_reason": reason.strip()[:400]}
 
     def submit_answer(self, session_id, answer, elapsed_ms=0, *, drafts,
-                      actual_strategy_id=None, confirmed_reason=None, change_reason=""):
+                      actual_strategy_id=None, confirmed_reason=None, change_reason="",
+                      timing=None):
         row = self._row(session_id)
         _require_unlocked(self.can_practice, row["question_id"])
         if row["stage"] == "completed":
@@ -762,7 +798,10 @@ class IndependentSelectionService:
                                    reason=change_reason)
             row = self._row(session_id)
         attempt_id = self.begin_solve(session_id, drafts=drafts)
-        self.training.save_answer(attempt_id, answer, elapsed_ms)
+        solving = self._pop_stage_timing(session_id)
+        if timing is None and not elapsed_ms and solving["timing_status"] == "measured":
+            timing = solving  # panel gave no time: use the stage split
+        self.training.save_answer(attempt_id, answer, elapsed_ms, timing=timing)
         result = self.training.submit(attempt_id)
         correct = bool(result["correct"])
         deviation_execution = None
@@ -856,6 +895,7 @@ class IndependentSelectionService:
                                       source=f"short_{kind}",
                                       family_key=question_family_key(question))
         short_id = uuid4().hex
+        self._stage_timers[short_id] = StageTimer()
         with self.training._connection() as conn:
             conn.execute("""INSERT INTO short_practice_sessions
                 (id,question_id,question_revision,module,kind,stage,reveal,options)
@@ -892,7 +932,7 @@ class IndependentSelectionService:
     def _short_result(self, row, *, reveal):
         result = {"short_id": row["id"], "kind": row["kind"], "stage": row["stage"],
                   "question_id": row["question_id"], "choice": row["choice"],
-                  "attempt_id": None}
+                  "timing": row_timing(row), "attempt_id": None}
         if reveal:
             result["correct"] = None if row["correct"] is None else bool(row["correct"])
             result["explanation"] = row["explanation"]
@@ -928,12 +968,15 @@ class IndependentSelectionService:
             explanation = "判断成立。短练只评价这一步，不建作答记录。"
         else:
             explanation = "判断不成立。短练只评价这一步，不建错题或整题分。"
+        timing = self._pop_stage_timing(short_id)
         with self.training._connection() as conn:
             conn.execute("""UPDATE short_practice_sessions
                 SET stage='submitted', choice=?, correct=?, rationale=?, explanation=?,
+                    active_ms=?, paused_ms=?, unavailable_ms=?,
                     updated_at=CURRENT_TIMESTAMP WHERE id=?""",
                 (choice, None if verdict is None else int(verdict),
-                 rationale.strip()[:400], explanation, short_id))
+                 rationale.strip()[:400], explanation, timing["active_ms"],
+                 timing["paused_ms"], timing["unavailable_ms"], short_id))
         row = self._short_row(short_id)
         return self._short_result(row, reveal=row["reveal"] == "immediate")
 
@@ -955,6 +998,12 @@ class IndependentSelectionService:
         row = self._row(session_id)
         _require_unlocked(self.can_practice, row["question_id"])
         with self.training._connection() as conn:
+            event = conn.execute("SELECT active_ms,paused_ms,unavailable_ms FROM recognition_events "
+                                 "WHERE id=?", (row["recognition_event_id"],)).fetchone() \
+                if row["recognition_event_id"] else None
+            attempt = conn.execute("SELECT active_ms,paused_ms,unavailable_ms FROM attempts "
+                                   "WHERE id=?", (row["attempt_id"],)).fetchone() \
+                if row["attempt_id"] else None
             changes = [dict(item) for item in conn.execute(
                 """SELECT initial_strategy_id, from_strategy_id, to_strategy_id, reason, created_at
                    FROM selection_change_events WHERE session_id=? ORDER BY id""",
@@ -981,6 +1030,10 @@ class IndependentSelectionService:
                                "selection": flag(row["deviation_selection"]),
                                "execution": flag(row["deviation_execution"])},
                 "confirmed_reason": row["confirmed_reason"],
+                # P0-05: each stage split separately; legacy/missing = unknown.
+                "timing": {"recognition": row_timing(event),
+                           "selection": row_timing(row, prefix="selection_"),
+                           "solving": row_timing(attempt)},
                 "change_events": changes,
                 "change_reason": changes[-1]["reason"] if changes else "",
                 "short_kind": ("first_step" if row["stage"] == "completed"

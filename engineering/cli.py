@@ -1,0 +1,127 @@
+"""Unified engineering check entry point (minimal version).
+
+    python -m engineering.cli check quick   # validate + contract snapshot
+    python -m engineering.cli doctor        # interpreter/deps/tools/paths
+
+This layer only orchestrates existing scripts and reports the environment;
+it re-implements no business判断 (validation, contract, scoring stay in
+scripts/ and the product tests).
+
+Exit codes: 0 = pass, 1 = a required check failed (doctor: FAIL present,
+or WARN present under --strict), 2 = usage error (argparse).
+"""
+import argparse
+import importlib
+import importlib.metadata
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CONTRACT_PACKAGE = Path("snapshots/contracts/g1-d1-r6")
+# (distribution, import name, required) — desktop deps stay optional here.
+DEPENDENCIES = (("PyYAML", "yaml", True), ("jsonschema", "jsonschema", True),
+                ("PySide6", "PySide6", False))
+REQUIRED_PATHS = ("scripts/validate.py", "scripts/contract_package.py",
+                  "knowledge", "questions", "schemas", str(CONTRACT_PACKAGE))
+
+
+def quick_commands(root):
+    """Existing checks, in order; no判断 logic duplicated here."""
+    return [
+        ("validate", [sys.executable, str(root / "scripts/validate.py")]),
+        ("contract", [sys.executable, str(root / "scripts/contract_package.py"),
+                      "verify", "--package", str(root / CONTRACT_PACKAGE),
+                      "--root", str(root)]),
+    ]
+
+
+def check_quick(root=ROOT, runner=subprocess.run):
+    """Run validate + contract verify; return 0 only if both pass."""
+    root = Path(root)
+    failed = []
+    for name, command in quick_commands(root):
+        print(f"> [{name}] {subprocess.list2cmdline(command)}", flush=True)
+        if not Path(command[1]).is_file():
+            print(f"FAIL [{name}] 入口不存在：{command[1]}")
+            failed.append(name)
+            continue
+        completed = runner(command, cwd=root,
+                           env=dict(os.environ, PYTHONUTF8="1"))
+        print(f"{'PASS' if completed.returncode == 0 else 'FAIL'} "
+              f"[{name}] exit={completed.returncode}")
+        if completed.returncode:
+            failed.append(name)
+    print("check quick: " + ("FAIL " + ", ".join(failed) if failed else "PASS"))
+    return 1 if failed else 0
+
+
+def doctor(root=ROOT, strict=False, which=shutil.which,
+           import_module=importlib.import_module):
+    """Report interpreter, dependencies, external tools and repo paths.
+
+    Required items FAIL; optional items (desktop deps, external tools,
+    PYTHONUTF8) WARN. Returns 1 on any FAIL, or on WARN under --strict.
+    """
+    root = Path(root)
+    rows = []  # (level, item, detail) level in PASS/WARN/FAIL
+
+    version = sys.version_info
+    rows.append(("PASS" if version >= (3, 9) else "FAIL", "python",
+                 f"{platform.python_version()} ({sys.executable})"))
+    rows.append(("PASS", "platform", platform.platform()))
+    rows.append(("PASS" if os.environ.get("PYTHONUTF8") == "1" else "WARN",
+                 "PYTHONUTF8", os.environ.get("PYTHONUTF8") or "未设置（Windows 中文建议 =1）"))
+    for distribution, module, required in DEPENDENCIES:
+        try:
+            import_module(module)
+        except ImportError as error:
+            rows.append(("FAIL" if required else "WARN", distribution,
+                         f"未安装（{'必需' if required else '桌面可选'}）：{error}"))
+        else:
+            try:
+                found = importlib.metadata.version(distribution)
+            except importlib.metadata.PackageNotFoundError:
+                found = "已安装"
+            rows.append(("PASS", distribution, found))
+    for tool, hint in (("git", "版本核对"), ("xournalpp", "真实草稿导出检查")):
+        found = which(tool)
+        rows.append(("PASS" if found else "WARN", tool,
+                     found or f"未找到（{hint}时需要）"))
+    for relative in REQUIRED_PATHS:
+        present = (root / relative).exists()
+        rows.append(("PASS" if present else "FAIL", relative,
+                     "存在" if present else f"缺失（root={root}）"))
+    rows.append(("PASS" if root.is_dir() else "FAIL", "root", str(root)))
+
+    for level, item, detail in rows:
+        print(f"{level:4} {item}: {detail}")
+    failed = [item for level, item, _ in rows if level == "FAIL"]
+    warned = [item for level, item, _ in rows if level == "WARN"]
+    print("doctor: " + (f"FAIL {', '.join(failed)}" if failed else
+                        f"PASS（WARN: {', '.join(warned) or '无'}）"))
+    return 1 if failed or (strict and warned) else 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="engineering.cli", description=__doc__)
+    parser.add_argument("--root", type=Path, default=ROOT,
+                        help="仓库根目录（默认本包所在仓库；隔离副本检查时指定）")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    check = subparsers.add_parser("check", help="运行检查组")
+    check.add_argument("profile", choices=("quick",),
+                       help="quick = validate + 现行契约快照")
+    doctor_parser = subparsers.add_parser("doctor", help="环境检查")
+    doctor_parser.add_argument("--strict", action="store_true",
+                               help="WARN 也返回非零")
+    args = parser.parse_args(argv)
+    if args.command == "check":
+        return check_quick(args.root)
+    return doctor(args.root, strict=args.strict)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
