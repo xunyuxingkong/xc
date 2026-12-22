@@ -117,6 +117,14 @@ def main(argv=None):
     doctor_parser = subparsers.add_parser("doctor", help="环境检查")
     doctor_parser.add_argument("--strict", action="store_true",
                                help="WARN 也返回非零")
+    acc = subparsers.add_parser("acceptance", help="Windows 实机验收记录")
+    acc_sub = acc.add_subparsers(dest="acc_command", required=True)
+    init = acc_sub.add_parser("init", help="按清单生成全 NOT_RUN 记录模板")
+    init.add_argument("--baseline", required=True)
+    init.add_argument("--date", required=True)
+    init.add_argument("--output", type=Path, required=True)
+    verify = acc_sub.add_parser("verify", help="校验记录完整性与结论一致")
+    verify.add_argument("record", type=Path)
     args = parser.parse_args(argv)
     if args.command == "check":
         if args.profile == "matrix":
@@ -134,6 +142,17 @@ def main(argv=None):
             from engineering.checks import check_architecture
             return check_architecture(args.root)
         return check_quick(args.root)
+    if args.command == "acceptance":
+        from engineering.acceptance import checklist_items, render_record, verify_record
+        items = checklist_items(args.root)
+        if args.acc_command == "init":
+            args.output.write_text(render_record(items, args.baseline, args.date), encoding="utf-8")
+            print(f"acceptance init: {len(items)} 项全 NOT_RUN -> {args.output}")
+            return 0
+        ok, problems, counts = verify_record(args.record.read_text(encoding="utf-8"), items)
+        print(f"acceptance verify: {'PASS' if ok else 'FAIL'} {counts}")
+        for problem in problems: print(" -", problem)
+        return 0 if ok else 1
     return doctor(args.root, strict=args.strict)
 
 

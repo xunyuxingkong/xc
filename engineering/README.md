@@ -19,6 +19,8 @@
 | `python -m engineering.cli check architecture` | 静态导入图依赖检查（服务层 Qt/面板反向依赖、工程层导入业务、循环依赖），存量例外分列 |
 | `python -m engineering.cli doctor` | 报告解释器、依赖（PyYAML/jsonschema 必需，PySide6 桌面可选）、外部工具（git/xournalpp 可选）与仓库路径 |
 | `python -m engineering.cli doctor --strict` | 同上，WARN 也返回非零 |
+| `python -m engineering.cli acceptance init --baseline <sha> --date <YYYY-MM-DD> --output <记录.md>` | 按 Windows 清单 24 项生成全 NOT_RUN 实机验收记录模板 |
+| `python -m engineering.cli acceptance verify <记录.md>` | 校验记录完整性、状态合法与结论逐项一致（不推断实机结果） |
 | `python -m engineering.cli --root <隔离副本> check quick` | 对指定仓库根运行（默认本包所在仓库） |
 
 退出码：`0` 通过；`1` 必需检查失败（`check quick` 任一项失败、
