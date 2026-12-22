@@ -616,3 +616,41 @@ class RevisionCompanionTests(BatchImportTests):
         self.write_jsonl("paper_revision.jsonl", [paper(id="PAPER-NOPE-000001", revision=2)])
         with self.assertRaisesRegex(ValueError, "修订目标不存在"):
             prepare(self.root, self.batch)
+
+
+
+class StrategyLinkRevisionTests(RevisionCompanionTests):
+    def test_strategy_link_revision_replaces_in_place(self):
+        # seed strategy + link on the seeded question
+        self.seed(files={"strategy": ["STR-BATCH-001.yaml"],
+                         "strategy_link": "strategy_links.jsonl"})
+        strategy = {"schema_version": 1, "id": "STR-BATCH-001",
+                    "module": "quantitative", "title": "合成套路",
+                    "method_ids": ["M-001"], "node_ids": ["QR-ENG-01-001"],
+                    "reference_ids": ["F-ENG-01-001-01"], "conditions": ["合成条件"],
+                    "exclusions": [], "steps": ["合成步骤"], "counterexamples": [],
+                    "source_refs": [], "status": "draft", "version": 1}
+        (self.batch / "STR-BATCH-001.yaml").write_text(
+            yaml.safe_dump(strategy, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        link = {"schema_version": 1, "id": "QSL-BATCH-001",
+                "question_id": "Q-BATCH-NA-000001", "question_revision": 1,
+                "strategy_id": "STR-BATCH-001", "solution_key": None,
+                "role": "preferred", "applicability": "applicable",
+                "matched_conditions": ["合成"], "evidence": {"kind": "manual_review", "ref": "test"},
+                "verification": "verified", "status": "draft", "revision": 1}
+        self.write_jsonl("strategy_links.jsonl", [link])
+        changes, originals, _ = prepare(self.root, self.batch)
+        from scripts.migrate_v1_to_v2 import apply as apply_changes
+        apply_changes(self.root, changes, originals, validate_candidate=True)
+        # revision-only batch declaring companion in files (209 style)
+        self.second_batch({"strategy_link_revision": "strategy_link_revision.jsonl"})
+        self.write_jsonl("strategy_link_revision.jsonl",
+                         [dict(link, revision=2, matched_conditions=["合成修订"])])
+        changes, originals, report = prepare(self.root, self.batch)
+        self.assertEqual(report["counts"].get("strategy_link_revision"), 1)
+        apply_changes(self.root, changes, originals, validate_candidate=True)
+        result = ValidationService(self.root).validate()
+        self.assertEqual(result.errors, [])
+        got = result.records["strategy_link"]["QSL-BATCH-001"]
+        self.assertEqual(got["revision"], 2)
+        self.assertEqual(got["matched_conditions"], ["合成修订"])

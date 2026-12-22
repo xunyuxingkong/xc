@@ -48,7 +48,9 @@ SOURCE_REGISTRY = "knowledge/sources.yaml"
 # are recognised by convention filename so batch manifests (and their
 # hashes) stay untouched. A revision must carry revision = existing + 1.
 REVISION_FILES = {"paper": ("paper_revision.jsonl", "paper_revisions.jsonl"),
-                  "question": ("question_revision.jsonl", "question_revisions.jsonl")}
+                  "question": ("question_revision.jsonl", "question_revisions.jsonl"),
+                  "strategy_link": ("strategy_link_revision.jsonl",
+                                    "strategy_link_revisions.jsonl")}
 # Knowledge files are edited on Windows too, so front matter is matched with
 # either line ending and rewritten in the style the file already uses.
 FRONT_MATTER = re.compile(r"^(?:\ufeff)?---\r?\n(.*?)\r?\n---\r?\n", re.S)
@@ -338,6 +340,8 @@ def prepare(root, directory):
                 status = item.get("status")
                 if status is not None and status not in IMPORTABLE_STATUS:
                     raise ValueError(f"{where}：只导入草稿或已核验记录，实际为 {status}")
+                if kind == "strategy_link" and item.get("schema_version") != 1:
+                    raise ValueError(f"{where}：strategy_link 修订必须声明 schema_version 1")
                 if kind == "question":
                     if item.get("schema_version") != 2 or item.get("status") != "draft":
                         raise ValueError(f"{where}：题目修订必须为 schema_version 2 草稿")
