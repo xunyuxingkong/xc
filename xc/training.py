@@ -59,7 +59,7 @@ class TrainingService:
                                                                  'drill_sets', 'drill_items', 'recognition_events',
                                                                  'attempt_context', 'strategy_hint_events', 'selection_sessions',
                                                                  'mistake_reason_events', 'short_practice_sessions',
-                                                                 'selection_change_events', 'question_exposures'}, existed=existed)
+                                                                 'selection_change_events', 'question_exposures', 'assessment_cohorts'}, existed=existed)
             conn.execute("PRAGMA journal_mode=WAL")
             quoted_backup = conn.execute('SELECT quote(?)', (str(backup) if backup else None,)).fetchone()[0]
             script = """
@@ -203,6 +203,9 @@ class TrainingService:
                     selection_paused_ms INTEGER CHECK(selection_paused_ms >= 0),
                     selection_unavailable_ms INTEGER CHECK(selection_unavailable_ms >= 0),
                     unseen INTEGER CHECK(unseen IN (0,1)),
+                    -- 第0.5步：测评批次与结局；旧记录 NULL=未知，不回填。
+                    cohort_id TEXT, outcome TEXT CHECK(outcome IN
+                        ('completed','skipped','exited','unknown')), exited_at TEXT,
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
@@ -243,7 +246,21 @@ class TrainingService:
                     id INTEGER PRIMARY KEY, question_id TEXT NOT NULL,
                     question_revision INTEGER, family_key TEXT, source TEXT NOT NULL,
                     revealed TEXT NOT NULL DEFAULT 'face',
+                    -- 第0.5步：资料集/学习者/入口/展示范围；旧记录 NULL=未知。
+                    root_id TEXT, learner_id TEXT, entry_point TEXT,
+                    shown_scope TEXT CHECK(shown_scope IN
+                        ('stem','options','analysis','answer')),
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                -- 第0.5步：独立测评批次，开始时冻结合格分母，资格后变不改分母。
+                CREATE TABLE IF NOT EXISTS assessment_cohorts (
+                    cohort_id TEXT PRIMARY KEY, learner_id TEXT, root_id TEXT,
+                    family_key TEXT, model_id TEXT, module TEXT,
+                    started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    eligible_total INTEGER NOT NULL CHECK(eligible_total >= 0),
+                    policy_version TEXT,
+                    status TEXT NOT NULL DEFAULT 'open'
+                        CHECK(status IN ('open','closed','abandoned'))
                 );
                 CREATE INDEX IF NOT EXISTS question_exposures_q
                     ON question_exposures(question_id, created_at);
@@ -265,6 +282,20 @@ class TrainingService:
             columns = {row[1] for row in conn.execute("PRAGMA table_info(question_exposures)")}
             if "family_key" not in columns:
                 conn.execute("ALTER TABLE question_exposures ADD COLUMN family_key TEXT")
+            # 第0.5步迁移：只加可空列，幂等；旧 NULL 保持未知，不回填。
+            for column, ddl in (
+                    ("cohort_id", "TEXT"),
+                    ("outcome", "TEXT CHECK(outcome IN ('completed','skipped','exited','unknown'))"),
+                    ("exited_at", "TEXT")):
+                if column not in sel_cols:
+                    conn.execute(f"ALTER TABLE selection_sessions ADD COLUMN {column} {ddl}")
+            for column, ddl in (
+                    ("root_id", "TEXT"), ("learner_id", "TEXT"), ("entry_point", "TEXT"),
+                    ("shown_scope", "TEXT CHECK(shown_scope IN ('stem','options','analysis','answer'))")):
+                if column not in columns:
+                    conn.execute(f"ALTER TABLE question_exposures ADD COLUMN {column} {ddl}")
+            conn.execute("CREATE INDEX IF NOT EXISTS selection_sessions_cohort "
+                         "ON selection_sessions(cohort_id)")
             # P0-05: additive nullable timing buckets; existing rows keep
             # NULL = unknown breakdown, never backfilled from elapsed_ms.
             for table, prefix in (("attempts", ""), ("recognition_events", ""),
@@ -496,15 +527,46 @@ class TrainingService:
         return dict(row) if row else None
 
     def record_exposure(self, question_id, *, revision=None, source, revealed="face",
-                        family_key=None):
+                        family_key=None, root_id=None, learner_id=None,
+                        entry_point=None, shown_scope=None):
         """P0-06: a presented question is exposed; loading without showing
-        must not call this."""
+        must not call this. Root/learner/entry/scope stay NULL when the
+        caller cannot prove them; NULL never proves unseen."""
         if not question_id or not source:
             raise ValueError("曝光记录缺少题目或来源。")
+        if shown_scope is None:
+            shown_scope = {"face": "stem", "stem": "stem", "options": "options",
+                           "analysis": "analysis", "answer": "answer"}.get(revealed)
         with self._connection() as conn:
-            conn.execute("INSERT INTO question_exposures(question_id,question_revision,family_key,source,revealed) "
-                         "VALUES (?,?,?,?,?)",
-                         (question_id, revision, family_key or f"id:{question_id}", source, revealed))
+            conn.execute("INSERT INTO question_exposures(question_id,question_revision,family_key,"
+                         "source,revealed,root_id,learner_id,entry_point,shown_scope) "
+                         "VALUES (?,?,?,?,?,?,?,?,?)",
+                         (question_id, revision, family_key or f"id:{question_id}", source,
+                          revealed, root_id, learner_id, entry_point or source, shown_scope))
+
+    def start_assessment_cohort(self, eligible_total, *, family_key=None, model_id=None,
+                                module=None, root_id=None, learner_id=None,
+                                policy_version=None):
+        """Freeze the eligible denominator at assessment start (step 0.5)."""
+        if not isinstance(eligible_total, int) or eligible_total < 0:
+            raise ValueError("合格分母须为非负整数。")
+        from uuid import uuid4
+        cohort_id = uuid4().hex
+        with self._connection() as conn:
+            conn.execute("INSERT INTO assessment_cohorts(cohort_id,learner_id,root_id,family_key,"
+                         "model_id,module,eligible_total,policy_version) VALUES (?,?,?,?,?,?,?,?)",
+                         (cohort_id, learner_id, root_id, family_key, model_id, module,
+                          eligible_total, policy_version))
+        return cohort_id
+
+    def finish_assessment_cohort(self, cohort_id, status="closed"):
+        if status not in ("closed", "abandoned"):
+            raise ValueError("测评批次状态无效。")
+        with self._connection() as conn:
+            cursor = conn.execute("UPDATE assessment_cohorts SET status=? WHERE cohort_id=?",
+                                  (status, cohort_id))
+            if not cursor.rowcount:
+                raise KeyError(cohort_id)
 
     def exposed_question_ids(self):
         with self._connection() as conn:

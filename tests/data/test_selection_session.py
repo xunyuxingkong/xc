@@ -230,6 +230,31 @@ class SelectionSessionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.service.start_short(NO_REC, "reject_misuse", drafts=True)
 
+    def test_hinted_unseen_correct_not_independent_in_five_questions(self):
+        # Service-level reproduction: hint then correct answer on an unseen
+        # cohort question must not enter the independent denominator.
+        from xc.learning.analytics import LearningAnalytics
+        cohort = self.training.start_assessment_cohort(1)
+        view = self.service.start(CHOICE, drafts=True, unseen=True, cohort_id=cohort)
+        sid = view["session_id"]
+        row = self.service._row(sid)
+        candidates = [tuple(i) for i in json.loads(row["candidate_nodes"])]
+        correct = next(i for i, (nid, _) in enumerate(candidates)
+                       if nid == row["reference_node_id"])
+        self.service.submit_recognition(sid, correct, "信号", drafts=True)
+        self.service.submit_selection(sid, "STR-A", drafts=True)
+        self.service.reveal_hint(sid, 1, drafts=True)
+        review = self.service.submit_answer(sid, "C", 100, drafts=True)
+        self.assertTrue(review["hinted"] and review["answer_correct"])
+        self.assertEqual(review["outcome"], "completed")
+        five = LearningAnalytics(self.repo, self.training).five_questions(drafts=True)
+        q5 = {i["key"]: i for i in five["items"]}["unseen"]
+        self.assertEqual(q5["evidence"]["independent_submitted"], 0)
+        self.assertEqual(q5["evidence"]["hinted_submitted"], 1)
+        self.assertEqual(q5["evidence"]["complete_independent_success"], 0)
+        self.assertEqual(q5["evidence"]["eligible_total"], 1)
+        self.assertEqual(q5["status"], "待评估")
+
     def test_hint_after_selection_marks_hinted(self):
         sid, _ = self.start()
         self.service.submit_selection(sid, "STR-A", drafts=True)

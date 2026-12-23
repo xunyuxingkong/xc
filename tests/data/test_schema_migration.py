@@ -102,3 +102,28 @@ class SchemaMigrationTests(unittest.TestCase):
         self.assertEqual(len(list((self.database.parent / 'upgrade-backups').glob('*.sqlite3'))), 1)
         with closing(sqlite3.connect(self.database)) as current, current:
             self.assertEqual(current.execute("SELECT version FROM xc_schema_migrations WHERE component='exams'").fetchone(), (1,))
+
+    def test_cohort_migration_old_rows_stay_unknown(self):
+        training = TrainingService(self.database)
+        with training._connection() as conn:
+            conn.execute("INSERT INTO selection_sessions(id,question_id,question_revision,module,"
+                         "stage,candidate_nodes,candidate_strategies,answer_correct,unseen) VALUES "
+                         "('old','Q1',1,'数量关系','completed','[]','[]',1,1)")
+            conn.execute("INSERT INTO question_exposures(question_id,source) VALUES ('Q1','legacy')")
+            conn.execute("DROP TABLE assessment_cohorts")
+            conn.execute("DROP INDEX IF EXISTS selection_sessions_cohort")
+            for column in ("cohort_id", "outcome", "exited_at"):
+                conn.execute(f"ALTER TABLE selection_sessions DROP COLUMN {column}")
+            for column in ("root_id", "learner_id", "entry_point", "shown_scope"):
+                conn.execute(f"ALTER TABLE question_exposures DROP COLUMN {column}")
+        TrainingService(self.database)
+        TrainingService(self.database)  # idempotent
+        with closing(sqlite3.connect(self.database)) as conn, conn:
+            self.assertEqual(conn.execute(
+                "SELECT cohort_id,outcome,exited_at FROM selection_sessions WHERE id='old'"
+            ).fetchone(), (None, None, None))
+            self.assertEqual(conn.execute(
+                "SELECT root_id,learner_id,entry_point,shown_scope FROM question_exposures"
+            ).fetchone(), (None, None, None, None))
+            self.assertIsNotNone(conn.execute(
+                "SELECT name FROM sqlite_master WHERE name='assessment_cohorts'").fetchone())

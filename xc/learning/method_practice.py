@@ -436,7 +436,7 @@ class IndependentSelectionService:
 
     # ---------- stage 1: recognition ----------
 
-    def start(self, question_id, *, drafts, unseen=False):
+    def start(self, question_id, *, drafts, unseen=False, cohort_id=None):
         from uuid import uuid4
 
         from .recognition import candidate_nodes, label_status, prompt as recognition_prompt
@@ -474,11 +474,12 @@ class IndependentSelectionService:
         import json as _json
         with self.training._connection() as conn:
             conn.execute("""INSERT INTO selection_sessions(id,question_id,question_revision,module,stage,
-                            candidate_nodes,candidate_strategies,reference_node_id,unseen)
-                            VALUES (?,?,?,?, 'recognition',?,?,?,?)""",
+                            candidate_nodes,candidate_strategies,reference_node_id,unseen,cohort_id)
+                            VALUES (?,?,?,?, 'recognition',?,?,?,?,?)""",
                          (session_id, question_id, question.get("revision", 1), module,
                           _json.dumps(candidates, ensure_ascii=False),
-                          _json.dumps(options, ensure_ascii=False), reference["id"], int(bool(unseen))))
+                          _json.dumps(options, ensure_ascii=False), reference["id"],
+                          int(bool(unseen)), cohort_id))
         self._stage_timers[session_id] = StageTimer()
         # P0-06: presenting the face is exposure, persisted across entries.
         self.training.record_exposure(question_id, revision=question.get("revision", 1),
@@ -488,7 +489,7 @@ class IndependentSelectionService:
         return {"session_id": session_id, "stage": "recognition", "question_id": question_id,
                 "body": face["body"], "assets": face["assets"], "candidates": face["candidates"]}
 
-    def next_session(self, module, *, drafts, unseen_only=False):
+    def next_session(self, module, *, drafts, unseen_only=False, cohort_id=None):
         """Draw one labelled gradable question that has strategy relations."""
         from .recognition import label_status
         questions = self.repo.search("question", module=module, drafts=drafts, limit=-1,
@@ -507,7 +508,7 @@ class IndependentSelectionService:
             if not self._links(question["id"], question.get("revision", 1), drafts=drafts):
                 continue
             try:
-                return self.start(question["id"], drafts=drafts, unseen=unseen_only)
+                return self.start(question["id"], drafts=drafts, unseen=unseen_only, cohort_id=cohort_id)
             except ValueError:
                 continue
         return None
@@ -609,7 +610,7 @@ class IndependentSelectionService:
         if row["attempt_id"]:
             raise ValueError("已开始作答，不能改为只辨型。")
         self._stage_timers.pop(session_id, None)
-        self._update(session_id, stage="recognition_only",
+        self._update(session_id, stage="recognition_only", outcome="completed",
                      deviation_recognition=int(not row["recognition_correct"])
                      if row["recognition_correct"] is not None else None)
         return self.review(session_id)
@@ -708,7 +709,7 @@ class IndependentSelectionService:
         if row["stage"] != "solving":
             raise ValueError("请先完成选法。")
         self._stage_timers.pop(session_id, None)
-        self._update(session_id, stage="completed",
+        self._update(session_id, stage="completed", outcome="completed",
                      deviation_recognition=int(not row["recognition_correct"]),
                      deviation_selection=None if row["selection_correct"] is None
                      else int(not row["selection_correct"]),
@@ -811,7 +812,8 @@ class IndependentSelectionService:
             deviation_execution = 1 if row["selection_status"] == "accepted" else None
         else:
             deviation_execution = 0
-        self._update(session_id, stage="completed", answer_correct=int(correct),
+        self._update(session_id, stage="completed", outcome="completed",
+                     answer_correct=int(correct),
                      deviation_recognition=int(not row["recognition_correct"]),
                      deviation_selection=None if row["selection_correct"] is None
                      else int(not row["selection_correct"]),
@@ -820,6 +822,21 @@ class IndependentSelectionService:
         review = self.review(session_id)
         review["answers"] = result["answers"]
         return review
+
+    def abandon_session(self, session_id, outcome="exited"):
+        """Skip/exit keeps the frozen cohort denominator; never scored wrong."""
+        if outcome not in ("skipped", "exited"):
+            raise ValueError("未完成结局须为 skipped/exited。")
+        row = self._row(session_id)
+        _require_unlocked(self.can_practice, row["question_id"])
+        if row["stage"] == "completed" or row.get("outcome") == "completed":
+            return self.review(session_id)
+        self._stage_timers.pop(session_id, None)
+        with self.training._connection() as conn:
+            conn.execute("UPDATE selection_sessions SET outcome=?, "
+                         "exited_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                         (outcome, session_id))
+        return self.review(session_id)
 
     def confirm_reason(self, session_id, reason):
         row = self._row(session_id)
@@ -1030,6 +1047,7 @@ class IndependentSelectionService:
                                "selection": flag(row["deviation_selection"]),
                                "execution": flag(row["deviation_execution"])},
                 "confirmed_reason": row["confirmed_reason"],
+                "cohort_id": row.get("cohort_id"), "outcome": row.get("outcome"),
                 # P0-05: each stage split separately; legacy/missing = unknown.
                 "timing": {"recognition": row_timing(event),
                            "selection": row_timing(row, prefix="selection_"),
