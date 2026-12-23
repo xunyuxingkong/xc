@@ -45,8 +45,8 @@
 
 | 主题 | 路径 | 状态 |
 |---|---|---|
-| 实现审核与验证账本 | [2026-12-23 实现与设计符合性审核](reports/stages/xc_implementation_review_20261223.md) | 代码 `c24a49d`，批次记录至 G4-357 |
-| 后续顺序与验收交接 | [2026-12-23 后续实施与复验计划](roadmap/xc_followup_20261223.md) | 现行，按第 0～9 步执行 |
+| 实现审核与验证账本 | [2026-12-23 实现与设计符合性审核](reports/stages/xc_implementation_review_20261223.md) | 代码 `c24a49d`，批次记录至 G4-365，契约 G1-D1-R7 |
+| 后续顺序与验收交接 | [2026-12-23 后续实施与复验计划](roadmap/xc_followup_20261223.md) | 现行，用户已拍板暂停扩样按第 0～9 步整改；第 0 步已完成 |
 | 架构增量与执行路线 | [roadmap/xc_architecture_v5.2.md](roadmap/xc_architecture_v5.2.md) | 现行设计，第五节保留旧基线状态 |
 | 实施与验收步骤 | [roadmap/xc_implementation_v5.1.md](roadmap/xc_implementation_v5.1.md) | 现行任务、场景及 LRN 判据 |
 | 知识工程规范 | [roadmap/xc_knowledge_engineering_v5.1.md](roadmap/xc_knowledge_engineering_v5.1.md) | 现行 |
