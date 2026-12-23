@@ -88,6 +88,7 @@ class SelectionTimingTests(SelectionSessionTests):
     def test_each_stage_split_persisted_and_reviewed(self):
         view = self.service.start(CHOICE, drafts=True)
         sid = view["session_id"]
+        self.service.confirm_presented(sid)
         time.sleep(0.02)
         self.service.pause_timing(sid)
         time.sleep(0.03)
@@ -122,6 +123,7 @@ class SelectionTimingTests(SelectionSessionTests):
     def test_restart_loses_timer_stage_stays_unknown_not_fabricated(self):
         view = self.service.start(CHOICE, drafts=True)
         sid = view["session_id"]
+        self.service.confirm_presented(sid)
         self.service._stage_timers.clear()  # simulate restart
         self.assertEqual(self.service.stage_timing(sid)["timing_status"], "unknown")
         self.service.submit_recognition(sid, 0, "依据", drafts=True)
@@ -131,6 +133,7 @@ class SelectionTimingTests(SelectionSessionTests):
 
     def test_short_practice_timing_split(self):
         view = self.service.start_short(CHOICE, "first_step", drafts=True)
+        self.service.confirm_presented(view["short_id"])
         self.service.pause_timing(view["short_id"])
         time.sleep(0.03)
         self.service.resume_timing(view["short_id"])

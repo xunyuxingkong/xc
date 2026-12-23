@@ -79,7 +79,8 @@ class StatisticsTests(unittest.TestCase):
             for index in range(5):
                 rows.append(dict(question_id=f'Q-A-{index}', module='quantitative', status='published',
                                  correct=index == 0, elapsed_ms=1000, submitted_at=f'2026-12-10 0{index}:00:00',
-                                 primary_node_id='QR-WEAK'))
+                                 primary_node_id='QR-WEAK', family_key=f'family:F{index}',
+                                 hint_count=0, independent_answer=1))
             rows.append(dict(question_id='Q-NEW', module='quantitative', status='published', correct=False,
                              elapsed_ms=500, submitted_at='2026-12-10 06:00:00', primary_node_id='QR-NEW'))
             with patch.object(service, 'history', return_value=rows):

@@ -70,11 +70,13 @@ class V521S1Tests(SelectionSessionTests):
             service = TrainingService(Path(temporary) / "user.sqlite3")
             rows = [dict(question_id="Q-SAME", module="quantitative", status="published",
                          correct=True, elapsed_ms=100, submitted_at=f"2026-12-10 0{i}:00:00",
-                         primary_node_id="QR-REPEAT") for i in range(5)]
+                         primary_node_id="QR-REPEAT", family_key="family:SAME",
+                         hint_count=0, independent_answer=1) for i in range(5)]
             rows += [dict(question_id=f"Q-F{i}", module="quantitative", status="published",
                           correct=i > 0, elapsed_ms=100,
                           submitted_at=f"2026-12-11 0{i}:00:00",
-                          primary_node_id="QR-WEAK") for i in range(5)]
+                          primary_node_id="QR-WEAK", family_key=f"family:F{i}",
+                          hint_count=0, independent_answer=1) for i in range(5)]
             with patch.object(service, "history", return_value=rows):
                 stats = {i["node_id"]: i for i in service.knowledge_statistics(
                     module="quantitative")}

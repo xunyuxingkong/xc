@@ -103,6 +103,7 @@ class S1LrnDemoTests(unittest.TestCase):
 
         # 独立选法：先选失效法被拒，再换法答对（LRN-11/04）
         view = self.selection.start(CHOICE, drafts=True)
+        self.selection.confirm_presented(view["session_id"])
         sid = view["session_id"]
         row = self.selection._row(sid)
         candidates = [tuple(i) for i in json.loads(row["candidate_nodes"])]
@@ -166,6 +167,7 @@ class S1LrnDemoTests(unittest.TestCase):
     def test_short_practice_no_attempt(self):
         # LRN-10 只练第一步后结束，无空作答
         view = self.selection.start_short(CHOICE, "first_step", drafts=True)
+        self.selection.confirm_presented(view["short_id"])
         result = self.selection.submit_short(view["short_id"], "STR-A", drafts=True)
         self.assertTrue(result["correct"])
         self.assertIsNone(result["attempt_id"])

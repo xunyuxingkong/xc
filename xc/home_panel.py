@@ -224,12 +224,12 @@ class HomePanel(QWidget):
             self.weak_point_id = candidate['node_id']
             title = node['meta']['title'] if node else candidate['node_id']
             self.weak_point_text.setText(f"重点知识：{title} · {candidate.get('independent_families', 0)} 个独立题族，"
-                                         f"{candidate.get('wrong_families', 0)} 族有误 · {candidate['correct']}/{candidate['attempts']} 次正确 "
-                                         f"（{candidate['accuracy']:.0%}）")
+                                         f"{candidate.get('wrong_families', 0)} 族独立有误（提示错/未知不计）· "
+                                         f"独立正确率 {candidate.get('independent_accuracy') or 0:.0%}")
             self.weak_point.setText(f'打开：{title}')
             self.weak_point.setEnabled(bool(self.open_knowledge and node))
         else:
-            self.weak_point_text.setText('至少 5 个独立题族且有可判定错误后显示薄弱项；重复作答不计样本')
+            self.weak_point_text.setText('待评估：至少 5 个已证独立题族（临时阈值）且有独立错误后显示薄弱项；重练、提示错与未知不计')
             self.weak_point.setText('打开薄弱知识')
             self.weak_point.setEnabled(False)
         if due:

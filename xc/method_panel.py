@@ -676,6 +676,10 @@ class MethodPanel(QWidget):
         self.view = {"question": self.selection.repo.get("question", view["question_id"],
                                                         drafts=self.drafts())}
         self.render_face(view["body"], view.get("assets"))
+        # Step 3/4: exposure/timing start only on actual display;
+        # missing image = contacted, no active timing, judging blocked.
+        self.selection.confirm_presented(view["session_id"],
+                                         operable=not self.missing_images)
         if self.missing_images:
             self.status.setText("部分附图不可用，本题不能正式判断，请换一题。")
         self.solution_choice.clear()
@@ -845,6 +849,8 @@ class MethodPanel(QWidget):
         self.show_idle("短练：只做这一步判断，提交后解释，不建作答记录。")
         self.short_id = view["short_id"]
         self.render_face(view["body"], view.get("assets"))
+        self.selection.confirm_presented(view["short_id"],
+                                         operable=not self.missing_images)
         if self.missing_images:
             self.status.setText("部分附图不可用，本题不能正式判断，请换一题。")
         self.solution_choice.clear()

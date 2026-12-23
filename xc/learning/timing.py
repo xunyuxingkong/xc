@@ -66,17 +66,22 @@ class StageTimer:
     without it the timer starts at zero active/paused/unavailable.
     """
 
-    def __init__(self, clock=monotonic, base=None):
+    def __init__(self, clock=monotonic, base=None, pending=False):
         self._clock = clock
         seeded = normalize_timing(base)
         self._totals = dict(zip(BUCKETS, seeded or (0, 0, 0)))
         self._paused = False
+        # Step 3/4: created-but-not-presented accrues nothing; contacted
+        # but not operable (missing image) accrues unavailable only.
+        self._pending = pending
         self._unavailable = False
         self._since = clock()
         self.paused_since = None  # monotonic stamp, for legacy panel checks
 
     @property
     def state(self):
+        if self._pending:
+            return "pending"
         if self._unavailable:
             return "unavailable"
         return "paused" if self._paused else "active"
@@ -85,7 +90,28 @@ class StageTimer:
         return {"active": "active_ms", "paused": "paused_ms",
                 "unavailable": "unavailable_ms"}[self.state]
 
+    def contact(self):
+        """Face actually shown but not operable: unavailable from now."""
+        if self._pending:
+            self._pending = False
+            self._unavailable = True
+            self._since = self._clock()
+        return self.state
+
+    def begin(self):
+        """Face shown and operable: active timing starts now (idempotent)."""
+        if self._pending:
+            self._pending = False
+            self._since = self._clock()
+        elif self._unavailable:
+            self._settle()
+            self._unavailable = False
+        return self.state
+
     def _settle(self):
+        if self._pending:
+            self._since = self._clock()
+            return
         now = self._clock()
         self._totals[self._bucket()] += max(0, int((now - self._since) * 1000))
         self._since = now
@@ -117,6 +143,8 @@ class StageTimer:
         return self.state
 
     def snapshot(self):
+        if self._pending:
+            return unknown_timing()
         self._settle()
         return {**self._totals, "timing_status": "measured", "state": self.state}
 

@@ -73,6 +73,7 @@ class SelectionSessionTests(unittest.TestCase):
     def start(self, question=CHOICE, recognize=True):
         view = self.service.start(question, drafts=True)
         sid = view["session_id"]
+        self.service.confirm_presented(sid)
         row = self.service._row(sid)
         candidates = [tuple(i) for i in json.loads(row["candidate_nodes"])]
         correct = next(i for i, (nid, _) in enumerate(candidates) if nid == row["reference_node_id"])
@@ -169,6 +170,7 @@ class SelectionSessionTests(unittest.TestCase):
     def test_recognition_deferred_until_review_and_feedback_hinted(self):
         view = self.service.start(CHOICE, drafts=True)
         sid = view["session_id"]
+        self.service.confirm_presented(sid)
         row = self.service._row(sid)
         candidates = [tuple(i) for i in json.loads(row["candidate_nodes"])]
         correct = next(i for i, (nid, _) in enumerate(candidates)
@@ -209,6 +211,7 @@ class SelectionSessionTests(unittest.TestCase):
                  ("first_step", "STR-B"), ("reject_misuse", "STR-C"))
         for kind, key in cases:
             view = self.service.start_short(CHOICE, kind, drafts=True)
+            self.service.confirm_presented(view["short_id"])
             self.assertTrue(all(set(o) == {"key", "label"} for o in view["options"]))
             if key is None:
                 row = self.service._short_row(view["short_id"])
@@ -226,6 +229,7 @@ class SelectionSessionTests(unittest.TestCase):
 
     def test_short_deferred_reveal_and_unverified_not_wrong(self):
         view = self.service.start_short(CHOICE, "first_step", drafts=True, reveal="deferred")
+        self.service.confirm_presented(view["short_id"])
         result = self.service.submit_short(view["short_id"], "STR-D", drafts=True)
         self.assertTrue(result["deferred"])
         self.assertIsNone(result["explanation"])
@@ -242,6 +246,7 @@ class SelectionSessionTests(unittest.TestCase):
         cohort = self.training.start_assessment_cohort(1)
         view = self.service.start(CHOICE, drafts=True, unseen=True, cohort_id=cohort)
         sid = view["session_id"]
+        self.service.confirm_presented(sid)
         row = self.service._row(sid)
         candidates = [tuple(i) for i in json.loads(row["candidate_nodes"])]
         correct = next(i for i, (nid, _) in enumerate(candidates)

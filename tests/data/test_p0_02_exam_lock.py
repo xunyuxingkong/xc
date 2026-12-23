@@ -101,6 +101,7 @@ class ExamLockTests(unittest.TestCase):
 
     def selection_to_solving(self):
         view = self.selection.start(CHOICE, drafts=True)
+        self.selection.confirm_presented(view["session_id"])
         sid = view["session_id"]
         row = self.selection._row(sid)
         candidates = [tuple(i) for i in json.loads(row["candidate_nodes"])]
@@ -163,6 +164,7 @@ class ExamLockTests(unittest.TestCase):
         sid, _attempt = self.selection_to_solving()
         self.assertTrue(self.selection.submit_answer(sid, "C", 100, drafts=True)["answer_correct"])
         short = self.selection.start_short(CHOICE, "first_step", drafts=True)
+        self.selection.confirm_presented(short["short_id"])
         self.assertTrue(self.selection.submit_short(short["short_id"], "STR-A",
                                                     drafts=True)["correct"])
         exam = self.start_exam_with_choice()

@@ -37,6 +37,7 @@ class P0CredibilityTests(SelectionSessionTests):
     def test_recognition_elapsed_not_hardcoded_zero(self):
         view = self.service.start(CHOICE, drafts=True)
         sid = view["session_id"]
+        self.service.confirm_presented(sid)
         time.sleep(0.05)
         self.service.submit_recognition(sid, 0, "依据", drafts=True)
         with self.training._connection() as conn:
@@ -48,7 +49,9 @@ class P0CredibilityTests(SelectionSessionTests):
         # Step 2: unknown family cannot prove unseen; proven family can.
         self.assertFalse(self.training.unseen_eligible(CHOICE))
         self.assertTrue(self.training.unseen_eligible(CHOICE, "family:proven"))
-        self.service.start(CHOICE, drafts=True)
+        view = self.service.start(CHOICE, drafts=True)
+        # Step 3/4: exposure on presentation (unshown case in step3 tests).
+        self.service.confirm_presented(view["session_id"])
         self.assertFalse(self.training.unseen_eligible(CHOICE, "family:proven"))
         # 重启（新服务实例同库）仍排除；普通重练不受影响
         from xc.training import TrainingService

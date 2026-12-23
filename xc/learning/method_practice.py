@@ -386,8 +386,50 @@ class IndependentSelectionService:
         # Restart loses the in-memory timer: that stage stays unknown
         # (elapsed 0 = missing), never reconstructed from wall clock.
         self._stage_timers = {}
+        self._presentations = {}  # id -> pending presentation record
 
     # ---------- helpers ----------
+
+    def _register_presentation(self, ident, question, source):
+        self._stage_timers[ident] = StageTimer(pending=True)
+        self._presentations[ident] = {
+            "question_id": question["id"], "revision": question.get("revision", 1),
+            "source": source, "contacted": False, "operable": False,
+            "family_key": question_family_key(
+                self.repo.with_family(question)
+                if hasattr(self.repo, "with_family") else question)}
+
+    def confirm_presented(self, ident, *, operable=True):
+        """Panel confirms actual display. First contact records exposure;
+        only an operable face starts active timing. Re-entry is idempotent
+        and never double-counts exposure or active time."""
+        record = self._presentations.get(ident)
+        if record is None:
+            return None  # restart/legacy: timing stays unknown, not invented
+        timer = self._stage_timers.get(ident)
+        if not record["contacted"]:
+            record["contacted"] = True
+            self.training.record_exposure(
+                record["question_id"], revision=record["revision"],
+                source=record["source"],
+                root_id=getattr(self.repo, "root_id", None),
+                family_key=record["family_key"])
+            if timer is not None and not operable:
+                timer.contact()
+        if operable and not record["operable"]:
+            record["operable"] = True
+            if timer is not None:
+                timer.begin()
+        elif not operable and record["operable"]:
+            record["operable"] = False
+            if timer is not None:
+                timer.mark_unavailable()
+        return {"contacted": record["contacted"], "operable": record["operable"]}
+
+    def _require_operable(self, ident):
+        record = self._presentations.get(ident)
+        if record is not None and not record["operable"]:
+            raise ValueError("题面尚未实际展示或附图缺失不可操作，不能判分。")
 
     def _row(self, session_id):
         with self.training._connection() as conn:
@@ -484,17 +526,11 @@ class IndependentSelectionService:
                           _json.dumps(candidates, ensure_ascii=False),
                           _json.dumps(options, ensure_ascii=False), reference["id"],
                           int(bool(unseen)), cohort_id))
-        self._stage_timers[session_id] = StageTimer()
-        # P0-06: presenting the face is exposure, persisted across entries.
-        self.training.record_exposure(question_id, revision=question.get("revision", 1),
-                                      source="independent_selection",
-                                      root_id=getattr(self.repo, "root_id", None),
-                                      family_key=question_family_key(
-                                          self.repo.with_family(question)
-                                          if hasattr(self.repo, "with_family")
-                                          else question))
+        # Step 3/4: creation is neither exposure nor timing; the panel
+        # confirms actual display (confirm_presented) after rendering.
+        self._register_presentation(session_id, question, "independent_selection")
         face = recognition_prompt(question, materials.values(), candidates)
-        return {"session_id": session_id, "stage": "recognition", "question_id": question_id,
+        return {"session_id": session_id, "stage": "recognition", "presented": False, "question_id": question_id,
                 "body": face["body"], "assets": face["assets"], "candidates": face["candidates"]}
 
     def next_session(self, module, *, drafts, unseen_only=False, cohort_id=None):
@@ -559,6 +595,8 @@ class IndependentSelectionService:
 
         row = self._row(session_id)
         _require_unlocked(self.can_practice, row["question_id"])
+        if row["stage"] == "recognition":
+            self._require_operable(session_id)
         if row["stage"] != "recognition":
             return self._recognition_result(row, reveal=reveal)
         question = self._question(row, drafts=drafts)
@@ -842,6 +880,7 @@ class IndependentSelectionService:
         if row["stage"] == "completed" or row.get("outcome") == "completed":
             return self.review(session_id)
         self._stage_timers.pop(session_id, None)
+        self._presentations.pop(session_id, None)  # unshown: no exposure
         with self.training._connection() as conn:
             conn.execute("UPDATE selection_sessions SET outcome=?, "
                          "exited_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?",
@@ -918,19 +957,15 @@ class IndependentSelectionService:
                                 "verdict": None, "status": "no_method"})
             self.rng.shuffle(options)
             body, _assets = face(question, list(materials.values()))
-        self.training.record_exposure(question_id, revision=question.get("revision", 1),
-                                      source=f"short_{kind}",
-                                      root_id=getattr(self.repo, "root_id", None),
-                                      family_key=question_family_key(question))
         short_id = uuid4().hex
-        self._stage_timers[short_id] = StageTimer()
+        self._register_presentation(short_id, question, f"short_{kind}")
         with self.training._connection() as conn:
             conn.execute("""INSERT INTO short_practice_sessions
                 (id,question_id,question_revision,module,kind,stage,reveal,options)
                 VALUES (?,?,?,?,?,'open',?,?)""",
                 (short_id, question_id, question.get("revision", 1), question["module"],
                  kind, reveal, _json.dumps(options, ensure_ascii=False)))
-        return {"short_id": short_id, "kind": kind, "question_id": question_id,
+        return {"short_id": short_id, "kind": kind, "presented": False, "question_id": question_id,
                 "body": body, "options": [{"key": item["key"], "label": item["label"]}
                                           for item in options]}
 
@@ -974,6 +1009,8 @@ class IndependentSelectionService:
         import json as _json
         row = self._short_row(short_id)
         _require_unlocked(self.can_practice, row["question_id"])
+        if row["stage"] == "open":
+            self._require_operable(short_id)
         if row["stage"] != "open":
             return self._short_result(row, reveal=row["reveal"] == "immediate"
                                       or row["stage"] == "revealed")

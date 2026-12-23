@@ -682,8 +682,10 @@ class TrainingService:
 
     def history(self):
         with self._connection() as conn:
-            rows = conn.execute("SELECT rowid AS sequence,id,question_id,revision,elapsed_ms,active_ms,paused_ms,unavailable_ms,correct,submitted_at,snapshot FROM attempts "
-                                "WHERE submitted_at IS NOT NULL ORDER BY rowid DESC")
+            rows = conn.execute("SELECT a.rowid AS sequence,a.id,a.question_id,a.revision,a.elapsed_ms,a.active_ms,a.paused_ms,a.unavailable_ms,a.correct,a.submitted_at,a.snapshot,"
+                                "c.hint_count,c.independent_answer FROM attempts a "
+                                "LEFT JOIN attempt_context c ON c.attempt_id=a.id "
+                                "WHERE a.submitted_at IS NOT NULL ORDER BY a.rowid DESC")
             result = []
             for row in rows:
                 question = json.loads(row['snapshot'])
@@ -695,7 +697,9 @@ class TrainingService:
                                    status=question['status'], difficulty=question.get('difficulty'),
                                    question_source=source.get('type'),
                                    primary_node_id=question.get('primary_node_id'),
-                                   family_key=question_family_key(question)))
+                                   family_key=question_family_key(question),
+                                   hint_count=row['hint_count'],
+                                   independent_answer=row['independent_answer']))
             return result
 
     def attempt_detail(self, attempt_id, *, drafts=False):
@@ -739,7 +743,8 @@ class TrainingService:
                                        status=question['status'], difficulty=question.get('difficulty'),
                                        question_source=source.get('type'),
                                        primary_node_id=question.get('primary_node_id'),
-                                   family_key=question_family_key(question)))
+                                   family_key=question_family_key(question),
+                                   hint_count=0, independent_answer=1))
             return result
 
     def exam_detail(self, exam_id, question_id, *, drafts=False):
@@ -1021,7 +1026,10 @@ class TrainingService:
         records = self.history() if source == 'training' else self.exam_history() if source == 'exam' else (
             self.history() + self.exam_history())
         totals = {}
-        for row in records:
+        # Chronological so the first independent attempt per proven family
+        # is the family outcome; repeats are rehearsal (step 3, R16).
+        for row in sorted(records, key=lambda r: (r.get('submitted_at') or '',
+                                                  r.get('sequence') or 0)):
             node_id = row.get('primary_node_id')
             if not node_id or (module and row['module'] != module):
                 continue
@@ -1031,33 +1039,56 @@ class TrainingService:
             local_date = submitted.replace(tzinfo=timezone.utc).astimezone().date().isoformat()
             if (from_date and local_date < from_date) or (to_date and local_date > to_date):
                 continue
-            item = totals.setdefault(node_id, dict(node_id=node_id, module=row['module'],
-                                                  attempts=0, correct=0, elapsed_ms=0, elapsed_count=0,
-                                                  _families=set(), _wrong_families=set()))
+            item = totals.setdefault(node_id, dict(
+                node_id=node_id, module=row['module'], attempts=0, correct=0,
+                elapsed_ms=0, elapsed_count=0, _families={}, _hinted_wrong=set(),
+                hinted_attempts=0, unknown_attempts=0, repeat_attempts=0))
             item['attempts'] += 1
             item['correct'] += int(row['correct'])
-            # R16: repeats of one question/family are rehearsal, not
-            # independent samples; only distinct families count.
-            family = row.get('family_key') or question_family_key(
-                {'id': row.get('question_id'), 'content_hash': row.get('content_hash'),
-                 'family_id': row.get('family_id')}) or f"id:{row.get('question_id')}"
-            item['_families'].add(family)
-            if not row['correct']:
-                item['_wrong_families'].add(family)
+            family = row.get('family_key')
+            proven = family if family and family.startswith('family:') else None
+            hint_count, independent = row.get('hint_count'), row.get('independent_answer')
+            if hint_count is None and independent is None:
+                kind = 'unknown'  # legacy/no context: never independent
+            elif (hint_count or 0) > 0 or independent == 0:
+                kind = 'hinted'
+            else:
+                kind = 'independent'
+            if kind == 'unknown':
+                item['unknown_attempts'] += 1
+            elif kind == 'hinted':
+                item['hinted_attempts'] += 1
+                if proven and not row['correct']:
+                    item['_hinted_wrong'].add(proven)
+            elif not proven:
+                item['unknown_attempts'] += 1  # unknown family proves nothing
+            elif proven in item['_families']:
+                item['repeat_attempts'] += 1
+            else:
+                item['_families'][proven] = bool(row['correct'])
             if row.get('elapsed_ms', 0) > 0:
                 item['elapsed_ms'] += row['elapsed_ms']
                 item['elapsed_count'] += 1
         result = []
         for item in totals.values():
+            families = item.pop('_families')
             item['accuracy'] = item['correct'] / item['attempts']
             item['average_elapsed_ms'] = (item['elapsed_ms'] / item['elapsed_count']
                                           if item['elapsed_count'] else None)
-            item['independent_families'] = len(item.pop('_families'))
-            item['wrong_families'] = len(item.pop('_wrong_families'))
-            # Weak only with enough independent families AND a decidable
-            # error basis; all-correct repeats stay 待评估.
+            item['independent_families'] = len(families)
+            item['wrong_families'] = sum(1 for ok in families.values() if not ok)
+            item['independent_accuracy'] = (
+                (len(families) - item['wrong_families']) / len(families)
+                if families else None)
+            item['hinted_wrong_families'] = len(item.pop('_hinted_wrong'))
+            # Temporary threshold (plan step 3): >=5 proven independent
+            # families AND >=1 independent error; review at step 9.
+            item['weak_threshold'] = 5
             item['sample_sufficient'] = (item['independent_families'] >= 5
                                          and item['wrong_families'] > 0)
+            item['pending_reason'] = None if item['sample_sufficient'] else (
+                '独立题族不足5（临时阈值）' if item['independent_families'] < 5
+                else '无独立错误，提示错/未知不触发薄弱判断')
             result.append(item)
         return sorted(result, key=lambda item: (item['accuracy'], -item['attempts'], item['node_id']))
 
