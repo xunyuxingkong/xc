@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from scripts.catalog import MODULES
 from .learning.timing import normalize_timing, row_timing
-from .projections import is_gradable, public_question, question_family_key
+from .projections import is_gradable, proven_family_key, public_question, question_family_key
 from .repository import canonical
 from .schema_migration import backup_before_schema_change
 
@@ -47,8 +47,11 @@ def grade(question, answer):
 
 
 class TrainingService:
-    def __init__(self, database):
+    def __init__(self, database, learner_id="local"):
         self.database = database
+        # Single-user client: one learner identity unless caller proves
+        # another. Legacy NULL learner rows stay unknown and still count.
+        self.learner_id = learner_id
         existed = database.exists()
         database.parent.mkdir(parents=True, exist_ok=True)
         with self._connection() as conn:
@@ -325,6 +328,12 @@ class TrainingService:
             raise ValueError(f"题目答案状态为 {question.get('answer_status')}，不能进入自动计分练习：{question['id']}")
         if drill is not None and (recognition is not None or strategy is not None):
             raise ValueError("题集作答不能同时绑定辨型或选法会话。")
+        # Step 2 all-entry exposure: opening an attempt presents the face.
+        self.record_exposure(
+            question["id"], revision=question.get("revision", 1),
+            source=("drill" if drill is not None else
+                    "strategy" if strategy is not None else "training"),
+            family_key=question_family_key(question))
         # A5-08: recognition + strategy describe one selection session and
         # share its single attempt; they are not two training sources.
         if strategy is not None:
@@ -402,10 +411,13 @@ class TrainingService:
             if not row:
                 raise KeyError(attempt_id)
             question = json.loads(row["snapshot"])
-            return {"id": attempt_id, "question": public_question(question),
-                    "answer": json.loads(row["answer"]) if row["answer"] is not None else None,
-                    "elapsed_ms": row["elapsed_ms"], "timing": row_timing(row),
-                    "submitted": bool(row["submitted_at"])}
+        self.record_exposure(question["id"], revision=question.get("revision", 1),
+                             source="training_resume",
+                             family_key=question_family_key(question))
+        return {"id": attempt_id, "question": public_question(question),
+                "answer": json.loads(row["answer"]) if row["answer"] is not None else None,
+                "elapsed_ms": row["elapsed_ms"], "timing": row_timing(row),
+                "submitted": bool(row["submitted_at"])}
 
     def save_answer(self, attempt_id, answer, elapsed_ms, timing=None):
         """Save answer + effective time; ``timing`` adds the P0-05 split.
@@ -541,8 +553,9 @@ class TrainingService:
             conn.execute("INSERT INTO question_exposures(question_id,question_revision,family_key,"
                          "source,revealed,root_id,learner_id,entry_point,shown_scope) "
                          "VALUES (?,?,?,?,?,?,?,?,?)",
-                         (question_id, revision, family_key or f"id:{question_id}", source,
-                          revealed, root_id, learner_id, entry_point or source, shown_scope))
+                         (question_id, revision, family_key, source,
+                          revealed, root_id, learner_id or self.learner_id,
+                          entry_point or source, shown_scope))
 
     def start_assessment_cohort(self, eligible_total, *, family_key=None, model_id=None,
                                 module=None, root_id=None, learner_id=None,
@@ -568,33 +581,76 @@ class TrainingService:
             if not cursor.rowcount:
                 raise KeyError(cohort_id)
 
-    def exposed_question_ids(self):
+    @staticmethod
+    def _scope_clause(root_id, learner_id):
+        """Exposure counts when it matches the scope or its scope is
+        unknown (NULL). A proven other root/learner is isolated; an
+        unknown caller scope conservatively counts everything."""
+        clauses, params = [], []
+        for column, value in (("root_id", root_id), ("learner_id", learner_id)):
+            if value is not None:
+                clauses.append(f"({column} IS NULL OR {column}=?)")
+                params.append(value)
+        return (" WHERE " + " AND ".join(clauses)) if clauses else "", params
+
+    def exposed_question_ids(self, *, root_id=None, learner_id=None):
+        where, params = self._scope_clause(root_id, learner_id)
         with self._connection() as conn:
             return {row[0] for row in conn.execute(
-                "SELECT DISTINCT question_id FROM question_exposures")}
+                f"SELECT DISTINCT question_id FROM question_exposures{where}", params)}
 
-    def exposed_family_keys(self):
+    def exposed_family_keys(self, *, root_id=None, learner_id=None):
+        where, params = self._scope_clause(root_id, learner_id)
+        joiner = " AND " if where else " WHERE "
         with self._connection() as conn:
             return {row[0] for row in conn.execute(
-                "SELECT DISTINCT family_key FROM question_exposures WHERE family_key IS NOT NULL")}
+                f"SELECT DISTINCT family_key FROM question_exposures{where}"
+                f"{joiner}family_key IS NOT NULL", params)}
 
-    def seen_question_ids(self):
-        """Any prior contact disqualifies unseen: exposures plus legacy
-        attempts/recognition/selection rows whose entry is unknown."""
+    def seen_question_ids(self, *, root_id=None, learner_id=None):
+        """Any prior contact disqualifies unseen: scoped exposures plus
+        legacy attempts/recognition/selection rows whose root/learner
+        is unknown, so they count in every scope."""
+        seen = self.exposed_question_ids(root_id=root_id, learner_id=learner_id)
         with self._connection() as conn:
-            seen = set()
-            for table in ("question_exposures", "attempts", "recognition_events",
+            for table in ("attempts", "recognition_events",
                           "selection_sessions", "short_practice_sessions"):
                 seen.update(row[0] for row in conn.execute(
                     f"SELECT DISTINCT question_id FROM {table}"))
             return seen
 
-    def unseen_eligible(self, question_id, family_key=None):
-        """Conservative: prior exposure of the question or its family
-        (same content / B partition, any entry or revision) disqualifies."""
-        if question_id in self.seen_question_ids():
+    def unseen_eligible(self, question_id, family_key=None, *, root_id=None,
+                        learner_id=None, content_hash=None):
+        """Step 2: only a proven B-partition family can be unseen.
+        Unknown family and hash-only identity never qualify; a hash
+        match only proves the same content was already exposed."""
+        if not family_key or not family_key.startswith("family:"):
             return False
-        return (family_key or f"id:{question_id}") not in self.exposed_family_keys()
+        learner_id = learner_id or self.learner_id
+        if question_id in self.seen_question_ids(root_id=root_id,
+                                                 learner_id=learner_id):
+            return False
+        exposed = self.exposed_family_keys(root_id=root_id, learner_id=learner_id)
+        if family_key in exposed:
+            return False
+        return not content_hash or f"hash:{content_hash}" not in exposed
+
+    def unseen_reason(self, question, *, root_id=None, learner_id=None):
+        """Exclusion reason for the unseen pool, or None when eligible."""
+        family = proven_family_key(question)
+        if family is None:
+            return "unknown_family"
+        if question["id"] in self.seen_question_ids(
+                root_id=root_id, learner_id=learner_id or self.learner_id):
+            return "seen_question"
+        exposed = self.exposed_family_keys(
+            root_id=root_id, learner_id=learner_id or self.learner_id)
+        if family in exposed:
+            return "seen_family"
+        digest = question.get("content_hash")
+        if digest and f"hash:{digest}" in exposed:
+            return "seen_content"
+        return None
 
     def mark_feedback_seen(self, attempt_id):
         """P0-01: seeing selection feedback makes later solving hinted,
@@ -651,6 +707,9 @@ class TrainingService:
         question = json.loads(row['snapshot'])
         if question['status'] != 'published' and not drafts:
             return None
+        self.record_exposure(question['id'], revision=question.get('revision', 1),
+                             source="history", revealed="answer",
+                             family_key=question_family_key(question))
         return dict(question=question, answer=json.loads(row['answer']) if row['answer'] is not None else None,
                     correct=bool(row['correct']), revision=row['revision'], elapsed_ms=row['elapsed_ms'], timing=row_timing(row),
                     submitted_at=row['submitted_at'])
@@ -695,6 +754,9 @@ class TrainingService:
                 return None
             answer_row = conn.execute('SELECT answer FROM exam_answers WHERE exam_id=? AND question_id=?',
                                       (exam_id, question_id)).fetchone()
+        self.record_exposure(question['id'], revision=question.get('revision', 1),
+                             source="exam_history", revealed="answer",
+                             family_key=question_family_key(question))
         answer = json.loads(answer_row['answer']) if answer_row else None
         return dict(question=question, answer=answer, correct=bool(grade(question, answer)),
                     revision=question.get('revision', 1), elapsed_ms=None,
@@ -978,7 +1040,7 @@ class TrainingService:
             # independent samples; only distinct families count.
             family = row.get('family_key') or question_family_key(
                 {'id': row.get('question_id'), 'content_hash': row.get('content_hash'),
-                 'family_id': row.get('family_id')})
+                 'family_id': row.get('family_id')}) or f"id:{row.get('question_id')}"
             item['_families'].add(family)
             if not row['correct']:
                 item['_wrong_families'].add(family)

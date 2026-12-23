@@ -7,6 +7,7 @@ from collections import Counter
 from uuid import uuid4
 
 from .repository import canonical
+from .projections import question_family_key
 from .training import grade, is_gradable, public_question
 from .schema_migration import backup_before_schema_change
 from scripts.catalog import MODULES
@@ -185,6 +186,13 @@ class ExamService:
                           now, now + profile["duration_seconds"]))
             conn.executemany("INSERT INTO exam_assets VALUES (?,?,?,?)",
                              [(session_id, identifier, digest, content) for identifier, digest, content in assets])
+        # Step 2: a created exam presents its whole paper; every item is
+        # exposed even before its slot is opened.
+        for question in items:
+            self.training.record_exposure(
+                question["id"], revision=question.get("revision", 1),
+                source="exam", root_id=getattr(self.repo, "root_id", None),
+                family_key=question_family_key(question))
         return session_id
 
     def asset(self, session_id, identifier):

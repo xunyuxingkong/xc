@@ -13,6 +13,7 @@ from .ui_common import ROLE, placeholder
 from .rich_text import RichText, read_raster
 from .learning.exercises import question_materials
 from .paper_panel import PaperBrowsePanel
+from .projections import question_family_key
 from .training import public_question
 
 
@@ -137,7 +138,7 @@ class QuestionBankPanel(QWidget):
         if papers:
             self.paper_browse = PaperBrowsePanel(repository, drafts, open_training,
                                                  open_knowledge=open_knowledge,
-                                                 open_drill=open_drill, can_reveal=can_reveal)
+                                                 open_drill=open_drill, can_reveal=can_reveal, training=training)
             self.axes = QTabWidget()
             self.axes.setObjectName('InnerTabs')
             self.axes.addTab(split, '按题目')
@@ -264,6 +265,12 @@ class QuestionBankPanel(QWidget):
         if not question:
             self.detail.setPlainText('选择左侧题目预览（答案已隐藏）')
             return
+        # Step 2: bank preview presents the stem; register before the
+        # public projection drops family/hash identity fields.
+        self.training.record_exposure(
+            question['id'], revision=question.get('revision', 1),
+            source="question_bank", root_id=getattr(self.repo, "root_id", None),
+            family_key=question_family_key(question))
         question = public_question(question)
         lines = [f"{question['id']} · {MODULES[question['module']][0]} · "
                  f"难度 {question.get('difficulty', '未标注')} · 状态 {question['status']}"]

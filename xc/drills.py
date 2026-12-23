@@ -17,7 +17,8 @@ from uuid import uuid4
 
 from .learning.browse import COMPLETENESS_LABELS, slot_number_label
 from .learning.structure_comparison import classify_rows
-from .projections import answer_status_label, is_gradable, public_occurrence, public_question
+from .projections import (answer_status_label, is_gradable, public_occurrence,
+                          public_question, question_family_key)
 
 SOURCE_KINDS = ("paper", "paper_excerpt", "occurrence", "node", "strategy")
 ITEM_STATES = ("pending", "skipped", "answered")
@@ -212,6 +213,12 @@ class DrillService:
             return {**state, "item": None, "question": None}
         item = next(entry for entry in state["items"] if entry["position"] == state["position"])
         question = self.repo.get("question", item["question_id"] or "", drafts=True)
+        if question:
+            self.training.record_exposure(
+                question["id"], revision=question.get("revision", 1),
+                source="drill_current",
+                root_id=getattr(self.repo, "root_id", None),
+                family_key=question_family_key(question))
         return {**state, "item": item,
                 "question": public_question(question) if question else None,
                 "revision_drift": bool(question) and question.get("revision") != item["question_revision"]}

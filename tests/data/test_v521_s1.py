@@ -14,12 +14,23 @@ class V521S1Tests(SelectionSessionTests):
         self.training.record_exposure("Q-OLD", source="recognition",
                                       family_key="hash:same-content")
         self.assertFalse(self.training.unseen_eligible("Q-NEW-ID", "hash:same-content"))
-        self.assertTrue(self.training.unseen_eligible("Q-OTHER", "hash:other"))
+        # Step 2: hash-only identity proves duplication, never unseen.
+        self.assertFalse(self.training.unseen_eligible("Q-OTHER", "hash:other"))
+        self.assertTrue(self.training.unseen_eligible("Q-OTHER", "family:proven"))
         # Legacy attempt without exposure row still disqualifies.
         with self.training._connection() as conn:
             conn.execute("INSERT INTO attempts(id,question_id,revision,snapshot) "
                          "VALUES ('a1','Q-LEGACY',1,'{}')")
         self.assertFalse(self.training.unseen_eligible("Q-LEGACY"))
+
+    def test_unseen_empty_pool_never_falls_back(self):
+        # Expose the only proven family; every other question has unknown
+        # family, so the unseen pool is empty and returns None.
+        self.training.record_exposure("Q-OLD", source="recognition",
+                                      family_key="family:F-CHOICE")
+        view = self.service.next_session("quantitative", drafts=True,
+                                         unseen_only=True)
+        self.assertIsNone(view)
 
     def test_selection_binds_exact_link_and_change_keeps_both(self):
         sid, rec = self.start()

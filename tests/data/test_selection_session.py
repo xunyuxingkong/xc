@@ -44,6 +44,11 @@ class SelectionSessionTests(unittest.TestCase):
                        strategy(id=sid, title=title, steps=[step, "第二步"],
                                 counterexamples=[{"id": f"CE-{sid}", "description": "失效情形",
                                                   "question_id": CHOICE}]))
+        # Step 2: proven family comes from the B-partition registry.
+        (cls.root / "knowledge/family-partition.json").write_text(
+            json.dumps({"entries": [{"question_id": CHOICE,
+                                     "family_id": "F-CHOICE"}]}),
+            encoding="utf-8")
         write_jsonl(cls.root / "questions/strategy_links/selection.jsonl", [
             strategy_link("QSL-S-1", CHOICE, strategy_id="STR-A", role="preferred"),
             strategy_link("QSL-S-2", CHOICE, strategy_id="STR-B", role="alternative"),

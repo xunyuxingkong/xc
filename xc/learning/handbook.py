@@ -24,10 +24,11 @@ def heading_key(title):
 class KnowledgePanel(QWidget):
     scope_changed = Signal(object)
 
-    def __init__(self, repo, module, drafts, settings, catalog, render_formula, can_practice=None):
+    def __init__(self, repo, module, drafts, settings, catalog, render_formula, can_practice=None, training=None):
         super().__init__()
         self.repo, self.module, self.drafts = repo, module, drafts
         self.can_practice = can_practice
+        self.training = training
         self.settings, self.catalog, self.render_formula = settings, catalog, render_formula
         self.scope = LearningScope()
         self.snapshot = None
@@ -402,7 +403,7 @@ class KnowledgePanel(QWidget):
         self.badge.show()
         body = re.sub(r"^\s*#\s+" + re.escape(meta["title"]) + r"\s*\n", "", node["body"], count=1)
         card = model_card(self.repo, self.current, drafts=self.drafts(),
-                          can_practice=self.can_practice)
+                          can_practice=self.can_practice, training=self.training)
         self._fill_four(card, meta)
         body = (card_markdown(card, include_four=False) + "\n\n---\n\n" if card else "") + self.handbook_text(body, meta)
         self.body.markdown(body, attachment=self.knowledge_image)

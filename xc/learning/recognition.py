@@ -210,6 +210,7 @@ class RecognitionService:
             self.training.record_exposure(question["id"],
                                           revision=question.get("revision", 1),
                                           source="recognition",
+                                          root_id=getattr(self.repo, "root_id", None),
                                           family_key=question_family_key(question))
             self.pending_preview = label_status(question, preview=preview) == "preview_exam_draft"
             face = prompt(question, materials.values(), candidates)

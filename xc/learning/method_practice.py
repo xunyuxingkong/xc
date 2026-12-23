@@ -10,7 +10,7 @@ answer. Analyses, counterexamples and variations are revealed after submission.
 """
 from random import Random
 
-from ..projections import is_gradable, public_question, question_family_key
+from ..projections import is_gradable, proven_family_key, public_question, question_family_key
 from .exercises import question_materials
 from .method_comparison import method_comparison
 from .structure_comparison import classify_rows
@@ -448,6 +448,10 @@ class IndependentSelectionService:
             raise ValueError("本题标签未审核，只能走预览辨型，不进入正式选法统计。")
         if not self.can_practice(question_id):
             raise ValueError("本题属于尚未交卷的模考。")
+        if unseen and self.training.unseen_reason(
+                self.repo.with_family(question) if hasattr(self.repo, "with_family")
+                else question, root_id=getattr(self.repo, "root_id", None)) is not None:
+            raise ValueError("本题题族未知或已曝光，不能标为未见。")
         module = question["module"]
         nodes = {entry["meta"]["id"]: entry["meta"] for entry in
                  self.repo.search("node", module=module, drafts=drafts, limit=-1)}
@@ -484,7 +488,11 @@ class IndependentSelectionService:
         # P0-06: presenting the face is exposure, persisted across entries.
         self.training.record_exposure(question_id, revision=question.get("revision", 1),
                                       source="independent_selection",
-                                      family_key=question_family_key(question))
+                                      root_id=getattr(self.repo, "root_id", None),
+                                      family_key=question_family_key(
+                                          self.repo.with_family(question)
+                                          if hasattr(self.repo, "with_family")
+                                          else question))
         face = recognition_prompt(question, materials.values(), candidates)
         return {"session_id": session_id, "stage": "recognition", "question_id": question_id,
                 "body": face["body"], "assets": face["assets"], "candidates": face["candidates"]}
@@ -496,15 +504,17 @@ class IndependentSelectionService:
                                      matches=lambda item: bool(label_status(item) and is_gradable(item)
                                                                and item.get("primary_node_id")))
         self.rng.shuffle(questions)
-        exposed = self.training.seen_question_ids() if unseen_only else set()
-        exposed_families = self.training.exposed_family_keys() if unseen_only else set()
+        root_id = getattr(self.repo, "root_id", None)
         for question in questions:
             if not self.can_practice(question["id"]):
                 continue
-            if question["id"] in exposed:
-                continue  # P0-06: seen questions never re-enter the unseen pool
-            if question_family_key(question) in exposed_families:
-                continue  # same family / same content under a new id: still seen
+            if unseen_only and self.training.unseen_reason(
+                    self.repo.with_family(question)
+                    if hasattr(self.repo, "with_family") else question,
+                    root_id=root_id) is not None:
+                # Unknown family, seen question/family/content all excluded;
+                # an empty pool returns None, never falls back to practice.
+                continue
             if not self._links(question["id"], question.get("revision", 1), drafts=drafts):
                 continue
             try:
@@ -910,6 +920,7 @@ class IndependentSelectionService:
             body, _assets = face(question, list(materials.values()))
         self.training.record_exposure(question_id, revision=question.get("revision", 1),
                                       source=f"short_{kind}",
+                                      root_id=getattr(self.repo, "root_id", None),
                                       family_key=question_family_key(question))
         short_id = uuid4().hex
         self._stage_timers[short_id] = StageTimer()

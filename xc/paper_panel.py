@@ -15,6 +15,7 @@ from .learning.browse import (
     LAYER_LABELS, LAYER_ORDER, BrowseScope, paper_label, paper_tree, slot_label, slot_markdown,
     slot_number_label,
 )
+from .projections import question_family_key
 from .rich_text import RasterCache, RichText
 from .ui_common import ROLE, placeholder
 
@@ -22,7 +23,7 @@ from .ui_common import ROLE, placeholder
 class PaperBrowsePanel(QWidget):
     """Read real papers in their own order, including the slots that are missing."""
 
-    def __init__(self, repository, drafts, open_training, *, open_knowledge=None, open_drill=None, can_reveal=None):
+    def __init__(self, repository, drafts, open_training, *, open_knowledge=None, open_drill=None, can_reveal=None, training=None):
         super().__init__()
         self.repo = repository
         self.image_cache = RasterCache()
@@ -31,6 +32,7 @@ class PaperBrowsePanel(QWidget):
         self.open_training = open_training
         self.open_knowledge = open_knowledge
         self.can_reveal = can_reveal or (lambda _: True)
+        self.training = training
         self.papers = {}
         self.slots = []
         self.slot_index = -1
@@ -331,6 +333,15 @@ class PaperBrowsePanel(QWidget):
         if blocked:
             source += '\n\n> 本题属于尚未交卷的模考。'
         self.detail.markdown(source, images=images)
+        if question and self.training is not None:
+            # Step 2: reading a paper slot presents the stem (and the
+            # analysis when revealed); register it as exposure.
+            self.training.record_exposure(
+                question['id'], revision=question.get('revision', 1),
+                source="paper_browse",
+                revealed="analysis" if self.revealed and not blocked else "face",
+                root_id=getattr(self.repo, "root_id", None),
+                family_key=question_family_key(question))
         self.fill_occurrences(slot['slot'], question)
         self.position.setText(f"第 {index + 1} / {len(self.slots)} 个题位")
         self.previous.setEnabled(index > 0)

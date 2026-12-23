@@ -9,7 +9,7 @@ practice counts are reported separately, with blocked reasons
 (draft permission, exam lock, missing material, ungradable,
 unreviewed label, no verified strategy).
 """
-from ..projections import is_gradable
+from ..projections import is_gradable, question_family_key
 from .exercises import question_materials
 from .recognition import label_status
 from .structure_comparison import classify_rows, comparison_markdown, structure_comparison
@@ -38,7 +38,7 @@ def _material_missing(repo, question, *, drafts):
     return False
 
 
-def model_card(repo, node_id, *, drafts=False, can_practice=None):
+def model_card(repo, node_id, *, drafts=False, can_practice=None, training=None):
     node = repo.get("node", node_id, drafts=drafts)
     if not node:
         return None
@@ -103,6 +103,15 @@ def model_card(repo, node_id, *, drafts=False, can_practice=None):
                                       can_reveal=can_practice)
     example_ids = comparison["demonstration_ids"]
     examples = [q for qid in example_ids for q in revealable if q["id"] == qid]
+    if training is not None:
+        # Step 2: displayed demonstrations are exposures, kept out of
+        # every unseen set. Count-only callers pass no training.
+        for question in examples:
+            training.record_exposure(
+                question["id"], revision=question.get("revision", 1),
+                source="demonstration",
+                root_id=getattr(repo, "root_id", None),
+                family_key=question_family_key(question))
     gaps = [name for name, ok in (("识别信号", learning.get("signals")),
             ("必要条件", learning.get("conditions")), ("第一步", learning.get("first_step")),
             ("换法信号", learning.get("switch_signals")), ("关联真题", questions),

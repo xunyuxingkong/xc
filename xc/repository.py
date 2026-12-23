@@ -53,6 +53,41 @@ class Repository:
         self._validator = None
         self._links_cache = {}
         self._links_lock = threading.Lock()
+        self._family_map = None
+
+    def family_id_for(self, question_id):
+        """B-partition family for a question, from the data root registry
+        knowledge/family-partition.json. Absent/unreadable registry means
+        unknown family -- never inferred from id or content hash."""
+        if self._family_map is None:
+            mapping = {}
+            path = self.root / "knowledge" / "family-partition.json"
+            try:
+                document = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                document = {}
+            if isinstance(document, dict):
+                for entry in document.get("entries", []):
+                    if isinstance(entry, dict) and entry.get("question_id") \
+                            and entry.get("family_id"):
+                        mapping[entry["question_id"]] = entry["family_id"]
+                for family in document.get("families", []):
+                    if isinstance(family, dict) and family.get("family_id"):
+                        for qid in family.get("question_ids", []):
+                            mapping[qid] = family["family_id"]
+                for qid, family_id in document.items():
+                    if isinstance(family_id, str) and qid not in (
+                            "entries", "families"):
+                        mapping[qid] = family_id
+            self._family_map = mapping
+        return self._family_map.get(question_id)
+
+    def with_family(self, question):
+        """Question copy enriched with its registered family, if any."""
+        if question.get("family_id") or question.get("question_family_id"):
+            return question
+        family_id = self.family_id_for(question["id"])
+        return {**question, "family_id": family_id} if family_id else question
 
     def _connect(self):
         self.database.parent.mkdir(parents=True, exist_ok=True)
@@ -196,6 +231,10 @@ class Repository:
         result = self._validator.validate(load_parsed=load)
         self._parsed = parsed
         return result
+
+    @property
+    def root_id(self):
+        return self._root_id
 
     @property
     def _root_id(self):

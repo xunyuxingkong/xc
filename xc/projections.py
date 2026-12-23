@@ -46,15 +46,23 @@ def _allowlisted(record, fields):
 
 
 def question_family_key(question):
-    """P0-06 family identity: B partition first, then same-content hash,
-    else the question itself (unknown family never groups strangers)."""
+    """Grouping key for duplicates: B partition first, then same-content
+    hash. Unknown family returns None -- a question id proves identity,
+    never that its family is unseen (rectification step 2)."""
     family = question.get("family_id") or question.get("question_family_id")
     if family:
         return f"family:{family}"
     digest = question.get("content_hash")
     if digest:
         return f"hash:{digest}"
-    return f"id:{question.get('id')}"
+    return None
+
+
+def proven_family_key(question):
+    """Only an explicit B-partition family can prove unseen eligibility.
+    A content hash proves duplication, not absence of near-duplicates."""
+    family = question.get("family_id") or question.get("question_family_id")
+    return f"family:{family}" if family else None
 
 
 def public_question(question):
