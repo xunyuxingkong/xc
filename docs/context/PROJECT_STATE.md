@@ -7,19 +7,22 @@
 
 ## 基线
 
-- 代码基线：`main@57cb506`（2026-12-22）；设计基线 `cebe1ee`，
+- 代码基线：`main@9cd8d44`（2026-12-23）；设计基线 `cebe1ee`，
   产品执行版 v5.2.1，数据契约 G1-D1-R7。
 - 公开树口径：492 分类、167 知识节点、138 公式、14 通用方法、
   12 公开样题。正式资料根：国考+四川真题 64/64 套全纳入
   （扩套 K6-ZT-110~117 收官）、occurrences 7,575、
-  questions 7,584、assets 869、analyses 1,242、unclassified 256、
-  strategies 47、strategy_links 508（K6-ZT-108 导入后）、
-  materials/groups 265/265，none published；真实题均为草稿，
-  独立选法正式资格仍为 0。四川 2021 卷 partial 97/100
+  questions 7,584、assets 869、analyses 7,188、unclassified 256、
+  strategies 168、strategy_links 2,418、
+  materials/groups 265/265；published 题目18/解析54/策略1
+  （承上启下首批，七维全PASS用户授权），variation自编反例8题
+  draft在位，独立选法正式资格 3（保留3题，未曝光前提），
+  未见池460题/130族。partial455待P0消化（批次求和口径）。四川 2021 卷 partial 97/100
   （#96/#97/#99 来源缺失）；双答案 ambiguous 2 题、空题干
   anomaly 2 题如实保留待补，未编造。
 - CI 改为每日定时（北京时间 03:00）+ 手动/PR 触发，推送不再
-  自动运行；最近终态 CI #35（`84267d4`）全绿。
+  自动运行；最近终态 CI #37（`36fce01`）全绿，契约G1-D1-R7。
+  Windows实机24项 NOT_RUN（用户2026-12-23跳过）。
 
 ## 已验证 / 未验（v5.2.1 工作项）
 
