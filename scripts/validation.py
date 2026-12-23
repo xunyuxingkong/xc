@@ -299,6 +299,14 @@ class ValidationService:
             return any(k in (text or "") for k in
                        ("整理版", "整理版本", "回忆版", "未认证", "非官方"))
 
+        def question_source_labeled(q):
+            if labeled_unverified_text(q["source"].get("reference")):
+                return True
+            src = records["source"].get(q.get("source_ref") or "", {})
+            return labeled_unverified_text(
+                " ".join(str(src.get(k, "")) for k in
+                         ("title", "publisher", "reference", "license")))
+
         def sources(where, ids, verified=False, allow_labeled=False,
                     allow_empty=False):
             refs(where, ids, records["source"], "来源")
@@ -357,7 +365,7 @@ class ValidationService:
             if state is not None and (state == "verified") != q["source"]["verified"]:
                 error(qid, "来源核验状态与 verified 不一致")
             if (q["status"] == "published" and not q["source"]["verified"]
-                    and not labeled_unverified_text(q["source"].get("reference"))
+                    and not question_source_labeled(q)
                     and any(q["source"][key] is not None for key in ("exam", "region", "year", "paper", "number"))):
                 error(qid, "未核实来源不能填写考试信息（整理版/回忆版须在 reference 标注）")
             seen_links = set()
@@ -398,7 +406,7 @@ class ValidationService:
                 error(qid, "来源争议未定版的题目不能发布")
             if (q["status"] == "published" and q["source"]["type"] != "original"
                     and not q["source"]["verified"]
-                    and not labeled_unverified_text(q["source"].get("reference"))):
+                    and not question_source_labeled(q)):
                 error(qid, "来源未核实的非原创题不能发布（整理版/回忆版须标注）")
             if q.get("source_ref"):
                 sources(qid, [q["source_ref"]], q["status"] == "published",

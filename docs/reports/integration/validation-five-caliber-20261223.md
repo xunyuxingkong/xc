@@ -25,3 +25,12 @@
 - test_engineering_publication + test_d1_contract：63 tests OK
   （新增标注可发布/未标注拒绝/争议拒绝/发布后模式用例）。
 - scripts/validate.py 通过（492/167/138/14/12）。
+
+## 正式根复验与对齐修正
+
+checker 发布后模式 8 PASS / 0 FAIL / 1 NOT_RUN（human 恒 NOT_RUN），
+retained_sealed 预期 FAIL 已翻转 PASS。validation 最小根复验发现
+18 题 source.reference 为路径式引用、无整理版标注，标注在来源
+注册表 title；题目级检查已对齐为 reference 或 source_ref 注册表
+任一标注即合格。解析 54、策略（source_refs 空、引用 draft 节点）
+复验通过。
