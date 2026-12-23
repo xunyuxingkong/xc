@@ -384,7 +384,7 @@ def main(argv=None):
     init.add_argument("--agent-a-commit", required=True)
     init.add_argument("--agent-b-commit", required=True)
     init.add_argument("--common-head", required=True)
-    init.add_argument("--contract-version", default="G1-D1-R4")
+    init.add_argument("--contract-version", default="G1-D1-R7")
     init.add_argument("--batch-id", action="append", required=True,
                       help="可重复，如 K6-ZT-004")
 

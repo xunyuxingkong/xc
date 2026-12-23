@@ -33,7 +33,7 @@
 | 入口 | 作用 |
 |---|---|
 | `python scripts/validate.py` | 结构校验 |
-| `python scripts/contract_package.py verify --package snapshots/contracts/g1-d1-r6 --root .` | 现行契约快照 |
+| `python scripts/contract_package.py verify --package snapshots/contracts/g1-d1-r7 --root .` | 现行契约快照 |
 | `python -m unittest discover -s tests/data -v` | 数据回归（含 `test_engineering_cli.py`） |
 | `python -m unittest discover -s tests/math -v` | 数学规则回归 |
 | `python -m unittest discover -s tests/desktop -v` | 桌面测试，需桌面依赖 |

@@ -29,7 +29,7 @@ else:
     from catalog import MODULES, RECORD_TYPES, ROOT, knowledge_paths, markdown, record_schema
     from validation import ValidationService
 
-VERSION = "G1-D1-R6"
+VERSION = "G1-D1-R7"
 NEW_SCHEMAS = ("occurrence", "analysis", "strategy", "strategy_link", "variation")
 
 

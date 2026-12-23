@@ -11,7 +11,7 @@
 - [题型归纳与速解知识工程建设规范](docs/roadmap/xc_knowledge_engineering_v5.1.md) 说明如何从一组题提取共同结构、确定模型分界、比较方法并验证反例。
 - [平台后续实现与改造步骤](docs/roadmap/xc_implementation_v5.1.md) 按 S0～S4 推进首页入口、模型卡、短练、同法迁移和个人比较，给出 LRN 验收用例。
 - [真题数据基础建设](docs/roadmap/xc_exam_data_v5.1.md) 说明批量接入、增量更新、核验和恢复。
-- [AGENTS.md](AGENTS.md) 约定 A/B/C 职责与分项验收。设计版本与数据契约分别管理，当前基线为 G1-D1-R6。
+- [AGENTS.md](AGENTS.md) 约定 A/B/C 职责与分项验收。设计版本与数据契约分别管理，当前基线为 G1-D1-R7。
 - [文档索引](docs/index.md) 为唯一文档索引；[GOALS.md](GOALS.md) 长期目标，[ARCHITECTURE.md](ARCHITECTURE.md) 架构总览，[项目状态](docs/context/PROJECT_STATE.md) 当前状态。
 
 ### v5.2.1 执行入口
@@ -93,7 +93,7 @@ python scripts/xournal_link_check.py --root "$isolated" --data-dir "$testData"
 - `knowledge/` 六模块合计 **165 个知识节点文件**。`knowledge/methods/` 保存 **14 个通用方法草稿**。草稿需要开启「查看待审核内容」才可见，结构校验通过不表示内容已获审核。
 - `questions/` 包含 **12 道题目草稿**（1 道来源未核实的整理题和 11 道原创练习）。整理题依据设计文档，题意中的直接返回及双向同耗时是整理假设。
 - `schemas/` 定义分类、知识 front matter 和题目格式。`templates/` 提供新增模板。跨模块主节点仅允许「常识判断 → 政治理论」单向白名单，题位模块始终与原卷一致（见决策 0038）。
-- `scripts/validate.py` 检查格式、ID、状态、主要引用和题目基本约束。`scripts/report.py` 从源文件输出分类统计和公式索引，不另存权威副本。交互契约版本为 `G1-D1-R6`（见 `snapshots/contracts/`），R5 及更早版本保留为历史，不覆盖。
+- `scripts/validate.py` 检查格式、ID、状态、主要引用和题目基本约束。`scripts/report.py` 从源文件输出分类统计和公式索引，不另存权威副本。交互契约版本为 `G1-D1-R7`（见 `snapshots/contracts/`），R6 及更早版本保留为历史，不覆盖。
 - `scripts/verify_b_manifest.py` 只读校验 Agent B 的交付清单（节点/题位映射、跨模块标记与摘要），`scripts/verify_learning_chain.py` 在隔离资料根预演真实学习链路。二者都不写正式资料根、不打印题目正文。
 - `tests/math/` 独立枚举验证同和值特殊公式。自动测试通过不等于人工审核或证明所有适用条件。
 

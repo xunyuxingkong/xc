@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "变式与反例组",
+  "type": "object",
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "\\S"
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^VAR-[A-Z0-9]+(?:-[A-Z0-9]+)*$",
+      "maxLength": 96
+    },
+    "module": {
+      "enum": [
+        "political_theory",
+        "general_knowledge",
+        "verbal_reasoning",
+        "quantitative",
+        "logical_reasoning",
+        "data_analysis"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "\\S"
+    },
+    "origin": {
+      "enum": [
+        "source",
+        "original"
+      ]
+    },
+    "members": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "question",
+              "node"
+            ]
+          },
+          "id": {
+            "$ref": "#/$defs/identifier"
+          },
+          "relation": {
+            "enum": [
+              "original",
+              "variant",
+              "counterexample"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 1000,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "relation",
+          "note"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "changed_conditions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000,
+        "pattern": "\\S"
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    },
+    "source_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "\\S"
+      },
+      "uniqueItems": true
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "verified",
+        "published",
+        "deprecated"
+      ]
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "module",
+    "title",
+    "origin",
+    "members",
+    "changed_conditions",
+    "source_refs",
+    "status",
+    "version"
+  ],
+  "additionalProperties": false
+}

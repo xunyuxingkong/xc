@@ -35,7 +35,7 @@
 | `xc/knowledge_links.py`、`xc/schema_migration.py` | 知识关联索引与结构迁移 |
 | `xc/file_transactions.py`、`xc/source_watcher.py`、`xc/obsidian.py` | 文件事务、源变更监听、Obsidian 联动 |
 | `knowledge/`、`questions/`、`templates/` | 内容源文件，B 维护；A 只读 |
-| `schemas/`、`snapshots/contracts/` | 数据契约（现行 G1-D1-R6） |
+| `schemas/`、`snapshots/contracts/` | 数据契约（现行 G1-D1-R7） |
 | 个人记录 | `--data-dir` 下 `user.sqlite3`，与索引分离，不入库 |
 
 ## 工具与工程（A）

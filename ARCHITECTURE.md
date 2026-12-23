@@ -18,7 +18,7 @@
   `questions/`、`schemas/`），`--data-dir` 指定索引与个人记录。启动方式
   见 [README](README.md)。不同资料根之间不得混用题面、映射、缓存或
   修订号（见 [BUSINESS_RULES](docs/specs/BUSINESS_RULES.md)）。
-- **数据契约**：现行 `G1-D1-R6`（`snapshots/contracts/g1-d1-r6`），不因
+- **数据契约**：现行 `G1-D1-R7`（`snapshots/contracts/g1-d1-r7`），不因
   版本号或界面改造升级；表达缺口先记录不兼容样本、兼容、迁移与回退。
 - **判定同源**：考试锁定、可见性、反馈释放、题目修订、策略关系由
   共享服务判断，页面只收到当前可读字段；禁止各页面自算一套权限、

@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CONTRACT_PACKAGE = Path("snapshots/contracts/g1-d1-r6")
+CONTRACT_PACKAGE = Path("snapshots/contracts/g1-d1-r7")
 # (distribution, import name, required) — desktop deps stay optional here.
 DEPENDENCIES = (("PyYAML", "yaml", True), ("jsonschema", "jsonschema", True),
                 ("PySide6", "PySide6", False))

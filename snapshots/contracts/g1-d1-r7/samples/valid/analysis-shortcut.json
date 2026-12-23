@@ -1,0 +1,23 @@
+{
+  "evidence": {
+    "kind": "manual_review"
+  },
+  "id": "ANA-SAMPLE-000002",
+  "layers": {
+    "l4_shortcut": {
+      "content": "直接套用和值次数分布表。"
+    }
+  },
+  "origin": "own_analysis",
+  "question_id": "Q-ORIGINAL-NA-000011",
+  "question_revision": 1,
+  "references": [
+    "F-CMB-02-001-01"
+  ],
+  "revision": 1,
+  "role": "shortcut",
+  "schema_version": 1,
+  "solution_key": "SOL-SAMPLE-FAST",
+  "source_ref": null,
+  "status": "draft"
+}
