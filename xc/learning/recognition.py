@@ -168,6 +168,19 @@ class RecognitionService:
     def pending_is_locked(self):
         return self.pending is not None and not self.can_practice(self.pending[0]["id"])
 
+    def question_is_locked(self, question_id):
+        """Step 5: panel reload re-checks a cached result/preview."""
+        return bool(question_id) and not self.can_practice(question_id)
+
+    def _record_result(self, question):
+        self.training.record_result_exposure(
+            question["id"], revision=question.get("revision", 1),
+            entry_point="recognition_result", shown_scope="analysis",
+            family_key=question_family_key(
+                self.repo.with_family(question)
+                if hasattr(self.repo, "with_family") else question),
+            root_id=getattr(self.repo, "root_id", None))
+
     def next_prompt(self, module, *, drafts, preview=False, mode="independent", timed=True, limit_s=None):
         self.discard()
         self.mode = mode if mode in {"independent", "continuous"} else "independent"
@@ -281,6 +294,7 @@ class RecognitionService:
                 return {"id": result["id"], "deferred": True, "preview": True,
                         "correct": None, "reference_title": None, "can_solve": False,
                         "outcome": "submitted", "elapsed_ms": result["elapsed_ms"]}
+            self._record_result(question)  # reference/basis revealed
             return result
         event_id = uuid4().hex
         timing = self.timing()
@@ -333,6 +347,10 @@ class RecognitionService:
                                    and (row["attempt_id"]
                                         or (question.get("revision", 1) == row["question_revision"]
                                             and question.get("primary_node_id") == row["reference_node_id"])))
+        # Reference title revealed on the result page (deferred path
+        # returns above and records nothing).
+        self._record_result(question or {"id": row["question_id"],
+                                         "revision": row["question_revision"]})
         return result
 
     def preview_gaps(self, module, *, drafts, limit=50):

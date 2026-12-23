@@ -173,6 +173,10 @@ class RecognitionPanel(QWidget):
             if self.service.pending_is_locked():
                 self.service.discard()
                 self.show_idle("原题属于尚未交卷的模考，请重新选题。")
+            elif self.result and self.service.question_is_locked(
+                    self.result.get("question_id")):
+                # Step 5: cached preview/result text cleared on lock.
+                self.show_idle("原题属于尚未交卷的模考，请重新选题。")
             elif self.event_id and not str(self.event_id).startswith('preview-'):
                 self.show_result(self.service.result(self.event_id, drafts=self.drafts()))
             elif self.service.pending is None:
@@ -221,9 +225,16 @@ class RecognitionPanel(QWidget):
         self.event_id = None
         self.result = None
         self.missing_images = False
+        # Step 5: clear cached candidates/rationale/confidence so a
+        # preview result or prior judgment cannot resurface hidden.
+        self.choice.clear()
+        self.choice.setCurrentIndex(-1)
+        self.rationale.clear()
+        self.confidence_choice.setCurrentIndex(0)
         self.face.setPlainText("")
         self.face.hide()
         self.judgment.hide()
+        self.solve.setText("进入解题")
         self.solve.hide()
         for w in (self.pause_button, self.skip_button, self.abandon_button, self.reveal_button):
             w.hide()

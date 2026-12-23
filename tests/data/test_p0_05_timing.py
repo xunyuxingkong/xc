@@ -4,6 +4,7 @@ import sqlite3
 import tempfile
 import time
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 from xc.learning.timing import StageTimer, normalize_timing, row_timing
@@ -54,7 +55,9 @@ class LegacyTimingTests(unittest.TestCase):
     def test_old_database_gains_nullable_buckets_without_backfill(self):
         with tempfile.TemporaryDirectory() as folder:
             database = Path(folder) / "user.sqlite3"
-            with sqlite3.connect(database) as conn:
+            # closing(): sqlite3 connection context only commits,
+            # it does not close -- Windows then locks the temp file.
+            with closing(sqlite3.connect(database)) as conn, conn:
                 conn.execute("""CREATE TABLE attempts (id TEXT PRIMARY KEY,
                     question_id TEXT NOT NULL, revision INTEGER NOT NULL,
                     snapshot TEXT NOT NULL, answer TEXT,

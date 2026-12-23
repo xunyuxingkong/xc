@@ -83,6 +83,7 @@ class WorkbenchTests(unittest.TestCase):
         window = self.window
         window.drafts.setChecked(True)
         bank = window.question_bank
+        bank.questions.setCurrentRow(0)  # no auto-select: open preview explicitly
         question = dict(window.repo.get('question', bank.current_question, drafts=True))
         question.update(group_id='G-TEST', material_ids=['M-TEST'],
                         options=[{'key': 'A', 'alt': '图形选项', 'asset_ids': ['PIC', 'MISSING']}])
@@ -201,6 +202,7 @@ class WorkbenchTests(unittest.TestCase):
         window.home.open_weak_point()
         self.assertEqual(self.handbook.current, "VR-LEX-01-001")
         window.tabs.setCurrentWidget(window.question_bank)
+        window.question_bank.questions.setCurrentRow(0)
         self.assertTrue(window.question_bank.knowledge_button.isEnabled())
         window.question_bank.knowledge_button.click()
         self.assertEqual(self.handbook.current, "VR-LEX-01-001")

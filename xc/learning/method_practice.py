@@ -423,6 +423,32 @@ class IndependentSelectionService:
                 self.repo.with_family(question)
                 if hasattr(self.repo, "with_family") else question)}
 
+    def session_is_locked(self, session_id):
+        """Step 5: panel reload re-checks a cached selection session."""
+        try:
+            row = self._row(session_id)
+        except KeyError:
+            return True  # gone: cached review must not linger
+        return not self.can_practice(row["question_id"])
+
+    def short_is_locked(self, short_id):
+        try:
+            row = self._short_row(short_id)
+        except KeyError:
+            return True
+        return not self.can_practice(row["question_id"])
+
+    def _record_result(self, row, entry_point, shown_scope):
+        question = self.repo.get("question", row["question_id"], drafts=True)
+        family = question_family_key(
+            self.repo.with_family(question)
+            if question and hasattr(self.repo, "with_family") else question) \
+            if question else None
+        self.training.record_result_exposure(
+            row["question_id"], revision=row.get("question_revision", 1),
+            entry_point=entry_point, shown_scope=shown_scope,
+            family_key=family, root_id=getattr(self.repo, "root_id", None))
+
     def confirm_presented(self, ident, *, operable=True):
         """Panel confirms actual display. First contact records exposure;
         only an operable face starts active timing. Re-entry is idempotent
@@ -806,6 +832,7 @@ class IndependentSelectionService:
         row = self._row(session_id)
         _require_unlocked(self.can_practice, row["question_id"])
         if row["stage"] == "completed" and not row["attempt_id"]:
+            self._record_result(row, "selection_result", "analysis")
             return self.review(session_id)
         if row["attempt_id"]:
             raise ValueError("已开始作答，不能改为只选第一步。")
@@ -817,6 +844,7 @@ class IndependentSelectionService:
                      deviation_selection=None if row["selection_correct"] is None
                      else int(not row["selection_correct"]),
                      deviation_execution=None)
+        self._record_result(row, "selection_result", "analysis")
         return self.review(session_id)
 
     # ---------- stage 3: solve ----------
@@ -1066,6 +1094,9 @@ class IndependentSelectionService:
                   "question_id": row["question_id"], "choice": row["choice"],
                   "timing": row_timing(row), "attempt_id": None}
         if reveal:
+            # Step 5: explanation shown = analysis-scope exposure;
+            # deferred (reveal=False) records nothing yet.
+            self._record_result(row, "short_result", "analysis")
             result["correct"] = None if row["correct"] is None else bool(row["correct"])
             result["explanation"] = row["explanation"]
         else:

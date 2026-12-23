@@ -250,6 +250,8 @@ class PaperBrowseTests(unittest.TestCase):
         self.bank.axes.setCurrentIndex(0)
         self.bank.search.setText('Q-ORIGINAL-NA-000001')
         self.app.processEvents()
+        self.assertIsNone(self.bank.current_question)  # search alone opens nothing
+        self.bank.questions.setCurrentRow(0)
         self.assertEqual(self.bank.current_question, 'Q-ORIGINAL-NA-000001')
         self.assertTrue(self.bank.paper_button.isEnabled())
         self.bank.paper_button.click()

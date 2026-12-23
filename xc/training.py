@@ -506,8 +506,15 @@ class TrainingService:
                     conn.execute("""UPDATE drill_items SET state='answered',correct=?,updated_at=CURRENT_TIMESTAMP
                                     WHERE attempt_id=?""", (correct, attempt_id))
                     self.finish_drill(conn, item["set_id"])
-            return {"correct": correct, "answers": question["correct_answer"],
-                    "grading": question.get("grading"), "solutions": question["solutions"]}
+        # Step 5: every caller shows this as a result page (reference
+        # answer + solutions), so exposure scope upgrades past the face.
+        self.record_result_exposure(
+            question["id"], revision=question.get("revision", 1),
+            entry_point="practice_result",
+            shown_scope="analysis" if question.get("solutions") else "answer",
+            family_key=question_family_key(question))
+        return {"correct": correct, "answers": question["correct_answer"],
+                "grading": question.get("grading"), "solutions": question["solutions"]}
 
     @staticmethod
     def finish_drill(conn, set_id):
@@ -582,6 +589,28 @@ class TrainingService:
                          (question_id, revision, family_key, source,
                           revealed, root_id, learner_id or self.learner_id,
                           entry_point or source, shown_scope))
+
+    def record_result_exposure(self, question_id, *, revision=None, entry_point,
+                               shown_scope, family_key=None, root_id=None):
+        """Step 5: a result page upgrades exposure scope (analysis/answer).
+
+        Idempotent per question+entry+scope so reload/replay of the same
+        result page never stacks duplicate rows; a wider scope is a new
+        row, never an in-place rewrite of the face exposure."""
+        if shown_scope not in ("analysis", "answer"):
+            raise ValueError("结果页曝光范围须为 analysis/answer。")
+        with self._connection() as conn:
+            seen = conn.execute(
+                "SELECT 1 FROM question_exposures WHERE question_id=? "
+                "AND entry_point=? AND shown_scope=? LIMIT 1",
+                (question_id, entry_point, shown_scope)).fetchone()
+        if seen:
+            return False
+        self.record_exposure(question_id, revision=revision, source=entry_point,
+                             revealed=shown_scope, family_key=family_key,
+                             root_id=root_id, entry_point=entry_point,
+                             shown_scope=shown_scope)
+        return True
 
     def start_assessment_cohort(self, eligible_total, *, family_key=None, model_id=None,
                                 module=None, root_id=None, learner_id=None,

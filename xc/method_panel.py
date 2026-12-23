@@ -341,6 +341,15 @@ class MethodPanel(QWidget):
                 self.service.discard()
                 self.show_idle("原题属于尚未交卷的模考，请重新选题。")
                 return
+            # Step 5: a cached selection review / short result is also
+            # cleared when its question enters an unsubmitted exam.
+            if self.selection is not None and (
+                    (self.session_id is not None
+                     and self.selection.session_is_locked(self.session_id))
+                    or (self.short_id is not None
+                        and self.selection.short_is_locked(self.short_id))):
+                self.show_idle("原题属于尚未交卷的模考，请重新选题。")
+                return
             self.load_strategies()
             if changed and self.attempt is None:
                 resumed = self.service.unfinished(drafts=self.drafts())
@@ -383,14 +392,35 @@ class MethodPanel(QWidget):
         self.attempt = None
         self.hints = []
         self.missing_images = False
+        # Step 5: clear every cached trace of the previous question --
+        # review text, hints, feedback, rationale and choices must not
+        # linger hidden and resurface on the next question or after an
+        # exam lock / context switch.
+        self.feedback_shown = False
+        self.pending_feedback = ""
+        self.unseen_session = False
+        self.started = 0
+        self.inputs = []
+        if self.choices is not None:
+            self.choices.deleteLater()
+            self.choices = None
+        while self.answer_layout.count():
+            item = self.answer_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        self.solution_choice.clear()
+        self.rationale.clear()
+        self.rationale.setPlaceholderText("依据（可选）")
         self.face.setPlainText("")
         self.face.hide()
         self.selection_row.hide()
         self.answer_box.hide()
         self.answer_row.hide()
+        self.hint_view.setText("")
         self.hint_view.hide()
         self.result_view.setPlainText("")
         self.result_view.hide()
+        self.extra.setText("")
         self.extra.hide()
         self.back_button.hide()
         self.next_button.hide()

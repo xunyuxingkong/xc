@@ -15,6 +15,7 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 import yaml
@@ -140,7 +141,7 @@ class RepositoryIndexTests(unittest.TestCase):
         database = self.root / "data/old-index.sqlite3"
         database.parent.mkdir(parents=True, exist_ok=True)
         payload = strategy_link(id="QSL-P0-001")
-        with sqlite3.connect(database) as conn:
+        with closing(sqlite3.connect(database)) as conn, conn:
             conn.execute("""CREATE TABLE question_strategy_index (
                 question_id TEXT NOT NULL, strategy_id TEXT NOT NULL,
                 question_revision INTEGER NOT NULL, solution_key TEXT, role TEXT,
