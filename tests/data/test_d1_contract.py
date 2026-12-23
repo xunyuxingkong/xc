@@ -305,12 +305,27 @@ class D1ContractTests(unittest.TestCase):
             "verification_state": "unverified"})
         self.assertEqual(self.errors(), [])
 
-    def test_published_unverified_source_with_exam_info_rejected(self):
+    def test_published_labeled_unverified_source_allowed(self):
+        # 五口径：整理版/回忆版标注后可发布，不宣称官方原卷。
         self.edit_question("Q-ORIGINAL-NA-000011", status="published", source={
             "type": "exam", "exam": "四川省考", "region": "四川", "year": 2024, "paper": "统考",
-            "number": 55, "reference": "第三方题库整理版本", "verified": False,
+            "number": 55, "reference": "第三方题库整理版本，未认证为官方原卷",
+            "verified": False, "verification_state": "unverified"})
+        self.assertEqual(self.errors(), [])
+
+    def test_published_unlabeled_unverified_source_rejected(self):
+        self.edit_question("Q-ORIGINAL-NA-000011", status="published", source={
+            "type": "exam", "exam": "四川省考", "region": "四川", "year": 2024, "paper": "统考",
+            "number": 55, "reference": "某题库", "verified": False,
             "verification_state": "unverified"})
-        self.assertTrue(any("未核实来源" in message for message in self.errors()))
+        self.assertTrue(any("未核实" in m or "须标注" in m for m in self.errors()))
+
+    def test_published_disputed_source_rejected(self):
+        self.edit_question("Q-ORIGINAL-NA-000011", status="published", source={
+            "type": "exam", "exam": "四川省考", "region": "四川", "year": 2024, "paper": "统考",
+            "number": 55, "reference": "回忆版", "verified": False,
+            "verification_state": "disputed"})
+        self.assertTrue(any("争议" in m for m in self.errors()))
 
     def test_verification_state_must_agree_with_verified(self):
         self.edit_question("Q-ORIGINAL-NA-000011", source={

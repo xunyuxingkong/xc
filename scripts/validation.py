@@ -294,10 +294,29 @@ class ValidationService:
                 elif module and item.get("module") != module:
                     error(where, f"{label}模块不一致 {identifier}")
 
-        def sources(where, ids, verified=False):
+        def labeled_unverified_text(text):
+            # 五口径：整理版/回忆版接受发布，但必须标注、不得宣称官方原卷。
+            return any(k in (text or "") for k in
+                       ("整理版", "整理版本", "回忆版", "未认证", "非官方"))
+
+        def sources(where, ids, verified=False, allow_labeled=False,
+                    allow_empty=False):
             refs(where, ids, records["source"], "来源")
-            if verified and (not ids or any(not records["source"].get(s, {}).get("verified") for s in ids)):
-                error(where, "发布需要已核实的来源")
+            if not verified:
+                return
+            if not ids:
+                if not allow_empty:
+                    error(where, "发布需要已核实的来源")
+                return
+            for sid in ids:
+                src = records["source"].get(sid, {})
+                if src.get("verified"):
+                    continue
+                labeled = labeled_unverified_text(
+                    " ".join(str(src.get(k, "")) for k in
+                             ("title", "publisher", "reference", "license")))
+                if not (allow_labeled and labeled):
+                    error(where, "发布需要已核实的来源")
 
         def current_revision(where, item, question, label):
             if question is not None and item["question_revision"] > question.get("revision", 1):
@@ -338,8 +357,9 @@ class ValidationService:
             if state is not None and (state == "verified") != q["source"]["verified"]:
                 error(qid, "来源核验状态与 verified 不一致")
             if (q["status"] == "published" and not q["source"]["verified"]
+                    and not labeled_unverified_text(q["source"].get("reference"))
                     and any(q["source"][key] is not None for key in ("exam", "region", "year", "paper", "number"))):
-                error(qid, "未核实来源不能填写考试信息")
+                error(qid, "未核实来源不能填写考试信息（整理版/回忆版须在 reference 标注）")
             seen_links = set()
             for link in q.get("node_links", []):
                 nid = link["node_id"]
@@ -374,10 +394,15 @@ class ValidationService:
                     error(qid, "题组反向引用或材料范围不一致")
             elif q.get("material_ids"):
                 error(qid, "材料题必须关联题组")
-            if q["status"] == "published" and q["source"]["type"] != "original" and not q["source"]["verified"]:
-                error(qid, "来源未核实的非原创题不能发布")
+            if q["status"] == "published" and state == "disputed":
+                error(qid, "来源争议未定版的题目不能发布")
+            if (q["status"] == "published" and q["source"]["type"] != "original"
+                    and not q["source"]["verified"]
+                    and not labeled_unverified_text(q["source"].get("reference"))):
+                error(qid, "来源未核实的非原创题不能发布（整理版/回忆版须标注）")
             if q.get("source_ref"):
-                sources(qid, [q["source_ref"]], q["status"] == "published")
+                sources(qid, [q["source_ref"]], q["status"] == "published",
+                        allow_labeled=True)
 
         for mid, material in records["material"].items():
             refs(mid, material["assets"], records["asset"], "素材")
@@ -495,7 +520,7 @@ class ValidationService:
                 if reference not in reference_ids:
                     error(aid, f"引用不存在 {reference}")
             if item["source_ref"]:
-                sources(aid, [item["source_ref"]], item["status"] == "published")
+                sources(aid, [item["source_ref"]], item["status"] == "published", allow_labeled=True)
             elif item["origin"] == "source_analysis":
                 error(aid, "第三方解析必须登记来源")
 
@@ -529,8 +554,10 @@ class ValidationService:
                     error(sid, f"知识引用不存在 {nid}")
                 elif node["module"] != strategy["module"]:
                     error(sid, f"知识模块不一致 {nid}")
-                elif strategy["status"] == "published" and node["status"] != "published":
-                    error(sid, f"已发布套路引用了未发布知识 {nid}")
+                elif strategy["status"] == "published" and node["status"] == "deprecated":
+                    # 五口径：套路发布不要求节点同步 published（节点 draft 保留），
+                    # 但不得引用已废弃知识。
+                    error(sid, f"已发布套路引用了已废弃知识 {nid}")
                 if node is not None:
                     owned.update(item["id"] for field in ("formulas", "rules") for item in node.get(field, []))
             for reference in strategy["reference_ids"]:
@@ -542,7 +569,7 @@ class ValidationService:
                 seen_counterexamples.add(item["id"])
                 if item["question_id"] and item["question_id"] not in questions:
                     error(sid, f"反例题目不存在 {item['question_id']}")
-            sources(sid, strategy["source_refs"], strategy["status"] == "published")
+            sources(sid, strategy["source_refs"], strategy["status"] == "published", allow_labeled=True, allow_empty=True)
 
         for vid, variation in records.get("variation", {}).items():
             for member in variation["members"]:

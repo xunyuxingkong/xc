@@ -132,6 +132,8 @@ def main(argv=None):
                            help="题族规格 JSON（见 engineering/families/）")
     pub_check.add_argument("--data-root", type=Path, required=True,
                            help="正式资料根（只读，不改内容）")
+    pub_check.add_argument("--post-publication", action="store_true",
+                           help="发布后模式：保留题密封解析已授权导入，不判密封 FAIL")
     pub_check.add_argument("--json", action="store_true",
                            help="输出 xc-engineering-result-v1 JSON")
     args = parser.parse_args(argv)
@@ -164,7 +166,7 @@ def main(argv=None):
         return 0 if ok else 1
     if args.command == "publication":
         from engineering.publication import run as publication_run
-        return publication_run(args.family, args.data_root, args.json)
+        return publication_run(args.family, args.data_root, args.json, args.post_publication)
     return doctor(args.root, strict=args.strict)
 
 

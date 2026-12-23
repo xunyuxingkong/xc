@@ -51,7 +51,7 @@ def _item(item_id, status, detail):
     return {"id": item_id, "status": status, "detail": detail}
 
 
-def check_family(spec, data_root):
+def check_family(spec, data_root, post_publication=False):
     """Return (overall, items). overall in PASS/FAIL/NOT_RUN."""
     items = []
     questions = list(spec["question_ids"])
@@ -129,17 +129,17 @@ def check_family(spec, data_root):
                        f"状态计数 {counts}" +
                        (f"；不合格 {bad}" if bad else "")))
 
-    # 4 解析齐全：每道非保留题恰有期望 solution_keys 各一条
+    # 4 解析齐全：发布前每道非保留题；发布后含保留题（密封三解已导入）
     want_keys = list(expected["solution_keys"])
     incomplete = []
-    for q in questions:
+    for q in (questions + retained if post_publication else questions):
         keys = [r.get("solution_key") for r in analyses.get(q, [])]
         if sorted(keys) != sorted(want_keys):
             incomplete.append(f"{q} 有 {sorted(keys)}")
     items.append(_item("analyses_complete",
                        "FAIL" if incomplete else "PASS",
                        "；".join(incomplete) or
-                       f"{len(questions)} 题 × {len(want_keys)} 条解析齐全"
+                       f"{len(questions) + (len(retained) if post_publication else 0)} 题 × {len(want_keys)} 条解析齐全"
                        f"（{', '.join(want_keys)}）"))
 
     # 5 解析状态：无 deprecated
@@ -183,8 +183,15 @@ def check_family(spec, data_root):
                        if missing_strategies else
                        f"策略文件 {len(spec['strategy_ids'])} 个齐全"))
 
-    # 8 保留密封：保留题不得有解析或本族链接（防训练污染）
-    if expected["retained"] and not retained:
+    # 8 保留密封：发布前保留题不得有解析/链接；发布后模式下密封三解
+    # 经授权导入属预期，不再 FAIL，改为核保留题解析齐全。
+    if post_publication and retained:
+        ok = all(sorted(r.get("solution_key") for r in analyses.get(q, []))
+                 == sorted(want_keys) for q in retained)
+        items.append(_item("retained_sealed", "PASS" if ok else "FAIL",
+                           f"发布后模式：保留 {len(retained)} 题密封解析"
+                           + ("齐全（授权导入，预期）" if ok else "不齐全")))
+    elif expected["retained"] and not retained:
         items.append(_item("retained_sealed", "NOT_RUN",
                            "保留题 ID 密封未提供，无法核密封；"
                            "密封审核时以 retained_ids 补齐后重跑"))
@@ -231,10 +238,10 @@ def render(spec, data_root, overall, items):
     return "\n".join(lines)
 
 
-def run(spec_path, data_root, as_json=False):
+def run(spec_path, data_root, as_json=False, post_publication=False):
     """CLI 入口：0=PASS，1=FAIL，3=NOT_RUN（未就绪）。"""
     spec = load_spec(spec_path)
-    overall, items = check_family(spec, data_root)
+    overall, items = check_family(spec, data_root, post_publication)
     if as_json:
         print(json.dumps(
             {"schema": "xc-engineering-result-v1",

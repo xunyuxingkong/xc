@@ -80,6 +80,26 @@ class PublicationTests(unittest.TestCase):
                 {i["id"]: i["status"] for i in items}["retained_sealed"],
                 "FAIL")
 
+    def test_post_publication_retained_analyses_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(tmp)
+            path = root / "questions" / "analyses" / "a.jsonl"
+            rows = [json.loads(x) for x in
+                    path.read_text(encoding="utf-8").splitlines()]
+            rows += [{"id": f"A-Q3-{k}", "question_id": "Q3",
+                      "solution_key": k, "status": "published"}
+                     for k in ("SOL-SRC", "SOL-STD", "SOL-FAST")]
+            path.write_text("\n".join(json.dumps(r) for r in rows),
+                            encoding="utf-8")
+            _, items = check_family(spec(), root, post_publication=True)
+            by_id = {i["id"]: i["status"] for i in items}
+            self.assertEqual(by_id["retained_sealed"], "PASS")
+            self.assertEqual(by_id["analyses_complete"], "PASS")
+            # 发布前模式同一数据仍判密封 FAIL
+            _, items = check_family(spec(), root)
+            self.assertEqual({i["id"]: i["status"] for i in items}
+                             ["retained_sealed"], "FAIL")
+
     def test_sealed_retained_ids_not_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             overall, items = check_family(
