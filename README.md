@@ -16,7 +16,7 @@
 
 ### v5.2.1 执行入口
 
-以[架构第五节](docs/roadmap/xc_architecture_v5.2.md)的状态表和[实施第三节](docs/roadmap/xc_implementation_v5.1.md)为准。先接通未见题族筛选、保留多解关联、排除同题重复造成的薄弱项误判。A 负责服务，B 负责内容证据，C 负责原生界面。现有修复仍需联合验收，三组模型的真实学习效果待验证。
+先看 [2026-12-23 实现审核](docs/reports/stages/xc_implementation_review_20261223.md)，按[后续实施与复验计划](docs/roadmap/xc_followup_20261223.md)推进。先核对个人五问的分母、未见题族资格、首页推荐和计时，再分组验收承上启下、工程合作、增长率计算与比较。A 负责服务，B 负责内容证据，C 负责原生界面。软件、正式内容和真实学习结果分别验收，具体判据见[架构](docs/roadmap/xc_architecture_v5.2.md)和[实施清单](docs/roadmap/xc_implementation_v5.1.md)。
 
 **当前设计以 v5.2 增量方案为准，未冲突的 v5.1 细节继续有效。** v5.0 和更早的执行计划仅供追溯，[v4.0.1 架构](docs/roadmap/xc_architecture_v4.0.1_unified.md) 保留为兼容参考。开发 A 侧应用时只读 B 的内容。B 在独立工作区启动任务时应显式加载本仓库规则、此入口和以上当前主文档和界面规范，并注明版本。
 

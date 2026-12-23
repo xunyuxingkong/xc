@@ -45,8 +45,10 @@
 
 | 主题 | 路径 | 状态 |
 |---|---|---|
-| 架构增量与执行路线 | [roadmap/xc_architecture_v5.2.md](roadmap/xc_architecture_v5.2.md) | 现行（v5.2.1，第五节为执行状态） |
-| 实施与验收步骤 | [roadmap/xc_implementation_v5.1.md](roadmap/xc_implementation_v5.1.md) | 现行（第三节为业务顺序） |
+| 实现审核与验证账本 | [2026-12-23 实现与设计符合性审核](reports/stages/xc_implementation_review_20261223.md) | 代码 `c24a49d`，批次记录至 G4-357 |
+| 后续顺序与验收交接 | [2026-12-23 后续实施与复验计划](roadmap/xc_followup_20261223.md) | 现行，按第 0～9 步执行 |
+| 架构增量与执行路线 | [roadmap/xc_architecture_v5.2.md](roadmap/xc_architecture_v5.2.md) | 现行设计，第五节保留旧基线状态 |
+| 实施与验收步骤 | [roadmap/xc_implementation_v5.1.md](roadmap/xc_implementation_v5.1.md) | 现行任务、场景及 LRN 判据 |
 | 知识工程规范 | [roadmap/xc_knowledge_engineering_v5.1.md](roadmap/xc_knowledge_engineering_v5.1.md) | 现行 |
 | 真题数据建设 | [roadmap/xc_exam_data_v5.1.md](roadmap/xc_exam_data_v5.1.md) | 现行 |
 | v5.1 架构 | [roadmap/xc_architecture_v5.1.md](roadmap/xc_architecture_v5.1.md) | 未冲突细节现行 |
