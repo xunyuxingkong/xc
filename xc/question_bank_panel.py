@@ -209,14 +209,16 @@ class QuestionBankPanel(QWidget):
         self.questions.clear()
         for question in selected[:self.PAGE_SIZE]:
             status = '待审核 · ' if question.get('status') != 'published' else ''
-            label = f"{status}{question['id']} · {question['stem']}"
+            # Step 4: list rows carry no stem -- browsing a page must
+            # not expose 100 questions; only the opened preview does.
+            label = f"{status}{question['id']} · {MODULES[question['module']][0]}"
             item = QListWidgetItem(label, self.questions)
             item.setData(ROLE, question['id'])
             item.setToolTip(label)
             if question['id'] == current_id:
                 self.questions.setCurrentItem(item)
-        if self.questions.count() and not self.questions.currentItem():
-            self.questions.setCurrentRow(0)
+        # No auto-select: construction/reload must not burn the first
+        # question as exposed before the learner opens it.
         if not self.questions.count():
             self.questions.addItem(placeholder('当前筛选没有可用题目。'))
             self.show_question(None)
@@ -267,10 +269,13 @@ class QuestionBankPanel(QWidget):
             return
         # Step 2: bank preview presents the stem; register before the
         # public projection drops family/hash identity fields.
+        enriched = self.repo.with_family(question) \
+            if hasattr(self.repo, "with_family") else question
         self.training.record_exposure(
             question['id'], revision=question.get('revision', 1),
             source="question_bank", root_id=getattr(self.repo, "root_id", None),
-            family_key=question_family_key(question))
+            entry_point="question_bank", shown_scope="options",
+            family_key=question_family_key(enriched))
         question = public_question(question)
         lines = [f"{question['id']} · {MODULES[question['module']][0]} · "
                  f"难度 {question.get('difficulty', '未标注')} · 状态 {question['status']}"]

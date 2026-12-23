@@ -48,15 +48,15 @@ class P0CredibilityTests(SelectionSessionTests):
     def test_exposure_persists_and_blocks_unseen(self):
         # Step 2: unknown family cannot prove unseen; proven family can.
         self.assertFalse(self.training.unseen_eligible(CHOICE))
-        self.assertTrue(self.training.unseen_eligible(CHOICE, "family:proven"))
+        self.assertTrue(self.training.unseen_eligible(CHOICE, "family:proven", partition_roles=["reserved"]))
         view = self.service.start(CHOICE, drafts=True)
         # Step 3/4: exposure on presentation (unshown case in step3 tests).
         self.service.confirm_presented(view["session_id"])
-        self.assertFalse(self.training.unseen_eligible(CHOICE, "family:proven"))
+        self.assertFalse(self.training.unseen_eligible(CHOICE, "family:proven", partition_roles=["reserved"]))
         # 重启（新服务实例同库）仍排除；普通重练不受影响
         from xc.training import TrainingService
         reopened = TrainingService(self.training.database)
-        self.assertFalse(reopened.unseen_eligible(CHOICE, "family:proven"))
+        self.assertFalse(reopened.unseen_eligible(CHOICE, "family:proven", partition_roles=["reserved"]))
         view = self.service.next_session("quantitative", drafts=True, unseen_only=True)
         self.assertTrue(view is None or view["question_id"] != CHOICE)
 

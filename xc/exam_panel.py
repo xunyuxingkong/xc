@@ -394,6 +394,10 @@ class ExamPanel(QWidget):
             except (OSError, sqlite3.Error) as exc:
                 self.summary.setText(f"未能保存续做位置，请检查存储空间。{exc}")
         self.update_navigation()
+        try:
+            self.service.record_question_shown(self.session, question["id"])
+        except Exception:
+            pass
         content = [m["title"] + "\n\n" + m["body_markdown"] for m in question.get("materials", [])]
         content.append(question["stem"])
         while self.answer.count():

@@ -450,7 +450,7 @@ class PracticePanel(QWidget):
             return
         has_next = len(selected) > self.PAGE_SIZE
         for question in selected[:self.PAGE_SIZE]:
-            label = question["stem"]
+            label = question["id"]
             if question["status"] != "published":
                 label = "待审核 · " + label
             item = QListWidgetItem(label, self.questions)
@@ -458,8 +458,7 @@ class PracticePanel(QWidget):
             item.setData(ROLE, question["id"])
             if self.question and question["id"] == self.question["id"]:
                 self.questions.setCurrentItem(item)
-        if self.questions.count() and not self.questions.currentItem():
-            self.questions.setCurrentRow(0)
+        # No auto-select on reload (step 4 exposure).
         self.previous_page.setEnabled(self.page_index > 0)
         self.next_page.setEnabled(has_next)
         self.page_label.setText(f'第 {self.page_index + 1} 页')

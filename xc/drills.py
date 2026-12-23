@@ -25,9 +25,15 @@ ITEM_STATES = ("pending", "skipped", "answered")
 
 
 class DrillService:
-    def __init__(self, training, repository):
+    def __init__(self, training, repository, can_practice=None):
         self.training = training
         self.repo = repository
+        # Step 4: exam lock re-checked at creation and every read;
+        # locked slots are marked ungradable and never shown/scored.
+        self.can_practice = can_practice or (lambda _qid: True)
+
+    def _locked(self, question_id):
+        return bool(question_id) and not self.can_practice(question_id)
 
     # ---------- creation ----------
 
@@ -150,6 +156,9 @@ class DrillService:
                            f"套路 · {strategy.get('title', strategy_id)}", strategy.get("module"), items)
 
     def _store(self, source_kind, source_id, title, module, items):
+        items = [{**item, "gradable": 0, "skip_reason": "模考锁定，交卷后重新组集"}
+                 if item.get("gradable") and self._locked(item.get("question_id"))
+                 else item for item in items]
         if source_kind not in SOURCE_KINDS:
             raise ValueError(f"未知题集来源 {source_kind}")
         set_id = "DRILL-" + uuid4().hex[:12].upper()
@@ -181,7 +190,15 @@ class DrillService:
                           SUM(CASE WHEN i.correct=1 THEN 1 ELSE 0 END) AS correct
                    FROM drill_sets s LEFT JOIN drill_items i ON i.set_id=s.id
                    GROUP BY s.id ORDER BY s.rowid DESC LIMIT ?""", (max(1, limit),)).fetchall()
-        return [dict(row) for row in rows]
+        result = [dict(row) for row in rows]
+        with self.training._connection() as conn:
+            locked_sets = {row[0] for row in conn.execute(
+                "SELECT DISTINCT set_id, question_id FROM drill_items")
+                if self._locked(row[1])}
+        for row in result:
+            if row["id"] in locked_sets:
+                row["correct"] = None
+        return result
 
     def state(self, set_id):
         with self.training._connection() as conn:
@@ -191,6 +208,10 @@ class DrillService:
             rows = conn.execute("SELECT * FROM drill_items WHERE set_id=? ORDER BY position",
                                 (set_id,)).fetchall()
         items = [dict(row) for row in rows]
+        for item in items:
+            if self._locked(item.get("question_id")):
+                item["correct"] = None
+                item["locked"] = True
         pending = [item["position"] for item in items if item["state"] == "pending"]
         return {
             "id": header["id"], "source_kind": header["source_kind"],
@@ -200,7 +221,7 @@ class DrillService:
             "total": len(items), "gradable": sum(1 for item in items if item["gradable"]),
             "answered": sum(1 for item in items if item["state"] == "answered"),
             "skipped": sum(1 for item in items if item["state"] == "skipped"),
-            "correct": sum(1 for item in items if item["correct"] == 1),
+            "correct": sum(1 for item in items if item.get("correct") == 1),
             "position": pending[0] if pending else None,
             "finished": not pending,
             "items": items,
@@ -212,6 +233,9 @@ class DrillService:
         if state["position"] is None:
             return {**state, "item": None, "question": None}
         item = next(entry for entry in state["items"] if entry["position"] == state["position"])
+        if self._locked(item.get("question_id")):
+            return {**state, "item": item, "question": None, "locked": True,
+                    "revision_drift": False}
         question = self.repo.get("question", item["question_id"] or "", drafts=True)
         if question:
             self.training.record_exposure(
@@ -234,6 +258,8 @@ class DrillService:
     def skip(self, set_id, position, reason=None):
         """An explicit skip: never counted as answered, never scored."""
         item = self.item(set_id, position)
+        if self._locked(item.get("question_id")):
+            raise ValueError("本题属于尚未交卷的模考。")
         if item["state"] != "pending":
             raise ValueError("这个题位已经处理过。")
         with self.training._connection() as conn:
@@ -248,6 +274,8 @@ class DrillService:
     def record(self, set_id, position, attempt_id, correct):
         """Attach a submitted attempt to its position; the attempt stays the source of truth."""
         item = self.item(set_id, position)
+        if self._locked(item.get("question_id")):
+            raise ValueError("本题属于尚未交卷的模考。")
         if item["state"] == "skipped":
             raise ValueError("跳过的题位不计分。")
         if item["gradable"] != 1:

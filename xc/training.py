@@ -299,6 +299,28 @@ class TrainingService:
                     conn.execute(f"ALTER TABLE question_exposures ADD COLUMN {column} {ddl}")
             conn.execute("CREATE INDEX IF NOT EXISTS selection_sessions_cohort "
                          "ON selection_sessions(cohort_id)")
+            # Step 4: multi-solution identity persists (solution_key +
+            # link revision), not just strategy/link ids. Additive
+            # nullable; legacy rows stay unknown, never backfilled.
+            for table, cols in (
+                    ("selection_sessions", ("initial_solution_key", "actual_solution_key",
+                                            "recommendation_link_id",
+                                            "recommendation_solution_key")),
+                    ("selection_change_events", ("initial_link_id", "from_link_id",
+                                                 "to_link_id", "initial_solution_key",
+                                                 "from_solution_key", "to_solution_key")),
+                    ("attempt_context", ("solution_key",))):
+                existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+                for column in cols:
+                    if column not in existing:
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+            for table, cols in (
+                    ("selection_sessions", ("initial_link_revision", "actual_link_revision")),
+                    ("attempt_context", ("link_revision",))):
+                existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+                for column in cols:
+                    if column not in existing:
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} INTEGER")
             # P0-05: additive nullable timing buckets; existing rows keep
             # NULL = unknown breakdown, never backfilled from elapsed_ms.
             for table, prefix in (("attempts", ""), ("recognition_events", ""),
@@ -353,11 +375,13 @@ class TrainingService:
                     if strategy is not None:
                         selected = strategy.get("strategy_id")
                         conn.execute("""INSERT OR IGNORE INTO attempt_context
-                            (attempt_id,practice_kind,occurrence_id,strategy_id,link_id)
-                            VALUES (?,'strategy',?,?,?)""",
+                            (attempt_id,practice_kind,occurrence_id,strategy_id,link_id,
+                             solution_key,link_revision)
+                            VALUES (?,'strategy',?,?,?,?,?)""",
                             (event["attempt_id"], strategy.get("occurrence_id"),
                              selected.strip() if isinstance(selected, str) else None,
-                             strategy.get("link_id")))
+                             strategy.get("link_id"), strategy.get("solution_key"),
+                             strategy.get("link_revision")))
                     return event["attempt_id"]
                 if (event["question_revision"] != question.get("revision", 1)
                         or event["reference_node_id"] != question.get("primary_node_id")):
@@ -398,11 +422,13 @@ class TrainingService:
                 conn.execute("UPDATE recognition_events SET attempt_id=? WHERE id=?", (attempt_id, recognition))
             if strategy is not None:
                 selected = strategy.get("strategy_id")
-                conn.execute("""INSERT INTO attempt_context(attempt_id,practice_kind,occurrence_id,strategy_id,link_id)
-                                VALUES (?,'strategy',?,?,?)""",
+                conn.execute("""INSERT INTO attempt_context(attempt_id,practice_kind,occurrence_id,strategy_id,link_id,
+                                    solution_key,link_revision)
+                                VALUES (?,'strategy',?,?,?,?,?)""",
                              (attempt_id, strategy.get("occurrence_id"),
                               selected.strip() if isinstance(selected, str) else None,
-                              strategy.get("link_id")))
+                              strategy.get("link_id"), strategy.get("solution_key"),
+                              strategy.get("link_revision")))
             return attempt_id
 
     def resume(self, attempt_id):
@@ -619,12 +645,45 @@ class TrainingService:
                     f"SELECT DISTINCT question_id FROM {table}"))
             return seen
 
+    @staticmethod
+    def partition_unseen_reason(question):
+        """Step 4 partition role gate: only a question whose every
+        registry entry is a valid reserved entry in one single family
+        may enter the unseen pool. Teaching/training/counterexample
+        questions are meant to be shown, so unexposed ones must not be
+        drawn as unseen; excluded/pending/unknown roles never enter.
+        Multi-family membership (83 questions in the 2026-12-23
+        registry) is ambiguous isolation, so it is excluded until B
+        resolves it to one family -- never guessed."""
+        roles = question.get("partition_roles")
+        families = question.get("partition_families") or []
+        if len(set(families)) > 1:
+            return "multi_family"
+        if not roles:
+            return "partition_role_unknown"
+        if any(role != "reserved" for role in roles):
+            return "partition_role_" + "_".join(
+                sorted({str(role) for role in roles if role != "reserved"}))
+        eligibilities = question.get("partition_eligibilities") or []
+        if any(e not in (None, "eligible", "valid", "reserved")
+               for e in eligibilities):
+            return "partition_ineligible"
+        return None
+
     def unseen_eligible(self, question_id, family_key=None, *, root_id=None,
-                        learner_id=None, content_hash=None):
-        """Step 2: only a proven B-partition family can be unseen.
-        Unknown family and hash-only identity never qualify; a hash
-        match only proves the same content was already exposed."""
+                        learner_id=None, content_hash=None,
+                        partition_roles=None, partition_families=None,
+                        partition_eligibilities=None):
+        """Step 2+4: only a proven B-partition family with a valid
+        reserved role can be unseen. Unknown family and hash-only
+        identity never qualify; a hash match only proves the same
+        content was already exposed."""
         if not family_key or not family_key.startswith("family:"):
+            return False
+        if self.partition_unseen_reason({
+                "partition_roles": partition_roles,
+                "partition_families": partition_families or [],
+                "partition_eligibilities": partition_eligibilities or []}):
             return False
         learner_id = learner_id or self.learner_id
         if question_id in self.seen_question_ids(root_id=root_id,
@@ -639,7 +698,13 @@ class TrainingService:
         """Exclusion reason for the unseen pool, or None when eligible."""
         family = proven_family_key(question)
         if family is None:
+            # Multi-family membership has no single proven family.
+            if len(set(question.get("partition_families") or [])) > 1:
+                return "multi_family"
             return "unknown_family"
+        role_reason = self.partition_unseen_reason(question)
+        if role_reason:
+            return role_reason
         if question["id"] in self.seen_question_ids(
                 root_id=root_id, learner_id=learner_id or self.learner_id):
             return "seen_question"
@@ -666,7 +731,7 @@ class TrainingService:
                          "VALUES (?,'strategy',0) ON CONFLICT(attempt_id) DO UPDATE SET independent_answer=0",
                          (attempt_id,))
 
-    def set_attempt_strategy(self, attempt_id, strategy_id, link_id):
+    def set_attempt_strategy(self, attempt_id, strategy_id, link_id, solution_key=None, link_revision=None):
         """Record the method actually used; initial choice lives in the session."""
         with self._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -675,10 +740,13 @@ class TrainingService:
                 raise KeyError(attempt_id)
             if row["submitted_at"]:
                 raise ValueError("已提交的作答不能更改实际方法。")
-            conn.execute("""INSERT INTO attempt_context(attempt_id,practice_kind,strategy_id,link_id)
-                            VALUES (?,'strategy',?,?)
+            conn.execute("""INSERT INTO attempt_context(attempt_id,practice_kind,strategy_id,link_id,
+                                solution_key,link_revision)
+                            VALUES (?,'strategy',?,?,?,?)
                             ON CONFLICT(attempt_id) DO UPDATE SET strategy_id=excluded.strategy_id,
-                                link_id=excluded.link_id""", (attempt_id, strategy_id, link_id))
+                                link_id=excluded.link_id, solution_key=excluded.solution_key,
+                                link_revision=excluded.link_revision""",
+                         (attempt_id, strategy_id, link_id, solution_key, link_revision))
 
     def history(self):
         with self._connection() as conn:
@@ -933,6 +1001,11 @@ class TrainingService:
         question = json.loads(row['snapshot'])
         if question['status'] != 'published' and not drafts:
             return None
+        # Review shows stem+answer+analysis: same exposure as history.
+        self.record_exposure(question['id'], revision=question.get('revision', 1),
+                             source="review", revealed="answer",
+                             entry_point="review", shown_scope="answer",
+                             family_key=question_family_key(question))
         return question, json.loads(row['answer']), row['revision']
 
     def set_review_active(self, attempt_id, active):

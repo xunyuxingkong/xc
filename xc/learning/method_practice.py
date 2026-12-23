@@ -147,9 +147,14 @@ class MethodPracticeService:
         if not self.can_practice(question_id):
             return []  # strategy titles are target labels for a locked question
         rows = self._by_question(question_id, drafts=drafts)
-        rows.sort(key=lambda row: (LINK_ORDER.get(row["link"]["role"], 2), row["strategy"]["id"]))
+        rows.sort(key=lambda row: (LINK_ORDER.get(row["link"]["role"], 2),
+                                   row["strategy"]["id"],
+                                   row["link"].get("solution_key") or "",
+                                   row["link"]["id"]))
         return [{"strategy_id": row["strategy"]["id"], "title": row["strategy"]["title"],
                  "role": row["link"]["role"], "link_id": row["link"]["id"],
+                 "solution_key": row["link"].get("solution_key"),
+                 "link_revision": row["link"].get("revision"),
                  "hint_count": len(hint_levels(row["strategy"]))} for row in rows]
 
     # ---------- one practice question ----------
@@ -189,6 +194,19 @@ class MethodPracticeService:
         _require_unlocked(self.can_practice, self.pending["question"]["id"])
         question = self.pending["question"]
         strategy = self.pending["strategy"]
+        # Step 4 all-entry exposure: showing the same-method face is
+        # contact even before begin (and when begin is disabled for a
+        # missing image). Idempotent per pending question.
+        if self.pending.get("exposure_recorded_for") != question["id"]:
+            enriched = self.repo.with_family(question) \
+                if hasattr(self.repo, "with_family") else question
+            self.training.record_exposure(
+                question["id"], revision=question.get("revision", 1),
+                source="strategy_practice",
+                root_id=getattr(self.repo, "root_id", None),
+                entry_point="strategy_practice", shown_scope="options",
+                family_key=question_family_key(enriched))
+            self.pending["exposure_recorded_for"] = question["id"]
         body, assets = face(question, self.pending["materials"])
         return {"strategy": {"id": strategy.get("id"), "title": strategy.get("title"),
                              "status": strategy.get("status")} if strategy else None,
@@ -210,11 +228,17 @@ class MethodPracticeService:
         if selection is None:
             context = {"strategy_id": None, "link_id": None}
         else:
-            chosen = next((item for item in self.solutions(question["id"], drafts=drafts)
-                           if item["strategy_id"] == selection), None)
-            if chosen is None:
-                raise ValueError("这个解法没有经过验证适用于本题。")
-            context = {"strategy_id": chosen["strategy_id"], "link_id": chosen["link_id"]}
+            options = self.solutions(question["id"], drafts=drafts)
+            matches = [item for item in options if item["link_id"] == selection]
+            if not matches:
+                matches = [item for item in options
+                           if item["strategy_id"] == selection]
+            if len(matches) != 1:
+                raise ValueError("这个解法没有经过验证适用于本题，或同策略多解无法区分，请按解法重新选择。")
+            chosen = matches[0]
+            context = {"strategy_id": chosen["strategy_id"], "link_id": chosen["link_id"],
+                       "solution_key": chosen.get("solution_key"),
+                       "link_revision": chosen.get("link_revision")}
         return self.training.start(question, materials=self.pending["materials"], strategy=context)
 
     def submit_answer(self, attempt_id, answer, elapsed_ms, *, drafts, timing=None):
@@ -512,9 +536,21 @@ class IndependentSelectionService:
         if (question.get("group_id") and not group) or any(item is None for item in materials.values()):
             raise ValueError("必要材料缺失。")
         links = self._links(question_id, question.get("revision", 1), drafts=drafts)
-        options = [{"strategy_id": row["strategy"]["id"], "link_id": row["link"]["id"],
-                    "first_step": (row["strategy"].get("steps") or [row["strategy"]["title"]])[0]}
-                   for row in links]
+        strategy_counts = {}
+        for row in links:
+            strategy_counts[row["strategy"]["id"]] = \
+                strategy_counts.get(row["strategy"]["id"], 0) + 1
+        options = []
+        for row in links:
+            first_step = (row["strategy"].get("steps")
+                          or [row["strategy"]["title"]])[0]
+            if strategy_counts[row["strategy"]["id"]] > 1:
+                first_step += f"（解法 {row['link'].get('solution_key') or row['link']['id']}）"
+            options.append({"strategy_id": row["strategy"]["id"],
+                            "link_id": row["link"]["id"],
+                            "solution_key": row["link"].get("solution_key"),
+                            "link_revision": row["link"].get("revision"),
+                            "first_step": first_step})
         self.rng.shuffle(options)
         session_id = uuid4().hex
         import json as _json
@@ -636,8 +672,10 @@ class IndependentSelectionService:
                   # First steps only: no titles-as-recommendation, no verification.
                   "first_step_options": [{"strategy_id": item["strategy_id"],
                                           "link_id": item.get("link_id"),
+                                          "solution_key": item.get("solution_key"),
                                           "first_step": item["first_step"]} for item in options]
                                         + [{"strategy_id": self.NO_METHOD, "link_id": None,
+                                            "solution_key": None,
                                             "first_step": "不用套路，按常规解法第一步"}]}
         if reveal:
             result["recognition_correct"] = bool(row["recognition_correct"])
@@ -676,11 +714,16 @@ class IndependentSelectionService:
         links = self._links(row["question_id"], row["question_revision"], drafts=drafts)
         statuses = self._statuses(links, question)
         accepted = [item for item, status in zip(links, statuses) if status == "accepted"]
-        recommendation = None
+        recommendation = recommendation_link = recommendation_solution = None
         if accepted:
             best = sorted(accepted, key=lambda item: (LINK_ORDER.get(item["link"]["role"], 2),
-                                                      item["strategy"]["id"]))[0]
+                                                      item["strategy"]["id"],
+                                                      item["link"].get("solution_key") or "",
+                                                      item["link"]["id"]))[0]
             recommendation = best["strategy"]["id"]
+            recommendation_link = best["link"]["id"]
+            recommendation_solution = best["link"].get("solution_key")
+        solution_key = link_revision = None
         if strategy_id == self.NO_METHOD:
             status, correct, link_id, first_step = "no_method", None, None, "常规解法"
             efficiency = "未选套路；效率不评价"
@@ -700,11 +743,17 @@ class IndependentSelectionService:
             chosen = chosen_rows[0][0]
             strategy_id = chosen["strategy"]["id"]
             chosen_statuses = {status for _, status in chosen_rows}
-            # Same strategy bound to different solutions with opposite
-            # verdicts is ambiguous from a strategy-only choice: unknown.
-            status = chosen_statuses.pop() if len(chosen_statuses) == 1 else "unverified"
+            # A bare strategy_id naming several links cannot be
+            # disambiguated: verdict and identity stay unknown, never
+            # bound to the first row the learner did not pick.
+            ambiguous = len(chosen_rows) > 1
+            status = (chosen_statuses.pop()
+                      if len(chosen_statuses) == 1 and not ambiguous
+                      else "unverified")
             correct = {"accepted": 1, "rejected": 0}.get(status)  # unverified -> None, never wrong
-            link_id = chosen["link"]["id"]
+            link_id = None if ambiguous else chosen["link"]["id"]
+            solution_key = None if ambiguous else chosen["link"].get("solution_key")
+            link_revision = None if ambiguous else chosen["link"].get("revision")
             first_step = (chosen["strategy"].get("steps") or [chosen["strategy"]["title"]])[0]
             if status == "accepted":
                 efficiency = ("已核优先关系；个人效率仍需实测" if chosen["link"]["role"] == "preferred"
@@ -719,12 +768,16 @@ class IndependentSelectionService:
                      selection_paused_ms=timing["paused_ms"],
                      selection_unavailable_ms=timing["unavailable_ms"],
                      initial_strategy_id=None if strategy_id == self.NO_METHOD else strategy_id,
-                     initial_link_id=link_id, first_step=first_step,
+                     initial_link_id=link_id, initial_solution_key=solution_key,
+                     initial_link_revision=link_revision, first_step=first_step,
                      selection_rationale=rationale.strip()[:400], selection_status=status,
                      selection_correct=correct, efficiency_note=efficiency,
                      recommendation=recommendation,
+                     recommendation_link_id=recommendation_link,
+                     recommendation_solution_key=recommendation_solution,
                      actual_strategy_id=None if strategy_id == self.NO_METHOD else strategy_id,
-                     actual_link_id=link_id)
+                     actual_link_id=link_id, actual_solution_key=solution_key,
+                     actual_link_revision=link_revision)
         self._stage_timers[session_id] = StageTimer()  # solving stage presented
         return self._selection_result(self._row(session_id), drafts=drafts)
 
@@ -739,6 +792,8 @@ class IndependentSelectionService:
                 "initial_strategy_id": row["initial_strategy_id"], "first_step": row["first_step"],
                 "efficiency_note": row["efficiency_note"],
                 "recommendation_strategy_id": row["recommendation"],
+                "recommendation_link_id": row.get("recommendation_link_id"),
+                "recommendation_solution_key": row.get("recommendation_solution_key"),
                 "recommendation_titles": accepted_titles,
                 "no_reliable_recommendation": row["recommendation"] is None}
 
@@ -786,7 +841,9 @@ class IndependentSelectionService:
         attempt_id = self.training.start(
             question, materials=list(materials.values()),
             recognition=row["recognition_event_id"],
-            strategy={"strategy_id": row["actual_strategy_id"], "link_id": row["actual_link_id"]})
+            strategy={"strategy_id": row["actual_strategy_id"], "link_id": row["actual_link_id"],
+                      "solution_key": row.get("actual_solution_key"),
+                      "link_revision": row.get("actual_link_revision")})
         if feedback_seen:
             # P0-01: feedback-seen solving is hinted in attempt_context too,
             # so method statistics cannot count it as independent.
@@ -808,6 +865,7 @@ class IndependentSelectionService:
         _require_unlocked(self.can_practice, row["question_id"])
         if row["stage"] != "solving":
             raise ValueError("当前阶段不能更改实际方法。")
+        solution_key = link_revision = None
         if strategy_id == self.NO_METHOD:
             link_id, actual = None, None
         else:
@@ -819,20 +877,31 @@ class IndependentSelectionService:
             if chosen is None:
                 raise ValueError("实际方法不属于本题当前修订的候选，或同策略多解无法区分，请按第一步重新选择。")
             link_id, actual = chosen["link"]["id"], chosen["strategy"]["id"]
+            solution_key = chosen["link"].get("solution_key")
+            link_revision = chosen["link"].get("revision")
         changed = (actual, link_id) != (row["actual_strategy_id"], row["actual_link_id"])
-        self._update(session_id, actual_strategy_id=actual, actual_link_id=link_id)
+        self._update(session_id, actual_strategy_id=actual, actual_link_id=link_id,
+                     actual_solution_key=solution_key,
+                     actual_link_revision=link_revision)
         if changed:
             with self.training._connection() as conn:
                 conn.execute("""INSERT INTO selection_change_events
-                    (session_id,initial_strategy_id,from_strategy_id,to_strategy_id,reason)
-                    VALUES (?,?,?,?,?)""",
+                    (session_id,initial_strategy_id,from_strategy_id,to_strategy_id,reason,
+                     initial_link_id,from_link_id,to_link_id,
+                     initial_solution_key,from_solution_key,to_solution_key)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                     (session_id, row["initial_strategy_id"], row["actual_strategy_id"],
-                     actual, reason.strip()[:400]))
+                     actual, reason.strip()[:400], row["initial_link_id"],
+                     row["actual_link_id"], link_id, row.get("initial_solution_key"),
+                     row.get("actual_solution_key"), solution_key))
         if row["attempt_id"]:
-            self.training.set_attempt_strategy(row["attempt_id"], actual, link_id)
+            self.training.set_attempt_strategy(row["attempt_id"], actual, link_id,
+                                               solution_key, link_revision)
         return {"initial_strategy_id": row["initial_strategy_id"],
                 "initial_link_id": row["initial_link_id"],
+                "initial_solution_key": row.get("initial_solution_key"),
                 "actual_strategy_id": actual, "actual_link_id": link_id,
+                "actual_solution_key": solution_key,
                 "changed": changed, "change_reason": reason.strip()[:400]}
 
     def submit_answer(self, session_id, answer, elapsed_ms=0, *, drafts,
@@ -1070,7 +1139,9 @@ class IndependentSelectionService:
                                    "WHERE id=?", (row["attempt_id"],)).fetchone() \
                 if row["attempt_id"] else None
             changes = [dict(item) for item in conn.execute(
-                """SELECT initial_strategy_id, from_strategy_id, to_strategy_id, reason, created_at
+                """SELECT initial_strategy_id, from_strategy_id, to_strategy_id, reason, created_at,
+                          initial_link_id, from_link_id, to_link_id,
+                          initial_solution_key, from_solution_key, to_solution_key
                    FROM selection_change_events WHERE session_id=? ORDER BY id""",
                 (session_id,)).fetchall()]
         def flag(value):
@@ -1083,12 +1154,18 @@ class IndependentSelectionService:
                 "selection_correct": flag(row["selection_correct"]),
                 "initial_strategy_id": row["initial_strategy_id"],
                 "initial_link_id": row["initial_link_id"],
+                "initial_solution_key": row.get("initial_solution_key"),
+                "initial_link_revision": row.get("initial_link_revision"),
                 "actual_strategy_id": row["actual_strategy_id"],
                 "actual_link_id": row["actual_link_id"],
+                "actual_solution_key": row.get("actual_solution_key"),
+                "actual_link_revision": row.get("actual_link_revision"),
                 "method_changed": (row["actual_strategy_id"], row["actual_link_id"])
                 != (row["initial_strategy_id"], row["initial_link_id"]),
                 "first_step": row["first_step"], "efficiency_note": row["efficiency_note"],
                 "recommendation_strategy_id": row["recommendation"],
+                "recommendation_link_id": row.get("recommendation_link_id"),
+                "recommendation_solution_key": row.get("recommendation_solution_key"),
                 "hinted": bool(row["hinted"]), "attempt_id": row["attempt_id"],
                 "answer_correct": flag(row["answer_correct"]),
                 "deviations": {"recognition": flag(row["deviation_recognition"]),

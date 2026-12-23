@@ -47,7 +47,7 @@ class SelectionSessionTests(unittest.TestCase):
         # Step 2: proven family comes from the B-partition registry.
         (cls.root / "knowledge/family-partition.json").write_text(
             json.dumps({"entries": [{"question_id": CHOICE,
-                                     "family_id": "F-CHOICE"}]}),
+                                     "family_id": "F-CHOICE", "partition": "reserved"}]}),
             encoding="utf-8")
         write_jsonl(cls.root / "questions/strategy_links/selection.jsonl", [
             strategy_link("QSL-S-1", CHOICE, strategy_id="STR-A", role="preferred"),
@@ -91,7 +91,7 @@ class SelectionSessionTests(unittest.TestCase):
         sid, rec = self.start()
         self.assertTrue(rec["recognition_correct"])
         # 推荐前只见第一步，不见核验状态
-        self.assertTrue(all(set(o) == {"strategy_id", "link_id", "first_step"} for o in rec["first_step_options"]))
+        self.assertTrue(all(set(o) == {"strategy_id", "link_id", "solution_key", "first_step"} for o in rec["first_step_options"]))
         sel = self.service.submit_selection(sid, "STR-C", "觉得能套", drafts=True)
         self.assertEqual(sel["selection_status"], "rejected")
         self.assertFalse(sel["selection_correct"])

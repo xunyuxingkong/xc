@@ -54,12 +54,18 @@ class Repository:
         self._links_cache = {}
         self._links_lock = threading.Lock()
         self._family_map = None
+        self._partition_map = None
 
-    def family_id_for(self, question_id):
-        """B-partition family for a question, from the data root registry
-        knowledge/family-partition.json. Absent/unreadable registry means
-        unknown family -- never inferred from id or content hash."""
-        if self._family_map is None:
+    def partition_entries_for(self, question_id):
+        """All B-partition registry entries for a question.
+
+        Registry v1 entries carry family/subfamily/partition (role);
+        older shapes carry family_id. A question may appear under
+        several families (multi-family key) or roles -- every entry is
+        kept so unseen gating can refuse ambiguous membership instead
+        of silently taking the last one. Absent/unreadable registry
+        means unknown -- never inferred from id or content hash."""
+        if self._partition_map is None:
             mapping = {}
             path = self.root / "knowledge" / "family-partition.json"
             try:
@@ -68,26 +74,57 @@ class Repository:
                 document = {}
             if isinstance(document, dict):
                 for entry in document.get("entries", []):
-                    if isinstance(entry, dict) and entry.get("question_id") \
-                            and entry.get("family_id"):
-                        mapping[entry["question_id"]] = entry["family_id"]
+                    if not isinstance(entry, dict) or not entry.get("question_id"):
+                        continue
+                    family = entry.get("family_id") or entry.get("family")
+                    if not family:
+                        continue
+                    if entry.get("subfamily"):
+                        family = f"{family}::{entry['subfamily']}"
+                    role = entry.get("partition") or entry.get("role")
+                    mapping.setdefault(entry["question_id"], []).append(
+                        {"family_id": family, "role": role,
+                         "eligibility": entry.get("eligibility")})
                 for family in document.get("families", []):
                     if isinstance(family, dict) and family.get("family_id"):
                         for qid in family.get("question_ids", []):
-                            mapping[qid] = family["family_id"]
+                            mapping.setdefault(qid, []).append(
+                                {"family_id": family["family_id"],
+                                 "role": family.get("partition") or family.get("role"),
+                                 "eligibility": family.get("eligibility")})
                 for qid, family_id in document.items():
                     if isinstance(family_id, str) and qid not in (
-                            "entries", "families"):
-                        mapping[qid] = family_id
-            self._family_map = mapping
-        return self._family_map.get(question_id)
+                            "entries", "families", "meta", "counts"):
+                        mapping.setdefault(qid, []).append(
+                            {"family_id": family_id, "role": None,
+                             "eligibility": None})
+            self._partition_map = mapping
+        return list(self._partition_map.get(question_id, []))
+
+    def family_id_for(self, question_id):
+        """Single registered family, or None when unknown or ambiguous
+        (multi-family membership cannot prove one family's isolation)."""
+        families = {e["family_id"] for e in self.partition_entries_for(question_id)}
+        return families.pop() if len(families) == 1 else None
 
     def with_family(self, question):
-        """Question copy enriched with its registered family, if any."""
-        if question.get("family_id") or question.get("question_family_id"):
+        """Question copy enriched with registered family and roles.
+
+        partition_roles/partition_families list every registry entry;
+        family_id is set only for unambiguous single-family membership.
+        A pre-set family_id on the record does not bypass role gating:
+        registry roles are attached regardless."""
+        entries = self.partition_entries_for(question["id"])
+        if not entries:
             return question
-        family_id = self.family_id_for(question["id"])
-        return {**question, "family_id": family_id} if family_id else question
+        families = sorted({e["family_id"] for e in entries})
+        enriched = {**question,
+                    "partition_roles": [e["role"] for e in entries],
+                    "partition_families": families,
+                    "partition_eligibilities": [e["eligibility"] for e in entries]}
+        if len(families) == 1 and not enriched.get("family_id"):
+            enriched["family_id"] = families[0]
+        return enriched
 
     def _connect(self):
         self.database.parent.mkdir(parents=True, exist_ok=True)

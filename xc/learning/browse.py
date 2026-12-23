@@ -224,10 +224,11 @@ def slot_number_label(slot):
 
 
 def slot_label(slot, question=None):
-    """Tree label for one slot: 题号 · 模块 · 题干摘要 or 缺题原因."""
+    """Tree label for one slot: 题号 or 缺题原因. No stem summary --
+    expanding a paper must not expose every slot (step 4)."""
     parts = [slot_number_label(slot)]
     if question:
-        parts.append(_summary(question.get("stem", "")))
+        pass
     elif slot.get("completeness") == "present":
         parts.append("题目未公开")
     else:

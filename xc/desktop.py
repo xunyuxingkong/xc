@@ -181,6 +181,7 @@ class MainWindow(QMainWindow):
         self.exam = ExamPanel(self.practice, self.repo, self.drafts.isChecked)
         self.practice.can_practice = lambda identifier: not self.exam.service.active_question(identifier)
         self.knowledge.can_practice = self.practice.can_practice
+        self.drills.can_practice = self.practice.can_practice
         self.knowledge.training = self.practice.training
         self.question_bank = QuestionBankPanel(self.repo, self.practice.training, self.module.currentData,
                                                self.drafts.isChecked, self.open_training,

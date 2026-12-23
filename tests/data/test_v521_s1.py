@@ -16,7 +16,7 @@ class V521S1Tests(SelectionSessionTests):
         self.assertFalse(self.training.unseen_eligible("Q-NEW-ID", "hash:same-content"))
         # Step 2: hash-only identity proves duplication, never unseen.
         self.assertFalse(self.training.unseen_eligible("Q-OTHER", "hash:other"))
-        self.assertTrue(self.training.unseen_eligible("Q-OTHER", "family:proven"))
+        self.assertTrue(self.training.unseen_eligible("Q-OTHER", "family:proven", partition_roles=["reserved"]))
         # Legacy attempt without exposure row still disqualifies.
         with self.training._connection() as conn:
             conn.execute("INSERT INTO attempts(id,question_id,revision,snapshot) "

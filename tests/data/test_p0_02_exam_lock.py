@@ -250,6 +250,9 @@ class ExamLockTests(unittest.TestCase):
             open_drill=lambda kind, key: opened.append(("drill", kind, key)),
             can_reveal=can_reveal, papers=False)
         panel.search.setText(CHOICE)
+        # Step 4: no auto-select on reload; learner opens the preview.
+        self.assertIsNone(panel.current_question)
+        panel.questions.setCurrentRow(0)
         self.assertEqual(panel.current_question, CHOICE)
         self.assertTrue(panel.knowledge_button.isEnabled())
         self.assertTrue(panel.drill_button.isEnabled())

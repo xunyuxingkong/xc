@@ -186,14 +186,32 @@ class ExamService:
                           now, now + profile["duration_seconds"]))
             conn.executemany("INSERT INTO exam_assets VALUES (?,?,?,?)",
                              [(session_id, identifier, digest, content) for identifier, digest, content in assets])
-        # Step 2: a created exam presents its whole paper; every item is
-        # exposed even before its slot is opened.
-        for question in items:
-            self.training.record_exposure(
-                question["id"], revision=question.get("revision", 1),
-                source="exam", root_id=getattr(self.repo, "root_id", None),
-                family_key=question_family_key(question))
+        # Step 4: creation presents nothing; exposure is recorded per
+        # slot actually shown (record_question_shown), so unopened and
+        # section-locked slots stay unexposed.
         return session_id
+
+    def record_question_shown(self, session_id, question_id):
+        """Exposure for one exam slot the panel actually rendered."""
+        with self.training._connection() as conn:
+            row = conn.execute("SELECT snapshot FROM exams WHERE id=?",
+                               (session_id,)).fetchone()
+        if not row:
+            raise KeyError(session_id)
+        try:
+            items = json.loads(row["snapshot"])["items"]
+        except (TypeError, ValueError, KeyError):
+            return
+        question = next((i for i in items if i.get("id") == question_id), None)
+        if question is None:
+            return
+        enriched = self.repo.with_family(question) \
+            if hasattr(self.repo, "with_family") else question
+        self.training.record_exposure(
+            question["id"], revision=question.get("revision", 1),
+            source="exam", root_id=getattr(self.repo, "root_id", None),
+            entry_point="exam", shown_scope="options",
+            family_key=question_family_key(enriched))
 
     def asset(self, session_id, identifier):
         with self.training._connection() as conn:
@@ -344,24 +362,56 @@ class ExamService:
         """
         question_id = identifier.get('id') if isinstance(identifier, dict) else identifier
         content_hash = identifier.get('content_hash') if isinstance(identifier, dict) else None
+        family_id = None
+        if isinstance(identifier, dict):
+            family_id = identifier.get('family_id') or identifier.get('question_family_id')
         with self.training._connection() as conn:
-            items = [item for row in conn.execute(
+            rows = list(conn.execute(
                 "SELECT snapshot FROM exams WHERE submitted IS NULL AND deadline>?",
-                (int(time.time()),)) for item in json.loads(row['snapshot'])['items']]
-        if any(item['id'] == question_id for item in items):
+                (int(time.time()),)))
+        items = []
+        for row in rows:
+            try:
+                items.extend(json.loads(row['snapshot'])['items'])
+            except (TypeError, ValueError, KeyError):
+                # Corrupt snapshot: fail closed, never crash every entry.
+                return True
+        if any(isinstance(item, dict) and item.get('id') == question_id
+               for item in items):
             return True
-        hashes = {item.get('content_hash') for item in items} - {None, ''}
-        if not hashes:
-            return False
-        if not content_hash and question_id:
-            # Resolve the alias identity from the catalogue, drafts included:
+        hashes = {item.get('content_hash') for item in items
+                  if isinstance(item, dict)} - {None, ''}
+        families = set()
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            fam = item.get('family_id') or item.get('question_family_id')
+            if fam:
+                families.add(fam)
+            elif hasattr(self.repo, 'partition_entries_for'):
+                families.update(e['family_id'] for e in
+                                self.repo.partition_entries_for(item.get('id')))
+        if question_id and (not content_hash or not family_id):
+            # Resolve alias identity from the catalogue, drafts included:
             # a locked draft must not become reachable through its other ID.
             try:
                 record = self.repo.get('question', question_id, drafts=True)
             except Exception:
                 record = None
-            content_hash = record.get('content_hash') if record else None
-        return bool(content_hash) and content_hash in hashes
+            if record:
+                content_hash = content_hash or record.get('content_hash')
+                family_id = family_id or record.get('family_id') \
+                    or record.get('question_family_id')
+            if not family_id and hasattr(self.repo, 'partition_entries_for'):
+                entries = self.repo.partition_entries_for(question_id)
+                if len({e['family_id'] for e in entries}) == 1:
+                    family_id = entries[0]['family_id']
+                elif entries:
+                    # Multi-family alias: locked if any family is locked.
+                    return bool({e['family_id'] for e in entries} & families) \
+                        or bool(content_hash) and content_hash in hashes
+        return (bool(content_hash) and content_hash in hashes) or \
+            (bool(family_id) and family_id in families)
 
     def active_question(self, identifier):
         """Backward-compatible name for the unified lock judgement."""

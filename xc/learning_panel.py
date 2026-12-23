@@ -201,6 +201,8 @@ class LearningPanel(QWidget):
                                    f"{result}{elapsed}{node}", self.history)
             item.setData(ROLE, row)
         for question_id, data in self.training.legacy_history():
+            if not getattr(self.practice, 'can_practice', lambda _: True)(question_id):
+                continue
             q = self.practice.repo.get("question", question_id, drafts=drafts)
             if q and q["module"] == module and self.history_record_source.currentData() != 'exam':
                 answer = data["answer"] or "未答"
@@ -210,7 +212,8 @@ class LearningPanel(QWidget):
         nodes = {}
         for row in self.training.review_items(drafts=drafts, due_only=self.due_only.isChecked(),
                                               include_paused=self.include_paused.isChecked()):
-            if row["module"] == module:
+            if row["module"] == module and getattr(
+                    self.practice, 'can_practice', lambda _: True)(row['question_id']):
                 node_id = row['node_id'] or ''
                 if query and query not in node_id.casefold():
                     if node_id not in nodes:
@@ -280,7 +283,10 @@ class LearningPanel(QWidget):
         end = self.to_date.date().toString(Qt.DateFormat.ISODate) if self.use_dates.isChecked() else None
         node_cache = {}
         filtered = []
+        can_practice = getattr(self.practice, 'can_practice', lambda _: True)
         for original in rows:
+            if not can_practice(original['question_id']):
+                continue  # exam-locked: no correct/node leak in list/export
             if original['module'] != module or (not drafts and original['status'] != 'published'):
                 continue
             if difficulty is not None and original.get('difficulty') != difficulty:
