@@ -181,17 +181,79 @@ class RecognitionService:
                 if hasattr(self.repo, "with_family") else question),
             root_id=getattr(self.repo, "root_id", None))
 
-    def next_prompt(self, module, *, drafts, preview=False, mode="independent", timed=True, limit_s=None):
+    def _enriched(self, question):
+        return self.repo.with_family(question) \
+            if hasattr(self.repo, "with_family") else question
+
+    @staticmethod
+    def pool_allowed(question, *, family=None, role=None):
+        """Fail-closed partition gate for every recognition entry.
+
+        A reserved question must never be presented here (presentation
+        records exposure and would burn its unseen eligibility), in
+        any mode including preview. A family/role directed pool (e.g.
+        the 承上启下 teaching pool) additionally requires unambiguous
+        single-family membership with every registry entry in exactly
+        that family and role; unknown or multi-family membership is
+        excluded, never guessed."""
+        roles = question.get("partition_roles") or []
+        if "reserved" in roles:
+            return False
+        if family is None and role is None:
+            return True
+        families = question.get("partition_families") or []
+        if not roles or len(roles) != len(families):
+            # with_family lists families de-duplicated; pair checks use
+            # the uniform-membership rule below instead of zipping.
+            if not roles or not families:
+                return False
+        if len(set(families)) != 1:
+            return False
+        if family is not None and families[0] != family:
+            return False
+        if role is not None and any(entry != role for entry in roles):
+            return False
+        return True
+
+    def pool_options(self, module, *, drafts, preview=False):
+        """Directed pools available in this module: (family, role, n).
+
+        Reserved questions are never counted or offered."""
+        counts = {}
+        questions = self.repo.search(
+            "question", module=module, drafts=drafts, limit=-1,
+            matches=lambda item: bool(label_status(item, preview=preview)
+                                      and is_gradable(item)
+                                      and item.get("primary_node_id")))
+        for question in questions:
+            enriched = self._enriched(question)
+            roles = enriched.get("partition_roles") or []
+            families = enriched.get("partition_families") or []
+            if len(set(families)) != 1 or len(set(roles)) != 1:
+                continue
+            family, role = families[0], roles[0]
+            if role in (None, "reserved"):
+                continue
+            if self.pool_allowed(enriched, family=family, role=role):
+                counts[(family, role)] = counts.get((family, role), 0) + 1
+        return tuple(sorted((family, role, n)
+                              for (family, role), n in counts.items()))
+
+    def next_prompt(self, module, *, drafts, preview=False, mode="independent", timed=True, limit_s=None,
+                    family=None, role=None):
         self.discard()
         self.mode = mode if mode in {"independent", "continuous"} else "independent"
         self.timed = bool(timed)
         self.limit_s = limit_s if timed else None
         nodes = {entry["meta"]["id"]: entry["meta"] for entry in
                  self.repo.search("node", module=module, drafts=drafts, limit=-1)}
-        questions = self.repo.search("question", module=module, drafts=drafts, limit=-1,
-                                     matches=lambda item: bool(label_status(item, preview=preview) and is_gradable(item)
-                                                               and item.get("primary_node_id")))
-        seen = self.seen.setdefault((module, drafts), set())
+        questions = [enriched for enriched in
+                     (self._enriched(item) for item in self.repo.search(
+                         "question", module=module, drafts=drafts, limit=-1,
+                         matches=lambda item: bool(label_status(item, preview=preview) and is_gradable(item)
+                                                   and item.get("primary_node_id"))))
+                     if self.pool_allowed(enriched, family=family, role=role)]
+        seen = self.seen.setdefault((module, drafts, family, role), set())
         self.rng.shuffle(questions)
         for question in sorted(questions, key=lambda item: item["id"] in seen):
             if not self.can_practice(question["id"]):
@@ -364,6 +426,9 @@ class RecognitionService:
         questions = self.repo.search("question", module=module, drafts=drafts, limit=-1)
         for question in questions:
             if not self.can_practice(question["id"]):
+                continue
+            # Gap listing shows the stem: reserved faces stay hidden.
+            if not self.pool_allowed(self._enriched(question)):
                 continue
             reasons = []
             if question.get("classification_status") == "unclassified" or not question.get("primary_node_id"):

@@ -79,6 +79,12 @@ class RecognitionPanel(QWidget):
             w.hide()
         self.clock = QTimer(self)
         self.clock.timeout.connect(self.tick)
+        # Directed family/role pool (e.g. 承上启下 teaching). Reserved
+        # questions are excluded by the service in every pool.
+        self.pool_choice = QComboBox()
+        self.pool_choice.setAccessibleName("辨型题池")
+        self.pool_choice.addItem("题池：全部（保留题不入池）", None)
+        self.pool_choice.currentIndexChanged.connect(lambda _i: self.reload())
         self.preview_toggle = QCheckBox("真题预览辨型（候选分类，不计入统计）")
         self.preview_toggle.setAccessibleName("真题预览辨型")
         self.preview_toggle.toggled.connect(lambda _checked: (self.update_banner(), self.reload()))
@@ -124,6 +130,7 @@ class RecognitionPanel(QWidget):
         heading.setObjectName("PageTitle")
         card_layout.addWidget(heading)
         card_layout.addLayout(options)
+        card_layout.addWidget(self.pool_choice)
         card_layout.addWidget(banner)
         card_layout.addWidget(self.preview_toggle)
         card_layout.addWidget(self.status)
@@ -144,12 +151,12 @@ class RecognitionPanel(QWidget):
             text = "连续训练：结果暂缓公布，避免提示后续选法；结束后再复盘正误。"
         else:
             text = "独立测评：目标标签与推荐在提交前隐藏，提交后立即解释并记录。"
-        self.mode_banner.setText(text)
+        self.mode_banner.setText(text + "保留（reserved）题永不进入辨型池；定向题池只出所选题族角色的题。")
 
     def set_options_enabled(self, enabled):
         # Mode/preview switches discard the pending question, so they lock
         # while a question is active instead of silently resetting it.
-        for widget in (self.mode_choice, self.preview_toggle,
+        for widget in (self.mode_choice, self.preview_toggle, self.pool_choice,
                        self.recall_toggle, self.timed_toggle):
             widget.setEnabled(enabled)
 
@@ -163,8 +170,34 @@ class RecognitionPanel(QWidget):
         self.service.mark_unavailable()
         super().hideEvent(event)
 
+    def selected_pool(self):
+        data = self.pool_choice.currentData()
+        return data if isinstance(data, tuple) else (None, None)
+
+    def refresh_pools(self):
+        current = self.pool_choice.currentData()
+        pool_options = getattr(self.service, "pool_options", None)
+        try:
+            options = pool_options(
+                self.module(), drafts=self.drafts(),
+                preview=self.preview_toggle.isChecked()) if pool_options else ()
+        except (OSError, sqlite3.Error, ValueError):
+            options = ()
+        self.pool_choice.blockSignals(True)
+        self.pool_choice.clear()
+        self.pool_choice.addItem("题池：全部（保留题不入池）", None)
+        for family, role, count in options:
+            self.pool_choice.addItem(f"题池：{family} · {role}（{count}题）",
+                                     (family, role))
+        index = self.pool_choice.findData(current)
+        self.pool_choice.setCurrentIndex(index if index >= 0 else 0)
+        self.pool_choice.blockSignals(False)
+
     def reload(self):
-        context = (self.module(), self.drafts(), self.preview_toggle.isChecked())
+        if self.service.pending is None:
+            self.refresh_pools()
+        context = (self.module(), self.drafts(), self.preview_toggle.isChecked(),
+                   self.selected_pool())
         if context != self.context:
             self.context = context
             self.service.discard()
@@ -247,9 +280,11 @@ class RecognitionPanel(QWidget):
     def next_question(self):
         self.show_idle("正在准备题目…")
         try:
+            family, role = self.selected_pool()
             prompt = self.service.next_prompt(self.module(), drafts=self.drafts(), preview=self.preview_toggle.isChecked(),
                                               mode="continuous" if self.mode_choice.currentIndex() else "independent",
-                                              timed=self.timed_toggle.isChecked())
+                                              timed=self.timed_toggle.isChecked(),
+                                              family=family, role=role)
         except (OSError, sqlite3.Error, ValueError) as error:
             self.show_idle(f"暂时无法读取辨型题：{error}")
             return
