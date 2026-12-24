@@ -7,10 +7,10 @@
 
 ## 基线
 
-- 代码基线：`main@d0cf982`（2026-12-23，partial 消化第六批
-  K6-ZT-372）；设计基线 `cebe1ee`，产品执行版 v5.2.1，
-  数据契约 G1-D1-R7。扩样暂停（366 已建未导入，不启动新族）；
-  partial 消化为计划内工作。
+- 代码基线：`main@cade6c5` 之上 2026-12-24 partial 消化收尾
+  K6-ZT-373~375 + taxonomy 定版 K6-ZT-376 G4 导入（本提交）；
+  设计基线 `cebe1ee`，产品执行版 v5.2.1，数据契约 G1-D1-R7。
+  扩样暂停（366 已建未导入，不启动新族）；partial 待消化已清零。
 - 公开树口径：492 分类、167 知识节点、138 公式、14 通用方法、
   12 公开样题。正式资料根：国考+四川真题 64/64 套全纳入
   （扩套 K6-ZT-110~117 收官）、occurrences 7,575、
@@ -19,21 +19,21 @@
   analyses 7,188（7,179 + 保留题密封三解 9；K6-ZT-367~372
   报告沿用发布前基线写 7,179，以本行与首批发布报告为准，
   历史报告不改写）、unclassified 256、strategies 168、
-  strategy_links 2,799（partial 消化 367~372 共 +381）、
+  strategy_links 2,873（partial 消化 367~375 共 +455）、
   materials/groups 265/265；published 题目18/解析54/策略1
   （承上启下首批，七维全PASS用户授权），
   独立选法正式资格 3（保留3题，未曝光前提），
-  未见池460题/130族。partial distinct 454 三态：已消化 298 /
-  待消化 149 / 分母内冻结 7（455 为批次求和口径）。
+  未见池460题/130族。partial distinct 454 三态：已消化 446 /
+  待消化 0 / 分母内冻结 8（455 为批次求和口径）。
   四川 2021 卷 partial 97/100（#96/#97/#99 来源缺失）；
   双答案 ambiguous 2 题、空题干 anomaly 2 题如实保留待补，
-  未编造。taxonomy 迁移候选 4 题（367 降格 F 标签错位）
-  待 B 定版，不静默改 primary，见
-  [非真人存量报告](../reports/integration/nonhuman-stock-20261223.md)。
+  未编造。taxonomy 4 题已定版并经 K6-ZT-376 revision 导入
+  （275 三题 primary LR-LOG-01-001→LR-LOG-02-003、旧降 related，
+  必要条件为问法属性；196 一题保留 LR-FIG-06-002 加复合 related），
+  逐字段对账意外差异零，备份可回滚。
 - CI 改为每日定时（北京时间 03:00）+ 手动/PR 触发，推送不再
-  自动运行；最近终态 CI #37（`36fce01`）全绿，契约G1-D1-R7；
-  本次同步提交后以 workflow_dispatch 复验最新 head，
-  结果见当次回报。Windows实机24项 NOT_RUN（用户2026-12-23
+  自动运行；`cade6c5` 两次 workflow_dispatch 全绿，契约G1-D1-R7；
+  本次提交后以 workflow_dispatch 复验最新 head，结果见当次回报。Windows实机24项 NOT_RUN（用户2026-12-23
   跳过）；真实闭环、ENG-03 重判、冻结题裁定同为真人项
   NOT_RUN。
 
@@ -80,23 +80,23 @@
   待用户重判，未导入）。第8/9步复验准备、阈值复核与闭环
   就绪已落报告（`step89-readiness-20261223.md`）；非真人
   复验见 `nonhuman-stock-20261223.md`，真实闭环未运行。
-- partial 消化 367~372 六批 G3→B 签署→G4 完成：links
-  2,418→2,799，KPI distinct 454 已消化 298/待 149/冻结 7；
+- partial 消化 367~375 九批 G3→B 签署→G4 完成：links
+  2,418→2,873，KPI distinct 454 已消化 446/待 0/冻结 8，
+  待消化清零；taxonomy 376 revision 4 题导入。
   不建新族/新策略，冻结与 reserved 零混入，已曝光不计未见。
   扩样仍暂停，366 未导入。
 
 ## 阻塞与下一步
 
-- 内容批次至 365、扩套 110~117、partial 消化 367~372
-  已导入（papers 64/64，strategies 168，links 2,799，
-  analyses 7,188，正式资格 3）。首批发布已完成；余真人门槛：
-  Windows 实机 24 项、真实闭环作答、ENG-03 重判、冻结题
-  裁定，均 NOT_RUN，待用户在 PC 前执行。实机验收清单已
+- 内容批次至 365、扩套 110~117、partial 消化 367~375、
+  taxonomy revision 376 已导入（papers 64/64，strategies 168，
+  links 2,873，analyses 7,188，正式资格 3）。首批发布已完成；
+  余真人门槛：Windows 实机 24 项、真实闭环作答、ENG-03 重判、
+  冻结 8 题裁定，均 NOT_RUN，待用户在 PC 前执行。实机验收清单已
   自动化：`engineering.cli acceptance init/verify` 按清单
   24 项生成全 NOT_RUN 记录并校验结论一致，实机 PASS 仍须人
-  在 Windows 逐项填证据。非真人下一步：partial 待消化 149
-  继续三态清零、taxonomy 迁移 4 题待 B 定版后走 revision
-  批次、阈值常数收敛单一来源（无真实数据前保留临时值 5）。
+  在 Windows 逐项填证据。非真人存量已跑完（partial 清零、
+  taxonomy 定版导入）；阈值常数无真实数据前保留临时值 5。
   数据线并行，不作闭环证据。
 - 真实学习效果、Windows 实机项均未验，单独报告，不以夹具或
   离屏结果替代。
