@@ -162,12 +162,16 @@ class RasterCacheTests(unittest.TestCase):
         self.assertEqual(ExamPanel.exam_image(panel, 'X').pixelColor(0, 0).blue(), 255)
         self.assertEqual(asset.call_count, 2)
 
-    def test_paper_reload_clears_image_cache(self):
+    def test_paper_reload_clears_image_cache_on_revision_change(self):
+        # Digest-keyed cache: same index revision keeps decoded figures
+        # across reload/showEvent; a new revision clears it.
         cache = RasterCache()
         self.assertFalse(cache.get('A', lambda: self.data).isNull())
+        revision = [1]
         panel = SimpleNamespace(
             image_cache=cache,
-            repo=SimpleNamespace(search=lambda *args, **kwargs: []),
+            repo=SimpleNamespace(search=lambda *args, **kwargs: [],
+                                 revision=lambda: revision[0]),
             drafts=lambda: False,
             current_paper=None,
             tree=QTreeWidget(),
@@ -177,6 +181,12 @@ class RasterCacheTests(unittest.TestCase):
             filter_changed=lambda: None,
         )
         self.addCleanup(panel.tree.close)
+        PaperBrowsePanel.reload(panel)
+        self.assertFalse(cache.images)  # first reload stamps the revision
+        self.assertFalse(cache.get('A', lambda: self.data).isNull())
+        PaperBrowsePanel.reload(panel)
+        self.assertTrue(cache.images)  # same revision: keep decoded figures
+        revision[0] = 2
         PaperBrowsePanel.reload(panel)
         self.assertFalse(cache.images)
         self.assertEqual(cache.used, 0)

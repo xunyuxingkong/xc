@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 
 from scripts.import_questions import prepare
 from scripts.catalog import MODULES
-from .ui_common import ROLE, placeholder
+from .ui_common import ROLE, Debouncer, placeholder
 from .rich_text import RichText, read_raster
 from .learning.exercises import question_materials
 from .paper_panel import PaperBrowsePanel
@@ -55,6 +55,7 @@ class QuestionBankPanel(QWidget):
                              ('曾经答错', 'wrong'), ('收藏', 'favorite')):
             self.progress.addItem(label, value)
         self.questions = QListWidget()
+        self.questions.setUniformItemSizes(True)
         self.questions.setWordWrap(True)
         self.questions.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.questions.currentItemChanged.connect(self.show_question)
@@ -151,8 +152,8 @@ class QuestionBankPanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(body)
 
-        for field in (self.search,):
-            field.textChanged.connect(self.filters_changed)
+        self._filter_debounce = Debouncer(self, self.filters_changed)
+        self.search.textChanged.connect(self._filter_debounce.schedule)
         for field in (self.difficulty, self.source, self.question_type, self.progress):
             field.currentIndexChanged.connect(self.filters_changed)
         self.reload()

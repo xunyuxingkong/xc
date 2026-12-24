@@ -135,6 +135,7 @@ class DrillPanelTests(unittest.TestCase):
     def test_node_drill_is_created_from_the_question_bank(self):
         self.bank.axes.setCurrentIndex(0)
         self.bank.search.setText('Q-ORIGINAL-NA-000011')
+        self.bank._filter_debounce.flush()
         self.app.processEvents()
         self.bank.questions.setCurrentRow(0)  # no auto-select on reload
         self.assertTrue(self.bank.drill_button.isEnabled())

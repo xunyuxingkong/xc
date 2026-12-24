@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from scripts.draft_store import DraftStore, find_xournalpp, inspect_xournalpp, xournal_recovery_file
-from .ui_common import ROLE
+from .ui_common import ROLE, Debouncer
 from .rich_text import RichText, read_raster
 from .training import TrainingService
 
@@ -89,9 +89,10 @@ class PracticePanel(QWidget):
         self.answer_save_timer.setSingleShot(True)
         self.answer_save_timer.timeout.connect(self.save)
 
+        self._filter_debounce = Debouncer(self, self.filters_changed)
         self.search = QLineEdit()
         self.search.setPlaceholderText("搜索题干或题目 ID")
-        self.search.textChanged.connect(self.filters_changed)
+        self.search.textChanged.connect(self._filter_debounce.schedule)
         self.difficulty = QComboBox()
         self.difficulty.addItem("全部难度", None)
         for level in range(1, 6):
@@ -103,13 +104,14 @@ class PracticePanel(QWidget):
         self.source_filter.currentIndexChanged.connect(self.filters_changed)
         self.knowledge_filter = QLineEdit()
         self.knowledge_filter.setPlaceholderText('知识点 / 分类 ID')
-        self.knowledge_filter.textChanged.connect(self.filters_changed)
+        self.knowledge_filter.textChanged.connect(self._filter_debounce.schedule)
         self.progress_filter = QComboBox()
         for label, value in (("全部进度", None), ("未做", "new"), ("已做", "attempted"),
                              ("曾经答错", "wrong"), ("收藏", "favorite")):
             self.progress_filter.addItem(label, value)
         self.progress_filter.currentIndexChanged.connect(self.filters_changed)
         self.questions = QListWidget()
+        self.questions.setUniformItemSizes(True)
         self.questions.setWordWrap(True)
         self.questions.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.questions.itemActivated.connect(self.open_question)

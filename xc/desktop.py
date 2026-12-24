@@ -135,7 +135,11 @@ class MainWindow(QMainWindow):
         self.restore_job = None
         self.refresh_pending = False
         self.refresh_full = False
-        self.revision = 0
+        # Start from the on-disk revision so the first index_ready does
+        # not re-run switch_view over panels built moments earlier.
+        self.revision = self.repo.revision()
+        self._dirty_panels = set()
+        self._recovery_stamp = None
         self.settings = QSettings(str(data / "desktop.ini"), QSettings.Format.IniFormat)
         self.setWindowTitle("行测研习室")
         self.resize(1360, 860)
@@ -459,19 +463,36 @@ class MainWindow(QMainWindow):
             return self.exam.save()
         return True
 
+    def _panel_reloaders(self):
+        return {
+            self.home: self.home.reload,
+            self.workbench: self.workbench.refresh,
+            self.question_bank: self.question_bank.reload,
+            self.drill_panel: self.drill_panel.reload,
+            self.recognition_panel: self.recognition_panel.reload,
+            self.method_panel: self.method_panel.reload,
+            self.practice: self.practice.reload,
+            self.exam: self.exam.reload,
+            self.learning: self.learning.reload,
+            self.review: self.review.reload,
+            self.settings_panel: self.settings_panel.reload,
+        }
+
     def switch_view(self, *_):
+        """Module/drafts/revision changed: reload only the visible panel.
+
+        Hidden panels used to rebuild in full on every switch (handbook
+        tree + markdown, question search, exam papers, history/analytics)
+        even though nobody was looking at them; they are marked dirty and
+        reload once when their tab is next opened (tab_changed).
+        """
         self.settings.setValue("module", self.module.currentData())
-        self.workbench.refresh()
-        self.practice.reload()
-        self.question_bank.reload()
-        self.settings_panel.reload()
-        self.exam.reload()
-        self.learning.reload()
-        self.home.reload()
-        if self.recognition_panel.isVisible():
-            self.recognition_panel.reload()
-        if self.method_panel.isVisible():
-            self.method_panel.reload()
+        reloaders = self._panel_reloaders()
+        self._dirty_panels = set(reloaders)
+        current = self.tabs.currentWidget()
+        if current in reloaders:
+            reloaders[current]()
+            self._dirty_panels.discard(current)
 
     def sync_nav(self, *_):
         # currentChanged carries the originally requested index; a rejected switch
@@ -501,17 +522,41 @@ class MainWindow(QMainWindow):
             self.practice.reload()
         self.refresh_recovery_notice()
         self.refresh_projection_notice()
-        if self.tabs.currentWidget() is self.home:
+        current = self.tabs.currentWidget()
+        if current in self._dirty_panels:
+            # Stale from a module/drafts/revision switch while hidden:
+            # one full reload now, not the legacy entry reload on top.
+            # Method/recognition/drill reload in their own showEvent.
+            self._dirty_panels.discard(current)
+            if current not in (self.method_panel, self.recognition_panel,
+                               self.drill_panel):
+                self._panel_reloaders()[current]()
+        elif current is self.home:
             self.home.reload()
-        if self.tabs.currentWidget() is self.workbench:
+        elif current is self.workbench:
             self.workbench.refresh_visible_view()
-        if self.tabs.currentWidget() is self.question_bank:
+        elif current is self.question_bank:
             self.question_bank.reload()
-        if self.tabs.currentWidget() is self.learning:
+        elif current is self.learning:
             self.learning.reload()
 
     def refresh_recovery_notice(self):
         from .file_transactions import pending
+        # Called on every tab switch; records() re-reads and re-parses
+        # every proposal JSON. Skip while the queue/transaction dirs are
+        # unchanged (name+mtime+size stamp).
+        stamp = []
+        for folder in (self.data / 'review-queue', self.data / 'file-transactions'):
+            try:
+                stamp.extend(sorted(
+                    (entry.name, entry.stat().st_mtime_ns, entry.stat().st_size)
+                    for entry in folder.iterdir()))
+            except OSError:
+                stamp.append((str(folder), None, None))
+        stamp = tuple(stamp)
+        if stamp == self._recovery_stamp:
+            return
+        self._recovery_stamp = stamp
         transactions = pending(self.data / 'file-transactions')
         try:
             proposals = [item for item in self.review.service.records() if item.get('status') == 'applying']
@@ -600,11 +645,22 @@ class MainWindow(QMainWindow):
         if index >= 0:
             self.module.setCurrentIndex(index)
         self.practice.exercise_context = origin
-        self.practice.search.setText(identifier)
-        self.practice.difficulty.setCurrentIndex(0)
-        self.practice.source_filter.setCurrentIndex(0)
-        self.practice.knowledge_filter.clear()
-        self.practice.progress_filter.setCurrentIndex(0)
+        # Batch filter resets: each used to trigger its own full reload
+        # (search + 4 combos) before the explicit one below.
+        fields = (self.practice.search, self.practice.difficulty,
+                  self.practice.source_filter, self.practice.knowledge_filter,
+                  self.practice.progress_filter)
+        for field in fields:
+            field.blockSignals(True)
+        try:
+            self.practice.search.setText(identifier)
+            self.practice.difficulty.setCurrentIndex(0)
+            self.practice.source_filter.setCurrentIndex(0)
+            self.practice.knowledge_filter.clear()
+            self.practice.progress_filter.setCurrentIndex(0)
+        finally:
+            for field in fields:
+                field.blockSignals(False)
         self.practice.reload()
         for row in range(self.practice.questions.count()):
             item = self.practice.questions.item(row)

@@ -274,3 +274,161 @@ class SearchDebounceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DebouncerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_keystrokes_coalesce_into_one_reload(self):
+        from PySide6.QtWidgets import QLineEdit
+
+        from xc.ui_common import Debouncer
+
+        calls = []
+        host = QLineEdit()
+        self.addCleanup(host.deleteLater)
+        debounce = Debouncer(host, lambda: calls.append(host.text()))
+        host.textChanged.connect(debounce.schedule)
+        for text in ("奇", "奇偶", "奇偶性"):
+            host.setText(text)
+        self.assertEqual(calls, [])
+        debounce.timer.timeout.emit()
+        self.assertEqual(calls, ["奇偶性"])
+
+
+class LockedSetCacheTests(unittest.TestCase):
+    def test_snapshot_parsed_once_and_unlock_on_submit(self):
+        import json as json_module
+        import time as time_module
+
+        from xc.exams import ExamService
+        from xc.training import TrainingService
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            training = TrainingService(root / "user.sqlite3")
+            repo = SimpleNamespace(
+                get=lambda *a, **k: None,
+                partition_entries_for=lambda _id: [])
+            service = ExamService(training, repo)
+            snapshot = {"items": [{"id": "Q1", "content_hash": "h1"}]}
+            with training._connection() as conn:
+                conn.execute(
+                    "INSERT INTO exams VALUES (?,?,?,?,?,NULL)",
+                    ("E1", "P1", json_module.dumps(snapshot),
+                     int(time_module.time()), int(time_module.time()) + 3600))
+            self.assertTrue(service.question_locked("Q1"))
+            self.assertTrue(service.question_locked(
+                {"id": "Q2", "content_hash": "h1"}))
+            self.assertFalse(service.question_locked("Q3"))
+            cache = service._locked_cache
+            for _ in range(50):
+                service.question_locked("Q3")
+            self.assertIs(service._locked_cache, cache)
+            with training._connection() as conn:
+                conn.execute("UPDATE exams SET submitted=? WHERE id='E1'",
+                             (int(time_module.time()),))
+            self.assertFalse(service.question_locked("Q1"))
+
+
+class LazySwitchViewTests(unittest.TestCase):
+    def test_switch_view_reloads_only_current_panel(self):
+        from xc.desktop import MainWindow
+
+        panels = {name: MagicMock() for name in (
+            "home", "workbench", "question_bank", "drill_panel",
+            "recognition_panel", "method_panel", "practice", "exam",
+            "learning", "review", "settings_panel")}
+        for panel in panels.values():
+            panel.reload = MagicMock()
+        panels["workbench"].refresh = MagicMock()
+        window = SimpleNamespace(
+            settings=MagicMock(), module=MagicMock(),
+            tabs=MagicMock(), _dirty_panels=set(), **panels)
+        window._panel_reloaders = lambda: MainWindow._panel_reloaders(window)
+        window.module.currentData.return_value = "verbal"
+        window.tabs.currentWidget.return_value = panels["home"]
+        MainWindow.switch_view(window)
+        panels["home"].reload.assert_called_once_with()
+        for name, panel in panels.items():
+            if name != "home":
+                panel.reload.assert_not_called()
+        panels["workbench"].refresh.assert_not_called()
+        self.assertEqual(len(window._dirty_panels), len(panels) - 1)
+        self.assertNotIn(panels["home"], window._dirty_panels)
+
+
+class ExamTickTests(unittest.TestCase):
+    def test_tick_counts_down_locally_without_service_state(self):
+        import time as time_module
+
+        from xc.exam_panel import ExamPanel
+
+        panel = SimpleNamespace(
+            session="E1", current_index=0,
+            state={"submitted": False, "remaining": 600,
+                   "section_remaining": None, "active_module": None,
+                   "deadline": int(time_module.time()) + 600,
+                   "section_deadlines": []},
+            service=SimpleNamespace(
+                state=MagicMock(side_effect=AssertionError("state() called"))),
+            load=MagicMock(), update_clock=MagicMock())
+        ExamPanel.tick(panel)
+        panel.load.assert_not_called()
+        panel.update_clock.assert_called_once_with()
+        self.assertTrue(590 <= panel.state["remaining"] <= 600)
+
+
+class AnalyticsAndPoolCacheTests(unittest.TestCase):
+    def test_exam_frequency_cached_per_index_stamp(self):
+        from xc.learning.analytics import LearningAnalytics
+
+        paper = {"id": "P1", "exam_year": 2025, "region_code": "CN",
+                  "variant_normalized": "v", "expected_slots": 1}
+        slot = {"question": {"id": "Q1", "module": "verbal", "revision": 1,
+                             "primary_node_id": "N1", "related_node_ids": []}}
+        repo = SimpleNamespace(
+            search=MagicMock(return_value=[paper]),
+            paper_slots=MagicMock(return_value={"slots": [slot]}),
+            question_strategies_many=MagicMock(return_value={"Q1": []}),
+            index_stamp=lambda: (7, "fp"), revision=lambda: 7)
+        analytics = LearningAnalytics(repo, SimpleNamespace())
+        first = analytics.exam_frequency(module="verbal", drafts=True)
+        second = analytics.exam_frequency(module="verbal", drafts=True)
+        self.assertEqual(first, second)
+        self.assertIsNot(first, second)
+        repo.search.assert_called_once()
+        repo.question_strategies_many.assert_called_once()
+
+    def test_pool_options_cached_per_index_stamp(self):
+        from xc.learning.recognition import RecognitionService
+
+        repo = SimpleNamespace(
+            search=MagicMock(return_value=[]),
+            index_stamp=lambda: (3, "fp"))
+        service = RecognitionService(repo, SimpleNamespace(), lambda _id: True)
+        self.assertEqual(service.pool_options("verbal", drafts=True), ())
+        self.assertEqual(service.pool_options("verbal", drafts=True), ())
+        repo.search.assert_called_once()
+
+    def test_source_digests_rehash_only_changed_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "knowledge/methods").mkdir(parents=True)
+            (root / "schemas").mkdir()
+            (root / "questions/assets").mkdir(parents=True)
+            for name in ("taxonomy.yaml", "redirects.yaml", "sources.yaml"):
+                (root / "knowledge" / name).write_text("x", encoding="utf-8")
+            repo = Repository(root, root / "index.sqlite3")
+            first = repo.source_digests()
+            cache_size = len(repo._digest_cache)
+            self.assertGreater(cache_size, 0)
+            second = repo.source_digests()
+            self.assertEqual(first, second)
+            self.assertEqual(len(repo._digest_cache), cache_size)
+            target = root / "knowledge/taxonomy.yaml"
+            target.write_text("changed-content", encoding="utf-8")
+            third = repo.source_digests()
+            self.assertNotEqual(first[target], third[target])

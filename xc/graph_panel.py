@@ -87,6 +87,7 @@ class GraphPanel(QWidget):
         self._search_timer.timeout.connect(self.reload)
         self.search.textChanged.connect(lambda *_: self._search_timer.start())
         self.nodes = QListWidget()
+        self.nodes.setUniformItemSizes(True)
         self.nodes.currentItemChanged.connect(self.show_graph)
         left = QFrame()
         left.setObjectName("PaneCard")
@@ -106,6 +107,7 @@ class GraphPanel(QWidget):
         self.view.setToolTip("拖动画布平移，Ctrl+滚轮缩放，双击节点打开知识。")
         self.node_items = {}
         self.neighbors = QListWidget()
+        self.neighbors.setUniformItemSizes(True)
         self.neighbors.itemActivated.connect(self.follow_neighbor)
         self.neighbors.currentItemChanged.connect(self.highlight_neighbor)
         self.description = QLabel()

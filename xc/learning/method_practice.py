@@ -442,6 +442,7 @@ class IndependentSelectionService:
         self._presentations = {}  # id -> pending presentation record
         self._directed_seen = {}  # (module,family,role) -> drawn ids, no repeats
         self._short_seen = {}  # (module,kind,family,role) -> drawn ids
+        self._pool_options_cache = {}
 
     # ---------- helpers ----------
 
@@ -570,6 +571,10 @@ class IndependentSelectionService:
         gradable questions with strategy relations (the next_session
         pool) count, so the training pool size matches what can draw."""
         from .recognition import label_status
+        stamp = self.repo.index_stamp() if hasattr(self.repo, "index_stamp") else None
+        key = (stamp, module, drafts) if stamp and stamp[1] else None
+        if key is not None and key in self._pool_options_cache:
+            return self._pool_options_cache[key]
         counts = {}
         questions = self.repo.search(
             "question", module=module, drafts=drafts, limit=-1,
@@ -590,8 +595,11 @@ class IndependentSelectionService:
             if not self._links(question["id"], question.get("revision", 1), drafts=drafts):
                 continue
             counts[(family, role)] = counts.get((family, role), 0) + 1
-        return tuple(sorted((family, role, n)
-                              for (family, role), n in counts.items()))
+        result = tuple(sorted((family, role, n)
+                                for (family, role), n in counts.items()))
+        if key is not None:
+            self._pool_options_cache = {key: result}
+        return result
 
     # ---------- stage 1: recognition ----------
 
@@ -686,6 +694,8 @@ class IndependentSelectionService:
         directed = family is not None or role is not None
         seen = self._directed_seen.setdefault((module, family, role), set()) \
             if directed and not unseen_only else set()
+        unseen_snapshot = self.training.unseen_snapshot(root_id=root_id) \
+            if unseen_only else None
         for question in questions:
             if question["id"] in seen:
                 continue
@@ -697,7 +707,7 @@ class IndependentSelectionService:
             if unseen_only and self.training.unseen_reason(
                     self.repo.with_family(question)
                     if hasattr(self.repo, "with_family") else question,
-                    root_id=root_id) is not None:
+                    root_id=root_id, snapshot=unseen_snapshot) is not None:
                 # Unknown family, seen question/family/content all excluded;
                 # an empty pool returns None, never falls back to practice.
                 continue

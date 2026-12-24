@@ -25,11 +25,13 @@ class DrillPanel(QWidget):
         self.state = None
 
         self.sets = QListWidget()
+        self.sets.setUniformItemSizes(True)
         self.sets.itemActivated.connect(self.open_set)
         self.sets.itemClicked.connect(self.open_set)
         self.summary = QLabel('暂无题集，可从题库或原卷中创建')
         self.summary.setWordWrap(True)
         self.items = QListWidget()
+        self.items.setUniformItemSizes(True)
         self.items.itemActivated.connect(self.open_item)
         self.continue_button = QPushButton('继续作答')
         self.continue_button.setProperty('variant', 'primary')

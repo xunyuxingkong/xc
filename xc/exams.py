@@ -2,6 +2,8 @@
 import json
 import hashlib
 import random
+import sqlite3
+import threading
 import time
 from collections import Counter
 from uuid import uuid4
@@ -41,6 +43,10 @@ def active_section(snapshot, now):
 class ExamService:
     def __init__(self, training, repository):
         self.training, self.repo = training, repository
+        self._locked_cache = None
+        self._alias_cache = {}
+        self._lock_read_conn = None
+        self._lock_read_lock = threading.Lock()
         with self.training._connection() as conn:
             backup = backup_before_schema_change(conn, self.training.database, {'exams', 'exam_answers', 'exam_marks', 'exam_assets',
                                                                                 'exam_positions', 'xc_schema_migrations'})
@@ -356,6 +362,59 @@ class ExamService:
             conn.execute("INSERT OR REPLACE INTO exam_answers VALUES (?,?,?)", (session_id, qid, canonical(answer)))
             return True
 
+    def _locked_sets(self):
+        """(ids, hashes, families, corrupt) for unsubmitted unexpired exams.
+
+        Cached by the active exam id set: snapshots are immutable after
+        creation, so parsing them per question_locked call (the old path,
+        ~2ms x every history/pool row) is pure waste. The cheap stamp
+        query still runs per call, so start/submit/expiry take effect
+        immediately. Corrupt snapshot fails closed via the flag.
+        """
+        # Persistent read connection: a fresh sqlite connect per call
+        # paid ~1ms WAL recovery, negating the set cache in row loops.
+        # Autocommit reads see each new commit (start/submit/expiry).
+        with self._lock_read_lock:
+            if self._lock_read_conn is None:
+                self._lock_read_conn = sqlite3.connect(
+                    self.training.database, timeout=15,
+                    isolation_level=None, check_same_thread=False)
+            conn = self._lock_read_conn
+            active = tuple(sorted(row[0] for row in conn.execute(
+                "SELECT id FROM exams WHERE submitted IS NULL AND deadline>?",
+                (int(time.time()),))))
+            if self._locked_cache is not None and self._locked_cache[0] == active:
+                return self._locked_cache[1]
+            rows = []
+            if active:
+                marks = ",".join("?" * len(active))
+                rows = [row[0] for row in conn.execute(
+                    f"SELECT snapshot FROM exams WHERE id IN ({marks})", active)]
+        ids, hashes, families = set(), set(), set()
+        for snapshot_text in rows:
+            try:
+                items = json.loads(snapshot_text)['items']
+            except (TypeError, ValueError, KeyError):
+                result = (frozenset(), frozenset(), frozenset(), True)
+                self._locked_cache = (active, result)
+                return result
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                if item.get('id'):
+                    ids.add(item['id'])
+                if item.get('content_hash'):
+                    hashes.add(item['content_hash'])
+                fam = item.get('family_id') or item.get('question_family_id')
+                if fam:
+                    families.add(fam)
+                elif hasattr(self.repo, 'partition_entries_for'):
+                    families.update(e['family_id'] for e in
+                                    self.repo.partition_entries_for(item.get('id')))
+        result = (frozenset(ids), frozenset(hashes), frozenset(families), False)
+        self._locked_cache = (active, result)
+        return result
+
     def question_locked(self, identifier):
         """Unified exam-lock judgement for every non-exam entry point.
 
@@ -372,51 +431,37 @@ class ExamService:
         family_id = None
         if isinstance(identifier, dict):
             family_id = identifier.get('family_id') or identifier.get('question_family_id')
-        with self.training._connection() as conn:
-            rows = list(conn.execute(
-                "SELECT snapshot FROM exams WHERE submitted IS NULL AND deadline>?",
-                (int(time.time()),)))
-        items = []
-        for row in rows:
-            try:
-                items.extend(json.loads(row['snapshot'])['items'])
-            except (TypeError, ValueError, KeyError):
-                # Corrupt snapshot: fail closed, never crash every entry.
-                return True
-        if any(isinstance(item, dict) and item.get('id') == question_id
-               for item in items):
+        ids, hashes, families, corrupt = self._locked_sets()
+        if corrupt:
             return True
-        hashes = {item.get('content_hash') for item in items
-                  if isinstance(item, dict)} - {None, ''}
-        families = set()
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            fam = item.get('family_id') or item.get('question_family_id')
-            if fam:
-                families.add(fam)
-            elif hasattr(self.repo, 'partition_entries_for'):
-                families.update(e['family_id'] for e in
-                                self.repo.partition_entries_for(item.get('id')))
+        if not ids and not hashes and not families:
+            return False
+        if question_id in ids:
+            return True
         if question_id and (not content_hash or not family_id):
             # Resolve alias identity from the catalogue, drafts included:
             # a locked draft must not become reachable through its other ID.
-            try:
-                record = self.repo.get('question', question_id, drafts=True)
-            except Exception:
-                record = None
-            if record:
-                content_hash = content_hash or record.get('content_hash')
-                family_id = family_id or record.get('family_id') \
-                    or record.get('question_family_id')
-            if not family_id and hasattr(self.repo, 'partition_entries_for'):
-                entries = self.repo.partition_entries_for(question_id)
-                if len({e['family_id'] for e in entries}) == 1:
-                    family_id = entries[0]['family_id']
-                elif entries:
-                    # Multi-family alias: locked if any family is locked.
-                    return bool({e['family_id'] for e in entries} & families) \
-                        or bool(content_hash) and content_hash in hashes
+            # Cached per id; only reached while an exam is actually active.
+            if question_id not in self._alias_cache:
+                try:
+                    record = self.repo.get('question', question_id, drafts=True)
+                except Exception:
+                    record = None
+                alias_hash = record.get('content_hash') if record else None
+                alias_families = set()
+                if record:
+                    fam = record.get('family_id') or record.get('question_family_id')
+                    if fam:
+                        alias_families.add(fam)
+                if not alias_families and hasattr(self.repo, 'partition_entries_for'):
+                    alias_families.update(
+                        e['family_id'] for e in self.repo.partition_entries_for(question_id))
+                self._alias_cache[question_id] = (alias_hash, frozenset(alias_families))
+            alias_hash, alias_families = self._alias_cache[question_id]
+            content_hash = content_hash or alias_hash
+            if not family_id and alias_families:
+                return bool(alias_families & families) or \
+                    (bool(content_hash) and content_hash in hashes)
         return (bool(content_hash) and content_hash in hashes) or \
             (bool(family_id) and family_id in families)
 
@@ -452,6 +497,9 @@ class ExamService:
                 for q in items
             } if submitted else None
             return {"questions": [public_question(q) for q in items], "remaining": remaining,
+                    "deadline": row["deadline"],
+                    "section_deadlines": [(s['module'], s['deadline'])
+                                          for s in snapshot.get('timed_sections', [])],
                     "position": position_id if not submitted else None,
                     "active_module": section['module'] if section else None,
                     "section_remaining": section['deadline'] - now if section else None,

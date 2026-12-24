@@ -250,6 +250,7 @@ class ExamLockTests(unittest.TestCase):
             open_drill=lambda kind, key: opened.append(("drill", kind, key)),
             can_reveal=can_reveal, papers=False)
         panel.search.setText(CHOICE)
+        panel._filter_debounce.flush()
         # Step 4: no auto-select on reload; learner opens the preview.
         self.assertIsNone(panel.current_question)
         panel.questions.setCurrentRow(0)

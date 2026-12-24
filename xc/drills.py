@@ -203,10 +203,14 @@ class DrillService:
                    FROM drill_sets s LEFT JOIN drill_items i ON i.set_id=s.id
                    GROUP BY s.id ORDER BY s.rowid DESC LIMIT ?""", (max(1, limit),)).fetchall()
         result = [dict(row) for row in rows]
-        with self.training._connection() as conn:
-            locked_sets = {row[0] for row in conn.execute(
-                "SELECT DISTINCT set_id, question_id FROM drill_items")
-                if self._locked(row[1])}
+        locked_sets = set()
+        if result:
+            marks = ",".join("?" * len(result))
+            with self.training._connection() as conn:
+                locked_sets = {row[0] for row in conn.execute(
+                    f"SELECT DISTINCT set_id, question_id FROM drill_items "
+                    f"WHERE set_id IN ({marks})", [row["id"] for row in result])
+                    if self._locked(row[1])}
         for row in result:
             if row["id"] in locked_sets:
                 row["correct"] = None

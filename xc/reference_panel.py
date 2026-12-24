@@ -48,6 +48,7 @@ class ReferencePanel(QWidget):
         self.only_favorites = QCheckBox('只看收藏')
         self.only_favorites.toggled.connect(self.reset_page)
         self.listing = QListWidget()
+        self.listing.setUniformItemSizes(True)
         self.listing.currentItemChanged.connect(self.show_item)
         self.listing.itemActivated.connect(self.follow)
         left = QFrame()

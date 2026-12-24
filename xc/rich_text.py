@@ -197,6 +197,8 @@ class RichText(QStackedWidget):
         self.web_url = QUrl()
         self.source = ''
         self._rendered = None
+        self._rendered_dark = None
+        self._theme_dirty = False
         self.heading_titles = []
         self.heading_ids = []
         self.heading_index = None
@@ -255,6 +257,8 @@ class RichText(QStackedWidget):
         self.heading_ids = []
         self.source = source
         self._rendered = (source, images, attachment)
+        self._rendered_dark = theme.current_dark()
+        self._theme_dirty = False
         self.web_url = QUrl()
         self.setCurrentWidget(self.native)
         self.native.images.clear()
@@ -374,6 +378,19 @@ class RichText(QStackedWidget):
         self.height_changed.emit()
 
     def apply_theme(self):
-        if self._rendered:
+        if not self._rendered:
+            return
+        if not self.isVisible():
+            # set_dark re-renders ~10 RichTexts incl. hidden panels, each
+            # a full markdown+KaTeX page rebuild. Defer hidden ones to
+            # showEvent; visible behaviour unchanged.
+            self._theme_dirty = self._rendered_dark != theme.current_dark()
+            return
+        source, images, attachment = self._rendered
+        self.markdown(source, images=images, attachment=attachment)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._theme_dirty and self._rendered:
             source, images, attachment = self._rendered
             self.markdown(source, images=images, attachment=attachment)

@@ -6,6 +6,7 @@ is derived from the current source index revision. Drafts are never silently
 promoted, and statistics with too few real samples report "缺数据" instead of
 inventing a mastery score.
 """
+import copy
 import json
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -50,13 +51,16 @@ class LearningAnalytics:
     def __init__(self, repository, training):
         self.repo = repository
         self.training = training
+        self._frequency_cache = {}
 
     # ---------- 6.18 考频：从卷位与关联派生 ----------
 
-    def _verified_strategies(self, question, *, drafts):
+    def _verified_strategies(self, question, *, drafts, rows=None):
         """Verified, applicable, revision-matched relations only."""
         result = []
-        for row in self.repo.question_strategies(question["id"], drafts=drafts):
+        if rows is None:
+            rows = self.repo.question_strategies(question["id"], drafts=drafts)
+        for row in rows:
             link, strategy = row["link"], row["strategy"]
             if not strategy or link.get("role") == "rejected":
                 continue
@@ -75,6 +79,14 @@ class LearningAnalytics:
         relation. A slot without a question is reported as a gap, never filled
         with a guess; an unfinished classification stays unclassified.
         """
+        # Whole-index derivation (all papers/slots/strategies); cache per
+        # index stamp + filters. suggestions() re-asked it in the same
+        # panel refresh, doubling a multi-second main-thread scan.
+        stamp = self.repo.index_stamp() if hasattr(self.repo, "index_stamp") else None
+        frequency_key = (stamp, module, drafts, exam_year, region_code, variant,
+                         strategy_id) if stamp and stamp[1] else None
+        if frequency_key is not None and frequency_key in self._frequency_cache:
+            return copy.deepcopy(self._frequency_cache[frequency_key])
         by_year, by_region, by_variant = {}, {}, {}
         tables = {"year": by_year, "region": by_region, "variant": by_variant}
         primary, related, strategies = {}, {}, {}
@@ -88,6 +100,7 @@ class LearningAnalytics:
                                                  "questions": set(), "expected_slots": 0,
                                                  "missing_slots": 0})
 
+        papers = []
         for paper in self.repo.search("paper", "", None, drafts=drafts, limit=-1):
             if exam_year is not None and paper.get("exam_year") != exam_year:
                 continue
@@ -95,7 +108,17 @@ class LearningAnalytics:
                 continue
             if variant and paper.get("variant_normalized") != variant:
                 continue
-            paper_slots = self.repo.paper_slots(paper["id"], drafts=drafts, limit=None)["slots"]
+            papers.append((paper, self.repo.paper_slots(
+                paper["id"], drafts=drafts, limit=None)["slots"]))
+        # One batched strategy query for every distinct in-scope question
+        # instead of a connection per question.
+        strategy_rows = {}
+        if hasattr(self.repo, "question_strategies_many"):
+            wanted = {slot["question"]["id"] for _, slots_ in papers for slot in slots_
+                      if slot.get("question")
+                      and (not module or slot["question"].get("module") == module)}
+            strategy_rows = self.repo.question_strategies_many(wanted, drafts=drafts)
+        for paper, paper_slots in papers:
             year_key = paper.get("exam_year")
             keys = {"year": year_key if year_key is not None else "未标注年度",
                     "region": paper.get("region_code") or "未标注地区",
@@ -126,7 +149,9 @@ class LearningAnalytics:
                 scope_slots += 1
                 cache_key = (question["id"], question.get("revision", 1))
                 if cache_key not in strategy_cache:
-                    strategy_cache[cache_key] = self._verified_strategies(question, drafts=drafts)
+                    strategy_cache[cache_key] = self._verified_strategies(
+                        question, drafts=drafts,
+                        rows=strategy_rows.get(question["id"]))
                 verified = strategy_cache[cache_key]
                 if strategy_id and not any(identifier == strategy_id for identifier, _ in verified):
                     continue
@@ -183,7 +208,7 @@ class LearningAnalytics:
             coverage = {"found_slots": slots, "expected_slots": expected,
                         "observed_slots": slots + missing, "missing_slots": missing,
                         "rate": (slots + missing) / expected}
-        return {
+        result = {
             "filters": dict(module=module, drafts=drafts, exam_year=exam_year,
                             region_code=region_code, variant=variant, strategy_id=strategy_id),
             "papers": len(paper_ids), "slots": slots, "questions": len(all_questions),
@@ -198,6 +223,9 @@ class LearningAnalytics:
             "sample": _sample(slots),
             "has_gaps": bool(missing or unclassified or unregistered or unknown_totals or inconsistent),
         }
+        if frequency_key is not None:
+            self._frequency_cache = {frequency_key: copy.deepcopy(result)}
+        return result
 
     # ---------- 作答与用时：练习和考试分开 ----------
 

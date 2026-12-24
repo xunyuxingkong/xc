@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from scripts.catalog import MODULES
-from .ui_common import ROLE, placeholder
+from .ui_common import ROLE, Debouncer, placeholder
 from .learning.analytics import LearningAnalytics
 from .learning.recall import MemoryCardPanel
 from .learning_export import export_records_csv, export_records_json
@@ -28,6 +28,7 @@ class LearningPanel(QWidget):
         self.training = practice.training
         self.analytics = LearningAnalytics(practice.repo, self.training)
         self.history = QListWidget()
+        self.history.setUniformItemSizes(True)
         self.history.itemActivated.connect(self.show_history_detail)
         self.history_rows = []
         self.history_record_source = QComboBox()
@@ -50,8 +51,10 @@ class LearningPanel(QWidget):
         for field in (self.history_record_source, self.history_difficulty, self.history_question_source,
                       self.history_model):
             field.currentIndexChanged.connect(self.reload)
-        self.history_node.textChanged.connect(self.reload)
+        self._reload_debounce = Debouncer(self, self.reload)
+        self.history_node.textChanged.connect(self._reload_debounce.schedule)
         self.reviews = QListWidget()
+        self.reviews.setUniformItemSizes(True)
         self.stats = QLabel()
         self.stats.setObjectName("Caption")
         self.stats.setWordWrap(True)
@@ -61,7 +64,7 @@ class LearningPanel(QWidget):
         self.include_paused = QCheckBox("包括暂停 / 已掌握")
         self.review_node = QLineEdit()
         self.review_node.setPlaceholderText('筛选知识点 ID 或标题')
-        self.review_node.textChanged.connect(self.reload)
+        self.review_node.textChanged.connect(self._reload_debounce.schedule)
         for field in (self.due_only, self.include_paused):
             filters.addWidget(field)
             field.toggled.connect(self.reload)

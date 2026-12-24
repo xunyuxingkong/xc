@@ -83,6 +83,7 @@ class WorkbenchTests(unittest.TestCase):
         window = self.window
         window.drafts.setChecked(True)
         bank = window.question_bank
+        window.tabs.setCurrentWidget(bank)  # hidden panels reload on entry
         bank.questions.setCurrentRow(0)  # no auto-select: open preview explicitly
         question = dict(window.repo.get('question', bank.current_question, drafts=True))
         question.update(group_id='G-TEST', material_ids=['M-TEST'],
@@ -157,8 +158,10 @@ class WorkbenchTests(unittest.TestCase):
         self.assertIs(self.workbench.views.currentWidget(), self.handbook)
         original = self.handbook.selection_key
         self.handbook.search.setText("no-match-xyz")
+        self.handbook._search_debounce.flush()
         self.assertIn("没有匹配", self.handbook.body.source)
         self.handbook.search.clear()
+        self.handbook._search_debounce.flush()
         self.assertEqual(self.handbook.selection_key, original)
         self.window.drafts.setChecked(False)
         self.assertIsNone(self.handbook.current)

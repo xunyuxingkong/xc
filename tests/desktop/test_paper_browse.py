@@ -114,6 +114,7 @@ class PaperBrowseTests(unittest.TestCase):
         self.bank.axes.setCurrentIndex(1)
         self.app.processEvents()
         self.paper.search.clear()
+        self.paper._filter_debounce.flush()
         self.paper.reload()
         for item in self.paper.paper_items():
             if item.data(0, ROLE) == ('paper', 'PAPER-D2-QT-001'):
@@ -249,6 +250,7 @@ class PaperBrowseTests(unittest.TestCase):
     def test_question_list_jumps_to_the_paper_slot(self):
         self.bank.axes.setCurrentIndex(0)
         self.bank.search.setText('Q-ORIGINAL-NA-000001')
+        self.bank._filter_debounce.flush()
         self.app.processEvents()
         self.assertIsNone(self.bank.current_question)  # search alone opens nothing
         self.bank.questions.setCurrentRow(0)
@@ -327,6 +329,7 @@ class PaperBrowseTests(unittest.TestCase):
         self.app.processEvents()
         before = len(list(self.paper.paper_items()))
         self.paper.search.setText('不存在的卷')
+        self.paper._filter_debounce.flush()
         self.app.processEvents()
         self.assertEqual([item for item in self.paper.paper_items() if not item.isHidden()], [])
         self.assertIn('命中 0 卷', self.paper.summary.text())

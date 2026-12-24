@@ -134,6 +134,7 @@ class ExamPanel(QWidget):
         self.summary.setObjectName("Caption")
         self.summary.setWordWrap(True)
         self.nav = QListWidget()
+        self.nav.setUniformItemSizes(True)
         self.nav.currentRowChanged.connect(self.select)
         self.nav.addItem(placeholder("尚未开始模考"))
         self.content = RichText()
@@ -199,6 +200,10 @@ class ExamPanel(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(1000)
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.setInterval(500)
+        self._save_timer.timeout.connect(self.save)
 
     def reload(self):
         self.image_cache.clear()
@@ -424,7 +429,7 @@ class ExamPanel(QWidget):
             self.answer.addWidget(field)
             field.setEnabled(not self.state["submitted"])
             if isinstance(field, QLineEdit):
-                field.textEdited.connect(lambda _: self.save())
+                field.textEdited.connect(lambda _: self._save_timer.start())
             elif isinstance(field, QComboBox):
                 field.currentIndexChanged.connect(lambda _: self.save())
             else:
@@ -522,14 +527,35 @@ class ExamPanel(QWidget):
     def tick(self):
         if not self.session or not self.state or self.state["submitted"]:
             return
-        try:
-            current = self.service.state(self.session)
-        except Exception as exc:
-            self.summary.setText(f"无法更新考试时间，已保存答案仍保留，请检查后重试。{exc}")
+        # Local countdown from the deadlines state() already returned;
+        # full state() per second re-parsed the whole snapshot under a
+        # write transaction and fought save() for the write lock. Only
+        # expiry / section change (or a legacy state without deadlines)
+        # goes back to the service.
+        import time as _time
+        deadline = self.state.get("deadline")
+        if deadline is None:
+            try:
+                current = self.service.state(self.session)
+            except Exception as exc:
+                self.summary.setText(f"无法更新考试时间，已保存答案仍保留，请检查后重试。{exc}")
+                return
+            if current["submitted"] or current.get("active_module") != self.state.get("active_module"):
+                self.load(self.current_index)
+            else:
+                self.state.update({key: current.get(key) for key in
+                                   ("remaining", "section_remaining", "deadline",
+                                    "section_deadlines", "active_module")})
+                self.update_clock()
             return
-        if current["submitted"] or current.get("active_module") != self.state.get("active_module"):
+        now = int(_time.time())
+        remaining = max(0, deadline - now)
+        section = next(((module, end) for module, end
+                        in self.state.get("section_deadlines") or [] if now < end), None)
+        active = section[0] if section else None
+        if not remaining or active != self.state.get("active_module"):
             self.load(self.current_index)
-        else:
-            self.state["remaining"] = current["remaining"]
-            self.state["section_remaining"] = current.get("section_remaining")
-            self.update_clock()
+            return
+        self.state["remaining"] = remaining
+        self.state["section_remaining"] = section[1] - now if section else None
+        self.update_clock()

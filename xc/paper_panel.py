@@ -17,7 +17,7 @@ from .learning.browse import (
 )
 from .projections import question_family_key
 from .rich_text import RasterCache, RichText
-from .ui_common import ROLE, placeholder
+from .ui_common import ROLE, Debouncer, placeholder
 
 
 class PaperBrowsePanel(QWidget):
@@ -118,7 +118,8 @@ class PaperBrowsePanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(split)
 
-        self.search.textChanged.connect(self.filter_changed)
+        self._filter_debounce = Debouncer(self, self.filter_changed)
+        self.search.textChanged.connect(self._filter_debounce.schedule)
         self.reload()
 
     # ---------- loading ----------
@@ -129,7 +130,12 @@ class PaperBrowsePanel(QWidget):
         self.reload()
 
     def reload(self, *_):
-        self.image_cache.clear()
+        # Image bytes only change with the index; clearing on every
+        # reload (incl. showEvent) forced re-decode of every figure.
+        revision = self.repo.revision() if hasattr(self.repo, "revision") else None
+        if revision != getattr(self, "_image_cache_revision", None):
+            self._image_cache_revision = revision
+            self.image_cache.clear()
         papers = self.repo.search('paper', drafts=self.drafts(), limit=-1)
         self.papers = {paper['id']: paper for paper in papers}
         selected = self.current_paper

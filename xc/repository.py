@@ -171,6 +171,10 @@ class Repository:
             raise
 
     def _ensure_schema(self, conn):
+        # WAL: UI readers must not queue behind the background refresh
+        # commit (rollback journal needs EXCLUSIVE to commit).
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
         conn.execute("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         conn.execute("""CREATE TABLE IF NOT EXISTS entries (
             kind TEXT NOT NULL, id TEXT NOT NULL, module TEXT, status TEXT, title TEXT NOT NULL,
@@ -266,7 +270,28 @@ class Repository:
             files.update(record_paths(self.root, kind))
         if any(not path.resolve().is_relative_to(self.root) for path in files):
             raise ValueError("资料目录中存在指向外部位置的文件")
-        return {path: sha(path.read_bytes()) if path.exists() else None for path in sorted(files)}
+        # Incremental hashing: the 30s refresh used to read+SHA256 every
+        # source file (incl. all assets) each round. Cache by
+        # (size, mtime_ns); fingerprint semantics unchanged.
+        cache = getattr(self, "_digest_cache", None)
+        if cache is None:
+            cache = self._digest_cache = {}
+        digests = {}
+        for path in sorted(files):
+            try:
+                stat = path.stat()
+            except OSError:
+                digests[path] = None
+                continue
+            key = (stat.st_size, stat.st_mtime_ns)
+            hit = cache.get(path)
+            if hit is not None and hit[0] == key:
+                digests[path] = hit[1]
+            else:
+                digest = sha(path.read_bytes())
+                cache[path] = (key, digest)
+                digests[path] = digest
+        return digests
 
     def source_fingerprint(self, digests=None):
         if digests is None:
@@ -660,6 +685,42 @@ class Repository:
             return [{"link": json.loads(row["link"]),
                      "strategy": json.loads(row["strategy"]) if row["strategy"] else None}
                     for row in rows]
+
+    def question_strategies_many(self, question_ids, *, drafts=False):
+        """question_strategies for many questions in one query.
+
+        Analytics verified-strategy counting used to open a connection
+        per distinct question (~7.5k on the formal root). Returns
+        {question_id: [rows]} with the same row shape/order.
+        """
+        ids = list(dict.fromkeys(question_ids))
+        result = {identifier: [] for identifier in ids}
+        if not ids:
+            return result
+        statuses = self._statuses(drafts)
+        marks = ",".join("?" * len(statuses))
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN")
+            if not self._ours(conn):
+                return result
+            for start in range(0, len(ids), 500):
+                chunk = ids[start:start + 500]
+                placeholders = ",".join("?" * len(chunk))
+                rows = conn.execute(
+                    f"""SELECT l.question_id AS qid, l.payload AS link,
+                               s.payload AS strategy
+                        FROM question_strategy_index l
+                        LEFT JOIN entries s ON s.kind='strategy'
+                            AND s.id=l.strategy_id AND s.status IN ({marks})
+                        WHERE l.question_id IN ({placeholders})
+                            AND l.status IN ({marks})
+                        ORDER BY l.question_id, l.strategy_id, {self._LINK_ORDER}""",
+                    (*statuses, *chunk, *statuses))
+                for row in rows:
+                    result[row["qid"]].append({
+                        "link": json.loads(row["link"]),
+                        "strategy": json.loads(row["strategy"]) if row["strategy"] else None})
+            return result
 
     def strategy_questions(self, strategy_id, *, drafts=False, role=None):
         """Questions linked to one strategy, optionally filtered by role.

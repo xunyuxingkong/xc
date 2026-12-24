@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLa
 from .. import theme
 from ..obsidian import Link, ObsidianLink, note_is_open
 from ..rich_text import RichText, offline_view, read_raster
-from ..ui_common import ROLE
+from ..ui_common import ROLE, Debouncer
 from .scope import LearningScope
 from .outline import SCOPE_ROLE, populate
 from .model_card import card_markdown, model_card
@@ -44,12 +44,15 @@ class KnowledgePanel(QWidget):
         self.search = QLineEdit()
         self.search.setPlaceholderText("搜索标题、别名、信号、方法或稳定 ID")
         self.search.setClearButtonEnabled(True)
-        self.search.textChanged.connect(self.search_changed)
+        self._search_debounce = Debouncer(self, lambda: self.search_changed(self.search.text()))
+        self.search.textChanged.connect(self._search_debounce.schedule)
         self.directory_mode = QComboBox()
         self.directory_mode.addItems(["教材顺序", "分类目录"])
         self.directory_mode.setCurrentIndex(1 if settings.value("learning/directory", 0, type=int) == 1 else 0)
         self.directory_mode.currentIndexChanged.connect(self.mode_changed)
         self.saved_search_scope = None
+        self.sequence = []
+        self.sequence_items = {}
         self.tree = QTreeWidget()
         self.tree.setHeaderLabel("知识目录")
         self.tree.currentItemChanged.connect(self.show_item)
@@ -333,6 +336,8 @@ class KnowledgePanel(QWidget):
         self.reload()
 
     def adjacent(self, step):
+        if not self.sequence:
+            return
         if self.current in self.sequence:
             index = self.sequence.index(self.current) + step
         else:

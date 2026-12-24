@@ -21,6 +21,7 @@ class MemoryCardPanel(QWidget):
         self.changed_cards = set()
         page = self
         self.card_list = QListWidget()
+        self.card_list.setUniformItemSizes(True)
         self.card_list.currentItemChanged.connect(self.show_memory_card)
         self.card_due_only = QCheckBox('只看新卡和到期卡')
         self.card_due_only.setChecked(settings.value("learning/recall/due", True, type=bool) if settings else True)

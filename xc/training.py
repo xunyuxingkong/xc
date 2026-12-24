@@ -52,6 +52,8 @@ class TrainingService:
         # Single-user client: one learner identity unless caller proves
         # another. Legacy NULL learner rows stay unknown and still count.
         self.learner_id = learner_id
+        self._history_cache = None
+        self._exam_history_cache = None
         existed = database.exists()
         database.parent.mkdir(parents=True, exist_ok=True)
         with self._connection() as conn:
@@ -723,7 +725,29 @@ class TrainingService:
             return False
         return not content_hash or f"hash:{content_hash}" not in exposed
 
-    def unseen_reason(self, question, *, root_id=None, learner_id=None):
+    def unseen_snapshot(self, *, root_id=None, learner_id=None):
+        """(seen_ids, exposed_family_keys) in one connection.
+
+        unseen_reason rebuilt both sets (5 table scans, 2 connections)
+        per candidate in the draw loop; the loop creates no exposure
+        until presentation is confirmed, so one snapshot is equivalent.
+        """
+        learner_id = learner_id or self.learner_id
+        where, params = self._scope_clause(root_id, learner_id)
+        joiner = " AND " if where else " WHERE "
+        with self._connection() as conn:
+            seen = {row[0] for row in conn.execute(
+                f"SELECT DISTINCT question_id FROM question_exposures{where}", params)}
+            families = {row[0] for row in conn.execute(
+                f"SELECT DISTINCT family_key FROM question_exposures{where}"
+                f"{joiner}family_key IS NOT NULL", params)}
+            for table in ("attempts", "recognition_events",
+                          "selection_sessions", "short_practice_sessions"):
+                seen.update(row[0] for row in conn.execute(
+                    f"SELECT DISTINCT question_id FROM {table}"))
+            return seen, families
+
+    def unseen_reason(self, question, *, root_id=None, learner_id=None, snapshot=None):
         """Exclusion reason for the unseen pool, or None when eligible."""
         family = proven_family_key(question)
         if family is None:
@@ -734,11 +758,11 @@ class TrainingService:
         role_reason = self.partition_unseen_reason(question)
         if role_reason:
             return role_reason
-        if question["id"] in self.seen_question_ids(
-                root_id=root_id, learner_id=learner_id or self.learner_id):
+        if snapshot is None:
+            snapshot = self.unseen_snapshot(root_id=root_id, learner_id=learner_id)
+        seen, exposed = snapshot
+        if question["id"] in seen:
             return "seen_question"
-        exposed = self.exposed_family_keys(
-            root_id=root_id, learner_id=learner_id or self.learner_id)
         if family in exposed:
             return "seen_family"
         digest = question.get("content_hash")
@@ -778,7 +802,20 @@ class TrainingService:
                          (attempt_id, strategy_id, link_id, solution_key, link_revision))
 
     def history(self):
+        # Every home/learning/statistics refresh re-parsed every attempt
+        # snapshot (7584 rows ~90-170ms, several times per switch).
+        # Cache by a cheap version stamp; callers get row copies.
         with self._connection() as conn:
+            stamp = conn.execute(
+                "SELECT (SELECT count(*) FROM attempts WHERE submitted_at IS NOT NULL),"
+                " (SELECT coalesce(max(rowid),0) FROM attempts WHERE submitted_at IS NOT NULL),"
+                " (SELECT count(*) FROM attempt_context),"
+                " (SELECT coalesce(sum(hint_count),0) FROM attempt_context),"
+                " (SELECT coalesce(sum(independent_answer),0) FROM attempt_context)"
+            ).fetchone()
+            stamp = tuple(stamp)
+            if self._history_cache is not None and self._history_cache[0] == stamp:
+                return [dict(row) for row in self._history_cache[1]]
             rows = conn.execute("SELECT a.rowid AS sequence,a.id,a.question_id,a.revision,a.elapsed_ms,a.active_ms,a.paused_ms,a.unavailable_ms,a.correct,a.submitted_at,a.snapshot,"
                                 "c.hint_count,c.independent_answer FROM attempts a "
                                 "LEFT JOIN attempt_context c ON c.attempt_id=a.id "
@@ -797,7 +834,8 @@ class TrainingService:
                                    family_key=question_family_key(question),
                                    hint_count=row['hint_count'],
                                    independent_answer=row['independent_answer']))
-            return result
+            self._history_cache = (stamp, result)
+            return [dict(row) for row in result]
 
     def attempt_detail(self, attempt_id, *, drafts=False):
         with self._connection() as conn:
@@ -820,6 +858,14 @@ class TrainingService:
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if not {'exams', 'exam_answers'} <= tables:
                 return []
+            stamp = tuple(conn.execute(
+                "SELECT (SELECT count(*) FROM exams WHERE submitted IS NOT NULL),"
+                " (SELECT coalesce(max(rowid),0) FROM exams WHERE submitted IS NOT NULL),"
+                " (SELECT coalesce(sum(submitted),0) FROM exams WHERE submitted IS NOT NULL),"
+                " (SELECT count(*) FROM exam_answers)").fetchone())
+            if self._exam_history_cache is not None \
+                    and self._exam_history_cache[0] == stamp:
+                return [dict(row) for row in self._exam_history_cache[1]]
             sessions = list(conn.execute('SELECT rowid AS sequence,id,snapshot,submitted FROM exams WHERE submitted IS NOT NULL '
                                          'ORDER BY submitted DESC,rowid DESC'))
             result = []
@@ -842,7 +888,8 @@ class TrainingService:
                                        primary_node_id=question.get('primary_node_id'),
                                    family_key=question_family_key(question),
                                    hint_count=0, independent_answer=1))
-            return result
+            self._exam_history_cache = (stamp, result)
+            return [dict(row) for row in result]
 
     def exam_detail(self, exam_id, question_id, *, drafts=False):
         with self._connection() as conn:

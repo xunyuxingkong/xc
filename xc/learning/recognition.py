@@ -122,6 +122,7 @@ class RecognitionService:
         self.pending = None
         self.pending_preview = False
         self.seen = {}
+        self._pool_options_cache = {}
         # A5-07 session state: mode/timing/outcomes stay in-session; only a
         # submitted formal judgment writes recognition_events (never an
         # empty attempt for skip/pause/timeout/abandon short practice).
@@ -225,6 +226,12 @@ class RecognitionService:
         """Directed pools available in this module: (family, role, n).
 
         Reserved questions are never counted or offered."""
+        # Full-module scan + per-row payload parse; cache per index stamp
+        # (panel reload/showEvent asked on every entry).
+        stamp = self.repo.index_stamp() if hasattr(self.repo, "index_stamp") else None
+        key = (stamp, module, drafts, preview) if stamp and stamp[1] else None
+        if key is not None and key in self._pool_options_cache:
+            return self._pool_options_cache[key]
         counts = {}
         questions = self.repo.search(
             "question", module=module, drafts=drafts, limit=-1,
@@ -242,8 +249,11 @@ class RecognitionService:
                 continue
             if self.pool_allowed(enriched, family=family, role=role):
                 counts[(family, role)] = counts.get((family, role), 0) + 1
-        return tuple(sorted((family, role, n)
-                              for (family, role), n in counts.items()))
+        result = tuple(sorted((family, role, n)
+                                for (family, role), n in counts.items()))
+        if key is not None:
+            self._pool_options_cache = {key: result}
+        return result
 
     def next_prompt(self, module, *, drafts, preview=False, mode="independent", timed=True, limit_s=None,
                     family=None, role=None):
