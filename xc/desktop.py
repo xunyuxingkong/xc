@@ -843,9 +843,13 @@ def run(root, data, smoke, screenshot=None):
             window.open_learning_view(0)
             for index in range(window.module.count()):
                 window.module.setCurrentIndex(index)
+                # Hidden panels reload lazily on entry; navigate like a
+                # user instead of reading stale hidden state.
+                window.tabs.setCurrentWidget(window.workbench)
                 if not window.knowledge.current:
                     window.knowledge.next.click()
                 checks.append(bool(window.knowledge.current))
+                window.tabs.setCurrentWidget(window.practice)
                 checks.append(window.practice.questions.count() > 0)
             window.module.setCurrentIndex(window.module.findData("quantitative"))
             for index in range(window.practice.questions.count()):
@@ -859,6 +863,7 @@ def run(root, data, smoke, screenshot=None):
                     break
             else:
                 checks.append(False)
+            window.tabs.setCurrentWidget(window.exam)
             if window.exam.papers.count():
                 window.exam.start()
                 checks.append(bool(window.exam.state and len(window.exam.state["questions"]) == 6))
