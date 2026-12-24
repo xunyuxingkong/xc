@@ -289,6 +289,12 @@ class RecognitionPanel(QWidget):
             self.show_idle(f"暂时无法读取辨型题：{error}")
             return
         if prompt is None:
+            if family is not None or role is not None:
+                self.show_idle("定向题池暂无下一题：本会话已呈现的题不重复抽，"
+                               "池内题目已做完或不可判分。重启客户端后可重新练习该题池；"
+                               "保留题未入池。")
+                self.mode_banner.setText("辨型 · 定向题池已做完：未用池外题或保留题充数。")
+                return
             message = "本模块暂无可用辨型题。"
             if not self.drafts():
                 message += "可开启「查看待审核内容」，体验已标注的原创样例。"

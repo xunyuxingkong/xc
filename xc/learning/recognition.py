@@ -277,6 +277,11 @@ class RecognitionService:
             if (question.get("group_id") and not group) or any(item is None for item in materials.values()):
                 continue
             if question["id"] in seen:
+                if family is not None or role is not None:
+                    # Directed pool (e.g. teaching 3): never repeat a
+                    # presented question within the session; exhausted
+                    # pool returns None instead of cycling.
+                    continue
                 seen.clear()
             seen.add(question["id"])
             self.pending = (question, candidates, monotonic())
@@ -314,6 +319,12 @@ class RecognitionService:
             self.discard()
             raise ValueError("本题属于尚未交卷的模考。")
         current = self.repo.get("question", identifier, drafts=drafts)
+        if current is not None:
+            # Pending question carries partition enrichment from
+            # next_prompt; enrich the fresh copy the same way or the
+            # equality check below always fails for registered
+            # questions (teaching pool included) and submit bounces.
+            current = self._enriched(current)
         reference = self.repo.get("node", question["primary_node_id"], drafts=drafts)
         allowed = (not reference or reference["meta"]["module"] == module
                    or (module, reference["meta"]["module"]) in CROSS_MODULE_PRIMARY)

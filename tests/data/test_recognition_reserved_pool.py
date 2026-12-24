@@ -5,6 +5,7 @@ recognition page (any mode, preview included) would burn its unseen
 eligibility. Directed family/role pools (e.g. 承上启下 teaching)
 additionally require unambiguous single-family membership.
 """
+import sqlite3
 import unittest
 from random import Random
 
@@ -46,18 +47,61 @@ class FakeRepo:
     def get(self, kind, identifier, drafts=False):
         if kind == "node":
             return next((n for n in NODES if n["meta"]["id"] == identifier), None)
-        return next((q for q in self.questions if q["id"] == identifier), None)
+        found = next((q for q in self.questions if q["id"] == identifier), None)
+        if found is None:
+            return None
+        # Real repository.get returns the stored record without the
+        # partition enrichment that with_family attaches at draw time.
+        return {k: v for k, v in found.items()
+                if not k.startswith("partition_")}
 
     def with_family(self, item):
-        return item
+        # Like the real repository: registry enrichment re-attached
+        # from the stored record regardless of the input copy.
+        stored = next((q for q in self.questions if q["id"] == item["id"]),
+                      item)
+        enriched = dict(item)
+        for key in ("partition_roles", "partition_families"):
+            if key in stored:
+                enriched[key] = stored[key]
+        return enriched
 
 
 class FakeTraining:
     def __init__(self):
         self.exposures = []
+        self.conn = sqlite3.connect(":memory:")
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute(
+            "CREATE TABLE recognition_events(id TEXT, question_id TEXT,"
+            " question_revision INT, module TEXT, candidate_nodes TEXT,"
+            " selected_node_id TEXT, reference_node_id TEXT,"
+            " reference_title TEXT, verification TEXT, source_status TEXT,"
+            " rationale TEXT, correct INT, elapsed_ms INT, active_ms INT,"
+            " paused_ms INT, unavailable_ms INT, attempt_id TEXT)")
+        self.conn.execute(
+            "CREATE TABLE attempts(id TEXT, submitted_at TEXT, correct INT)")
 
     def record_exposure(self, question_id, **kwargs):
         self.exposures.append(question_id)
+
+    def record_result_exposure(self, question_id, **kwargs):
+        pass
+
+    def _connection(self):
+        return _ConnCtx(self.conn)
+
+
+class _ConnCtx:
+    def __init__(self, conn):
+        self.conn = conn
+
+    def __enter__(self):
+        return self.conn
+
+    def __exit__(self, *exc):
+        self.conn.commit()
+        return False
 
 
 def service(questions):
@@ -99,14 +143,43 @@ class ReservedPoolTests(unittest.TestCase):
         ]
         svc, training = service(questions)
         drawn = set()
-        for _ in range(6):
+        for _ in range(2):
             view = svc.next_prompt("verbal", drafts=True,
                                    family="承上启下", role="teaching")
             self.assertIsNotNone(view)
             drawn.add(svc.pending[0]["id"])
             svc.discard()
         self.assertEqual(drawn, {"Q-T1", "Q-T2"})
+        # Directed pool exhausted: no repeat cycling within session.
+        self.assertIsNone(svc.next_prompt("verbal", drafts=True,
+                                          family="承上启下", role="teaching"))
         self.assertTrue(set(training.exposures) <= {"Q-T1", "Q-T2"})
+
+    def test_teaching_pool_three_submit_sequentially(self):
+        # Regression: pending question is partition-enriched while
+        # repo.get is not; submit must not bounce with 范围已变化,
+        # and the 3 teaching questions advance without repeats.
+        questions = [question(f"Q-T{i}", ["teaching"], ["承上启下"])
+                     for i in (1, 2, 3)]
+        questions.append(question("Q-RES", ["reserved"], ["承上启下"]))
+        svc, training = service(questions)
+        done = []
+        for _ in range(3):
+            view = svc.next_prompt("verbal", drafts=True,
+                                   family="承上启下", role="teaching")
+            self.assertIsNotNone(view)
+            done.append(svc.pending[0]["id"])
+            choice = [cid for cid, _ in svc.pending[1]].index("N1")
+            result = svc.submit(choice, "信号", module="verbal", drafts=True)
+            self.assertEqual(result["outcome"], "submitted")
+            self.assertEqual(result["correct"], 1)
+        self.assertEqual(sorted(done), ["Q-T1", "Q-T2", "Q-T3"])
+        self.assertIsNone(svc.next_prompt("verbal", drafts=True,
+                                          family="承上启下", role="teaching"))
+        self.assertNotIn("Q-RES", training.exposures)
+        count = training.conn.execute(
+            "SELECT COUNT(*) FROM recognition_events").fetchone()[0]
+        self.assertEqual(count, 3)
 
     def test_pool_options_exclude_reserved_and_ambiguous(self):
         questions = [
