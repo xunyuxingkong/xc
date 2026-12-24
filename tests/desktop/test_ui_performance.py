@@ -432,3 +432,11 @@ class AnalyticsAndPoolCacheTests(unittest.TestCase):
             target.write_text("changed-content", encoding="utf-8")
             third = repo.source_digests()
             self.assertNotEqual(first[target], third[target])
+            # Same-size edit with mtime restored must still rehash
+            # (ctime in the cache key cannot be forged via utime).
+            import os
+            before = target.stat()
+            target.write_text("changed-contenX", encoding="utf-8")
+            os.utime(target, ns=(before.st_atime_ns, before.st_mtime_ns))
+            fourth = repo.source_digests()
+            self.assertNotEqual(third[target], fourth[target])

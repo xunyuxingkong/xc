@@ -272,7 +272,11 @@ class Repository:
             raise ValueError("资料目录中存在指向外部位置的文件")
         # Incremental hashing: the 30s refresh used to read+SHA256 every
         # source file (incl. all assets) each round. Cache by
-        # (size, mtime_ns); fingerprint semantics unchanged.
+        # (size, mtime_ns, ctime_ns, ino): ctime cannot be restored by
+        # utime, so a same-size edit with a forged mtime still rehashes
+        # (on Windows ctime is creation time; a forged-mtime same-size
+        # edit there is caught by refresh(full=True), which clears this
+        # cache). Fingerprint semantics otherwise unchanged.
         cache = getattr(self, "_digest_cache", None)
         if cache is None:
             cache = self._digest_cache = {}
@@ -283,7 +287,7 @@ class Repository:
             except OSError:
                 digests[path] = None
                 continue
-            key = (stat.st_size, stat.st_mtime_ns)
+            key = (stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino)
             hit = cache.get(path)
             if hit is not None and hit[0] == key:
                 digests[path] = hit[1]
@@ -387,6 +391,8 @@ class Repository:
             return self._refresh(full)
 
     def _refresh(self, full):
+        if full:
+            self._digest_cache = {}
         with closing(self._connect()) as conn:
             ours = self._ours(conn)
             revision = self._meta(conn, "revision", 0) if ours else 0
