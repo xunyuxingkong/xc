@@ -293,8 +293,7 @@ class KnowledgePanel(QWidget):
         base = LearningScope(module=module, drafts=self.drafts())
         query = self.search.text().strip().casefold()
         available = {node["meta"]["id"]: node for node in self.snapshot.nodes(base)
-                     if not query or query in (node["meta"]["id"] + " " + node["meta"]["title"] + " "
-                         + " ".join(node["meta"]["aliases"] + node["meta"]["keywords"]) + " " + node["body"]).casefold()}
+                     if not query or query in self.snapshot.node_search_text(node)}
         selected = self.selection_key
         if module != self.last_module and self.current == selected[1]:
             value = self.settings.value(f"learning/selection/{module}", [])

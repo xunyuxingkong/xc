@@ -720,10 +720,18 @@ class MainWindow(QMainWindow):
         self.job.signals.result.connect(self.index_ready)
         QThreadPool.globalInstance().start(self.job)
 
+    # Periodic re-arm is only a safety net for missed watcher events or
+    # temporary watch limits: directory events already re-arm on change,
+    # and the 30s index refresh below hashes sources in the background, so
+    # content edits are detected every tick regardless. Re-scanning the
+    # whole source tree on the UI thread every tick froze clicks, so the
+    # safety net runs every tenth tick (about five minutes).
+    REARM_EVERY_TICKS = 10
+
     def refresh_sources(self):
-        # Re-arm as well as scanning, so missed events or temporary watch limits
-        # do not leave newly created paths permanently unwatched.
-        self.watcher.rearm()
+        self._refresh_ticks = getattr(self, "_refresh_ticks", 0) + 1
+        if self._refresh_ticks % MainWindow.REARM_EVERY_TICKS == 0:
+            self.watcher.rearm()
         self.refresh()
 
     def index_ready(self, status):

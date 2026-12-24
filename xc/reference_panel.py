@@ -2,6 +2,7 @@
 import sqlite3
 from dataclasses import replace
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
     QSplitter, QVBoxLayout, QWidget,
@@ -29,7 +30,12 @@ class ReferencePanel(QWidget):
         self.search = QLineEdit()
         self.search.setPlaceholderText('搜索公式、规则、条件或知识点')
         self.search.setClearButtonEnabled(True)
-        self.search.textChanged.connect(self.reset_page)
+        # Debounce typing only; kind/range/favorites stay immediate.
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.setInterval(180)
+        self._search_timer.timeout.connect(self.reset_page)
+        self.search.textChanged.connect(lambda *_: self._search_timer.start())
         self.kind = QComboBox()
         self.kind.addItem("全部类型", None)
         for key, label in KINDS.items():

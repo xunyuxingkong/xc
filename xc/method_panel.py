@@ -92,6 +92,19 @@ class MethodPanel(QWidget):
         # independent-assessment group.
         picker.insertWidget(picker.indexOf(assess_label), self.short_choice)
         picker.insertWidget(picker.indexOf(assess_label), self.short_button)
+        # Directed family/role pool shared by 同法练习 / 独立选法 / 短练
+        # (e.g. 承上启下 training 5, counterexample 7). Reserved
+        # questions are excluded by the services in every pool here;
+        # only 未见复测 may present them, and it ignores this picker.
+        self.pool_choice = QComboBox()
+        self.pool_choice.setAccessibleName("练习题池")
+        self.pool_choice.addItem("题池：全部（保留题不入池）", None)
+        self.pool_choice.setToolTip(
+            "定向题池只出所选题族角色的题且不重复；保留题永不入池，"
+            "只走未见复测。")
+        self.pool_choice.currentIndexChanged.connect(
+            lambda _i: self.load_strategies())
+        picker.insertWidget(picker.indexOf(assess_label), self.pool_choice)
         self.finish_short_button = QPushButton("只选第一步，结束")
         self.finish_short_button.setProperty("variant", "subtle")
         self.finish_short_button.clicked.connect(self.finish_selection_only)
@@ -286,6 +299,10 @@ class MethodPanel(QWidget):
         self.empty_kind = kind
         drafts_hint = ("" if self.drafts() else
                        "当前未开启「查看待审核内容」，已标注样例不在池内。")
+        family, role = self.selected_pool()
+        if kind != "unseen" and family is not None:
+            drafts_hint += (f"当前定向题池 {family} · {role} 已做完或无可用题，"
+                            "未用池外题或保留题充数；可换题池或重启客户端重练。")
         if kind == "unseen":
             self.set_stage("未见复测 · 空池：没有从未呈现过的合格题族，未用已见题充数。")
             self.status.setText(
@@ -314,7 +331,8 @@ class MethodPanel(QWidget):
         self.picker_locked = not enabled
         for widget in (self.strategy_choice, self.start_button,
                        self.selection_button, self.unseen_button,
-                       self.short_choice, self.short_button):
+                       self.short_choice, self.short_button,
+                       self.pool_choice):
             widget.setEnabled(enabled)
         if enabled and not self.strategy_choice.count():
             self.start_button.setEnabled(False)
@@ -350,6 +368,7 @@ class MethodPanel(QWidget):
                         and self.selection.short_is_locked(self.short_id))):
                 self.show_idle("原题属于尚未交卷的模考，请重新选题。")
                 return
+            self.refresh_pools()
             self.load_strategies()
             if changed and self.attempt is None:
                 resumed = self.service.unfinished(drafts=self.drafts())
@@ -359,10 +378,35 @@ class MethodPanel(QWidget):
         except ERRORS as error:
             self.show_idle(f"暂时无法读取同法练习：{error}")
 
+    def selected_pool(self):
+        data = self.pool_choice.currentData()
+        return data if isinstance(data, tuple) else (None, None)
+
+    def refresh_pools(self):
+        current = self.pool_choice.currentData()
+        options = []
+        pool_options = getattr(self.selection, "pool_options", None)
+        if pool_options is not None:
+            try:
+                options = list(pool_options(self.module(), drafts=self.drafts()))
+            except ERRORS:
+                options = []
+        self.pool_choice.blockSignals(True)
+        self.pool_choice.clear()
+        self.pool_choice.addItem("题池：全部（保留题不入池）", None)
+        for family, role, count in options:
+            self.pool_choice.addItem(f"题池：{family} · {role}（{count}题）",
+                                     (family, role))
+        index = self.pool_choice.findData(current)
+        self.pool_choice.setCurrentIndex(index if index >= 0 else 0)
+        self.pool_choice.blockSignals(False)
+
     def load_strategies(self):
         current = self.strategy_choice.currentData()
         self.strategy_choice.clear()
-        for item in self.service.strategies(self.module(), drafts=self.drafts()):
+        family, role = self.selected_pool()
+        for item in self.service.strategies(self.module(), drafts=self.drafts(),
+                                            family=family, role=role):
             label = f"{item['title']}（{item['question_count']} 题）"
             self.strategy_choice.addItem(label, item["id"])
         if self.strategy_choice.count():
@@ -444,7 +488,9 @@ class MethodPanel(QWidget):
             return
         self.show_idle("正在准备题目…")
         try:
-            view = self.service.next_question(strategy_id, drafts=self.drafts())
+            family, role = self.selected_pool()
+            view = self.service.next_question(strategy_id, drafts=self.drafts(),
+                                              family=family, role=role)
         except ERRORS as error:
             self.show_idle(f"暂时无法读取同法练习题：{error}")
             return
@@ -692,7 +738,12 @@ class MethodPanel(QWidget):
         if self.selection is None:
             return
         try:
-            view = self.selection.next_session(self.module(), drafts=self.drafts(), unseen_only=unseen_only)
+            # 未见复测 is the only entry allowed reserved questions and
+            # ignores the directed pool; ordinary selection is gated.
+            family, role = (None, None) if unseen_only else self.selected_pool()
+            view = self.selection.next_session(self.module(), drafts=self.drafts(),
+                                               unseen_only=unseen_only,
+                                               family=family, role=role)
         except ERRORS as error:
             self.show_idle(f"暂时无法开始独立选法：{error}")
             return
@@ -869,7 +920,9 @@ class MethodPanel(QWidget):
             return
         kind = self.short_choice.currentData()
         try:
-            view = self.selection.next_short(self.module(), kind, drafts=self.drafts())
+            family, role = self.selected_pool()
+            view = self.selection.next_short(self.module(), kind, drafts=self.drafts(),
+                                             family=family, role=role)
         except ERRORS as error:
             self.show_idle(f"暂时无法开始短练：{error}")
             return

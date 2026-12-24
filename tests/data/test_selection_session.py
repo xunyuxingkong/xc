@@ -45,9 +45,12 @@ class SelectionSessionTests(unittest.TestCase):
                                 counterexamples=[{"id": f"CE-{sid}", "description": "失效情形",
                                                   "question_id": CHOICE}]))
         # Step 2: proven family comes from the B-partition registry.
+        # CHOICE is an ordinary training question here; reserved
+        # questions are fail-closed out of ordinary selection/short
+        # practice, so only the unseen test re-registers it reserved.
         (cls.root / "knowledge/family-partition.json").write_text(
             json.dumps({"entries": [{"question_id": CHOICE,
-                                     "family_id": "F-CHOICE", "partition": "reserved"}]}),
+                                     "family_id": "F-CHOICE", "partition": "training"}]}),
             encoding="utf-8")
         write_jsonl(cls.root / "questions/strategy_links/selection.jsonl", [
             strategy_link("QSL-S-1", CHOICE, strategy_id="STR-A", role="preferred"),
@@ -243,6 +246,19 @@ class SelectionSessionTests(unittest.TestCase):
         # Service-level reproduction: hint then correct answer on an unseen
         # cohort question must not enter the independent denominator.
         from xc.learning.analytics import LearningAnalytics
+        # Only a valid reserved entry may enter the unseen pool:
+        # re-register CHOICE reserved on a fresh repository, then
+        # restore the shared fixture for the remaining tests.
+        partition = self.root / "knowledge/family-partition.json"
+        original = partition.read_text(encoding="utf-8")
+        partition.write_text(
+            json.dumps({"entries": [{"question_id": CHOICE,
+                                     "family_id": "F-CHOICE", "partition": "reserved"}]}),
+            encoding="utf-8")
+        self.addCleanup(partition.write_text, original, encoding="utf-8")
+        self.repo = Repository(self.root, self.root / "data/index.sqlite3")
+        self.service = IndependentSelectionService(
+            self.repo, self.training, lambda _: True, rng=Random(7))
         cohort = self.training.start_assessment_cohort(1)
         view = self.service.start(CHOICE, drafts=True, unseen=True, cohort_id=cohort)
         sid = view["session_id"]

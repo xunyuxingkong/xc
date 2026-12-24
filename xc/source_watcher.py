@@ -5,6 +5,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer, Signal
 
+_SUFFIXES = {".md", ".yaml", ".json", ".jsonl"}
+
 
 class SourceWatcher(QObject):
     changed = Signal()
@@ -22,28 +24,46 @@ class SourceWatcher(QObject):
         self.rearm()
 
     def _paths(self):
-        directories = {str(self.root)}
-        files = set()
+        # scandir recursion instead of os.walk + Path per file: rearm runs
+        # on the UI thread, and the walk/Path/symlink-stat version cost
+        # ~0.6s at ~10k source files, freezing clicks every cycle.
+        # DirEntry type checks reuse the directory listing where the OS
+        # provides it. Semantics are unchanged: hidden and symlinked
+        # directories are not descended, knowledge/private is excluded,
+        # asset files are watched whatever their suffix, other files only
+        # for the source suffixes, symlinked files are skipped.
+        paths = {str(self.root)}
         for name in ("knowledge", "questions", "schemas"):
             base = self.root / name
-            if not base.is_dir() or base.is_symlink():
+            if base.is_symlink() or not base.is_dir():
                 continue
-            for current, children, names in os.walk(base, followlinks=False):
-                folder = Path(current)
-                children[:] = [child for child in children
-                               if not child.startswith(".")
-                               and not (name == "knowledge" and child == "private")
-                               and not (folder / child).is_symlink()]
-                directories.add(str(folder))
-                for filename in names:
-                    path = folder / filename
-                    if path.is_symlink():
+            self._scan(str(base), name, False, paths)
+        return paths
+
+    def _scan(self, folder, top, in_assets, paths):
+        paths.add(folder)
+        try:
+            with os.scandir(folder) as entries:
+                children = list(entries)
+        except OSError:
+            return
+        for entry in children:
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    if entry.name.startswith(".") or entry.is_symlink():
                         continue
-                    if name in {"knowledge", "questions"} and (base / "assets") in path.parents:
-                        files.add(str(path))
-                    elif path.suffix.lower() in {".md", ".yaml", ".json", ".jsonl"}:
-                        files.add(str(path))
-        return directories | files
+                    if top == "knowledge" and entry.name == "private":
+                        continue
+                    self._scan(entry.path, top,
+                               in_assets or (top in ("knowledge", "questions")
+                                             and entry.name == "assets"
+                                             and Path(folder) == self.root / top),
+                               paths)
+                elif not entry.is_symlink():
+                    if in_assets or os.path.splitext(entry.name)[1].lower() in _SUFFIXES:
+                        paths.add(entry.path)
+            except OSError:
+                continue
 
     def rearm(self):
         wanted = self._paths()

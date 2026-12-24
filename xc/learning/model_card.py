@@ -11,7 +11,7 @@ unreviewed label, no verified strategy).
 """
 from ..projections import is_gradable, question_family_key
 from .exercises import question_materials
-from .recognition import label_status
+from .recognition import label_status, pool_allowed
 from .structure_comparison import classify_rows, comparison_markdown, structure_comparison
 
 PILOT_NODES = ("QR-RAT-01-007", "VR-SEN-02-002", "VR-LEX-01-001", "DA-RATE-01-001")
@@ -59,7 +59,12 @@ def model_card(repo, node_id, *, drafts=False, can_practice=None, training=None)
         seen.add((qid, question.get("revision")))
         questions.append(question)
     locked = {q["id"] for q in questions if can_practice is not None and not can_practice(q["id"])}
-    revealable = [q for q in questions if q["id"] not in locked]
+    # Reserved questions are never demonstrations or listed faces on
+    # a model card: display records exposure and would burn unseen
+    # eligibility. They stay countable as blocked, never revealable.
+    reserved = {q["id"] for q in questions if not pool_allowed(
+        repo.with_family(q) if hasattr(repo, "with_family") else q)}
+    revealable = [q for q in questions if q["id"] not in locked and q["id"] not in reserved]
     buckets = {name: [] for name in BUCKETS}
     rows_by_question = {}
     buckets_by_question = {}
@@ -81,6 +86,8 @@ def model_card(repo, node_id, *, drafts=False, can_practice=None, training=None)
             reasons.append("draft_permission")
         if question["id"] in locked:
             reasons.append("exam_locked")
+        if question["id"] in reserved:
+            reasons.append("reserved")
         if _material_missing(repo, question, drafts=drafts):
             reasons.append("missing_material")
         if not is_gradable(question):
@@ -92,7 +99,7 @@ def model_card(repo, node_id, *, drafts=False, can_practice=None, training=None)
             reasons.append("no_verified_strategy")
         for reason in reasons:
             block(reason)
-        base = not {"draft_permission", "exam_locked", "missing_material"} & set(reasons)
+        base = not {"draft_permission", "exam_locked", "missing_material", "reserved"} & set(reasons)
         if base and "label_unreviewed" not in reasons and "ungradable" not in reasons:
             practice["recognition"] += 1
             if has_strategy:

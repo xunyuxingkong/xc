@@ -16,6 +16,7 @@ What this module refuses to do:
 from uuid import uuid4
 
 from .learning.browse import COMPLETENESS_LABELS, slot_number_label
+from .learning.recognition import pool_allowed
 from .learning.structure_comparison import classify_rows
 from .projections import (answer_status_label, is_gradable, public_occurrence,
                           public_question, question_family_key)
@@ -34,6 +35,16 @@ class DrillService:
 
     def _locked(self, question_id):
         return bool(question_id) and not self.can_practice(question_id)
+
+    def _reserved(self, question):
+        """Fail-closed: system-assembled pools (node/strategy drills)
+        never include reserved questions; presenting one would burn
+        its unseen eligibility. Whole-paper / single-slot drills are
+        the user's explicit paper choice and stay exempt, like a
+        formal exam paper."""
+        enriched = self.repo.with_family(question) \
+            if hasattr(self.repo, "with_family") else question
+        return not pool_allowed(enriched)
 
     # ---------- creation ----------
 
@@ -107,7 +118,8 @@ class DrillService:
         def order(item):
             return (item.get("primary_node_id") != node_id, item.get("difficulty") or 9, item["id"])
 
-        questions = [public_question(item) for item in sorted(found, key=order)]
+        questions = [public_question(item) for item in sorted(found, key=order)
+                     if not self._reserved(item)]
         if not questions:
             raise ValueError("这个知识节点下没有可用题目，暂不能组成题集。")
         items = []
@@ -140,7 +152,7 @@ class DrillService:
                     in zip(rows, classify_rows(rows, full)) if bucket == "applicable"}
             if link["id"] not in cache[question["id"]]:
                 continue
-            if question["id"] in seen:
+            if question["id"] in seen or self._reserved(question):
                 continue
             seen.add(question["id"])
             full = self.repo.get("question", question["id"], drafts=drafts) or question
@@ -237,6 +249,11 @@ class DrillService:
             return {**state, "item": item, "question": None, "locked": True,
                     "revision_drift": False}
         question = self.repo.get("question", item["question_id"] or "", drafts=True)
+        if question and state["source_kind"] in ("node", "strategy") \
+                and self._reserved(question):
+            # Set created before the reserved gate: never present it.
+            return {**state, "item": item, "question": None, "locked": True,
+                    "reserved": True, "revision_drift": False}
         if question:
             self.training.record_exposure(
                 question["id"], revision=question.get("revision", 1),

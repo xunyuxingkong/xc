@@ -82,6 +82,37 @@ def prompt(question, materials, candidates):
     }
 
 
+def pool_allowed(question, *, family=None, role=None, allow_reserved=False):
+    """Fail-closed partition gate shared by presentation entries.
+
+    A reserved question must never be presented by teaching or
+    ordinary selection entries (presentation records exposure and
+    would burn its unseen eligibility); only the unseen-retest
+    entry passes allow_reserved=True. A family/role directed pool
+    additionally requires unambiguous single-family membership
+    with every registry entry in exactly that family and role;
+    unknown or multi-family membership is excluded, never guessed."""
+    roles = question.get("partition_roles") or []
+    if "reserved" in roles and not allow_reserved:
+        return False
+    if family is None and role is None:
+        return True
+    families = question.get("partition_families") or []
+    if not roles or len(roles) != len(families):
+        # with_family lists families de-duplicated; pair checks use
+        # the uniform-membership rule below instead of zipping.
+        if not roles or not families:
+            return False
+    if len(set(families)) != 1:
+        return False
+    if family is not None and families[0] != family:
+        return False
+    if role is not None and any(entry != role for entry in roles):
+        return False
+    return True
+
+
+
 class RecognitionService:
     def __init__(self, repository, training, can_practice, *, rng=None):
         self.repo = repository
@@ -186,34 +217,9 @@ class RecognitionService:
             if hasattr(self.repo, "with_family") else question
 
     @staticmethod
-    def pool_allowed(question, *, family=None, role=None):
-        """Fail-closed partition gate for every recognition entry.
-
-        A reserved question must never be presented here (presentation
-        records exposure and would burn its unseen eligibility), in
-        any mode including preview. A family/role directed pool (e.g.
-        the 承上启下 teaching pool) additionally requires unambiguous
-        single-family membership with every registry entry in exactly
-        that family and role; unknown or multi-family membership is
-        excluded, never guessed."""
-        roles = question.get("partition_roles") or []
-        if "reserved" in roles:
-            return False
-        if family is None and role is None:
-            return True
-        families = question.get("partition_families") or []
-        if not roles or len(roles) != len(families):
-            # with_family lists families de-duplicated; pair checks use
-            # the uniform-membership rule below instead of zipping.
-            if not roles or not families:
-                return False
-        if len(set(families)) != 1:
-            return False
-        if family is not None and families[0] != family:
-            return False
-        if role is not None and any(entry != role for entry in roles):
-            return False
-        return True
+    def pool_allowed(question, *, family=None, role=None, allow_reserved=False):
+        return pool_allowed(question, family=family, role=role,
+                            allow_reserved=allow_reserved)
 
     def pool_options(self, module, *, drafts, preview=False):
         """Directed pools available in this module: (family, role, n).

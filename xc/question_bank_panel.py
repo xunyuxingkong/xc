@@ -267,10 +267,23 @@ class QuestionBankPanel(QWidget):
         if not question:
             self.detail.setPlainText('选择左侧题目预览（答案已隐藏）')
             return
-        # Step 2: bank preview presents the stem; register before the
-        # public projection drops family/hash identity fields.
         enriched = self.repo.with_family(question) \
             if hasattr(self.repo, "with_family") else question
+        if "reserved" in (enriched.get("partition_roles") or []):
+            # Fail-closed: bank preview presents the stem and records
+            # exposure, which would burn unseen eligibility. Reserved
+            # questions are only presented by 未见复测.
+            self.start_training.setEnabled(False)
+            self.paper_button.setEnabled(False)
+            self.knowledge_button.setEnabled(False)
+            self.drill_button.setEnabled(False)
+            self.knowledge_id = None
+            self.detail.setPlainText(
+                '保留题：为保护未见复测资格，题库不呈现题面与知识点，'
+                '也不记曝光。保留题只在「未见复测」中呈现。')
+            return
+        # Step 2: bank preview presents the stem; register before the
+        # public projection drops family/hash identity fields.
         self.training.record_exposure(
             question['id'], revision=question.get('revision', 1),
             source="question_bank", root_id=getattr(self.repo, "root_id", None),

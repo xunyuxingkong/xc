@@ -13,6 +13,7 @@ from random import Random
 from ..projections import is_gradable, proven_family_key, public_question, question_family_key
 from .exercises import question_materials
 from .method_comparison import method_comparison
+from .recognition import pool_allowed
 from .structure_comparison import classify_rows
 from .timing import StageTimer, row_timing, unknown_timing
 
@@ -79,6 +80,16 @@ class MethodPracticeService:
     def pending_is_locked(self):
         return self.pending is not None and not self.can_practice(self.pending["question"]["id"])
 
+    def _enriched(self, question):
+        return self.repo.with_family(question) \
+            if hasattr(self.repo, "with_family") else question
+
+    def _pool_allowed(self, question, *, family=None, role=None):
+        """Same fail-closed gate as recognition: reserved never enters
+        teaching/same-method practice; a directed family/role pool
+        (e.g. 承上启下 training) requires unambiguous membership."""
+        return pool_allowed(self._enriched(question), family=family, role=role)
+
     # ---------- verified relations ----------
 
     def _usable(self, link, question, *, drafts):
@@ -126,13 +137,17 @@ class MethodPracticeService:
                 for row in self.repo.question_strategies(question_id, drafts=drafts))
         return [row for row in rows if row and row["link"]["id"] in applicable]
 
-    def strategies(self, module, *, drafts):
-        """Strategies of one module that have at least one usable question."""
+    def strategies(self, module, *, drafts, family=None, role=None):
+        """Strategies of one module that have at least one usable question.
+
+        Reserved questions are never counted; with family/role only the
+        directed pool (e.g. 承上启下 training) is counted."""
         result = []
         for strategy in self.repo.search("strategy", module=module, drafts=drafts, limit=-1):
             rows = self._by_strategy(strategy["id"], drafts=drafts)
             questions = {row["question"]["id"] for row in rows if is_gradable(row["question"])
-                         and self.can_practice(row["question"]["id"])}
+                         and self.can_practice(row["question"]["id"])
+                         and self._pool_allowed(row["question"], family=family, role=role)}
             if not questions:
                 continue
             result.append({"id": strategy["id"], "title": strategy["title"],
@@ -146,6 +161,9 @@ class MethodPracticeService:
         """Verified strategies applicable to one question, preferred first."""
         if not self.can_practice(question_id):
             return []  # strategy titles are target labels for a locked question
+        question = self.repo.get("question", question_id, drafts=drafts)
+        if question is not None and not self._pool_allowed(question):
+            return []  # reserved: strategy titles stay hidden outside unseen retest
         rows = self._by_question(question_id, drafts=drafts)
         rows.sort(key=lambda row: (LINK_ORDER.get(row["link"]["role"], 2),
                                    row["strategy"]["id"],
@@ -167,20 +185,30 @@ class MethodPracticeService:
                         "materials": list(materials.values())}
         return True
 
-    def next_question(self, strategy_id, *, drafts):
-        """Draw one question whose verified relation to this strategy still holds."""
+    def next_question(self, strategy_id, *, drafts, family=None, role=None):
+        """Draw one question whose verified relation to this strategy still holds.
+
+        Reserved questions never enter; a directed family/role pool
+        (e.g. 承上启下 training 5) draws only that pool, never repeats
+        within the session, and returns None when exhausted instead of
+        cycling or falling back to other questions."""
         self.discard()
         strategy = self.repo.get("strategy", strategy_id, drafts=drafts)
         if not strategy:
             raise KeyError(strategy_id)
         rows = self._by_strategy(strategy_id, drafts=drafts)
         candidates = [row for row in rows if is_gradable(row["question"])
-                      and self.can_practice(row["question"]["id"])]
-        seen = self.seen.setdefault(strategy_id, set())
+                      and self.can_practice(row["question"]["id"])
+                      and self._pool_allowed(row["question"], family=family, role=role)]
+        directed = family is not None or role is not None
+        seen = self.seen.setdefault((strategy_id, family, role), set())
         self.rng.shuffle(candidates)
         for row in sorted(candidates, key=lambda item: item["question"]["id"] in seen):
+            if directed and row["question"]["id"] in seen:
+                continue
             question = self.repo.get("question", row["question"]["id"], drafts=drafts)
-            if not question or not self._prepare(question, strategy, row["link"], drafts=drafts):
+            if not question or not self._pool_allowed(question, family=family, role=role) \
+                    or not self._prepare(question, strategy, row["link"], drafts=drafts):
                 continue
             if question["id"] in seen:
                 seen.clear()
@@ -375,8 +403,9 @@ class MethodPracticeService:
         for row in rows:
             question = self.repo.get("question", row["question_id"], drafts=drafts)
             if (not question or question.get("revision", 1) != row["revision"]
-                    or not self.can_practice(question["id"])):
-                continue
+                    or not self.can_practice(question["id"])
+                    or not self._pool_allowed(question)):
+                continue  # never re-present a reserved face in teaching practice
             strategy = (self.repo.get("strategy", row["strategy_id"], drafts=drafts)
                         if row["strategy_id"] else None)
             if not self._prepare(question, strategy, {"id": row["link_id"]}, drafts=drafts):
@@ -411,6 +440,8 @@ class IndependentSelectionService:
         # (elapsed 0 = missing), never reconstructed from wall clock.
         self._stage_timers = {}
         self._presentations = {}  # id -> pending presentation record
+        self._directed_seen = {}  # (module,family,role) -> drawn ids, no repeats
+        self._short_seen = {}  # (module,kind,family,role) -> drawn ids
 
     # ---------- helpers ----------
 
@@ -526,9 +557,45 @@ class IndependentSelectionService:
             raise ValueError("本题属于尚未交卷的模考。")
         return question
 
+    def _pool_allowed(self, question, *, family=None, role=None, allow_reserved=False):
+        enriched = self.repo.with_family(question) \
+            if hasattr(self.repo, "with_family") else question
+        return pool_allowed(enriched, family=family, role=role,
+                            allow_reserved=allow_reserved)
+
+    def pool_options(self, module, *, drafts):
+        """Directed family/role pools for selection practice: (family, role, n).
+
+        Reserved questions are never counted or offered; only labelled
+        gradable questions with strategy relations (the next_session
+        pool) count, so the training pool size matches what can draw."""
+        from .recognition import label_status
+        counts = {}
+        questions = self.repo.search(
+            "question", module=module, drafts=drafts, limit=-1,
+            matches=lambda item: bool(label_status(item) and is_gradable(item)
+                                      and item.get("primary_node_id")))
+        for question in questions:
+            enriched = self.repo.with_family(question) \
+                if hasattr(self.repo, "with_family") else question
+            roles = enriched.get("partition_roles") or []
+            families = enriched.get("partition_families") or []
+            if len(set(families)) != 1 or len(set(roles)) != 1:
+                continue
+            family, role = families[0], roles[0]
+            if role in (None, "reserved"):
+                continue
+            if not pool_allowed(enriched, family=family, role=role):
+                continue
+            if not self._links(question["id"], question.get("revision", 1), drafts=drafts):
+                continue
+            counts[(family, role)] = counts.get((family, role), 0) + 1
+        return tuple(sorted((family, role, n)
+                              for (family, role), n in counts.items()))
+
     # ---------- stage 1: recognition ----------
 
-    def start(self, question_id, *, drafts, unseen=False, cohort_id=None):
+    def start(self, question_id, *, drafts, unseen=False, cohort_id=None, family=None, role=None):
         from uuid import uuid4
 
         from .recognition import candidate_nodes, label_status, prompt as recognition_prompt
@@ -540,6 +607,12 @@ class IndependentSelectionService:
             raise ValueError("本题标签未审核，只能走预览辨型，不进入正式选法统计。")
         if not self.can_practice(question_id):
             raise ValueError("本题属于尚未交卷的模考。")
+        if not self._pool_allowed(question, family=family, role=role,
+                                  allow_reserved=unseen):
+            # Ordinary independent selection must never present a
+            # reserved question (burns unseen eligibility); only the
+            # unseen-retest entry (unseen=True) may draw reserved.
+            raise ValueError("本题为保留题或不在所选题池，普通独立选法不呈现；保留题只走未见复测。")
         if unseen and self.training.unseen_reason(
                 self.repo.with_family(question) if hasattr(self.repo, "with_family")
                 else question, root_id=getattr(self.repo, "root_id", None)) is not None:
@@ -595,15 +668,30 @@ class IndependentSelectionService:
         return {"session_id": session_id, "stage": "recognition", "presented": False, "question_id": question_id,
                 "body": face["body"], "assets": face["assets"], "candidates": face["candidates"]}
 
-    def next_session(self, module, *, drafts, unseen_only=False, cohort_id=None):
-        """Draw one labelled gradable question that has strategy relations."""
+    def next_session(self, module, *, drafts, unseen_only=False, cohort_id=None,
+                     family=None, role=None):
+        """Draw one labelled gradable question that has strategy relations.
+
+        Ordinary selection excludes reserved questions fail-closed;
+        only unseen_only (未见复测) may draw them. A directed
+        family/role pool (e.g. 承上启下 training 5) draws only that
+        pool, never repeats within the session, and returns None when
+        exhausted instead of falling back to other questions."""
         from .recognition import label_status
         questions = self.repo.search("question", module=module, drafts=drafts, limit=-1,
                                      matches=lambda item: bool(label_status(item) and is_gradable(item)
                                                                and item.get("primary_node_id")))
         self.rng.shuffle(questions)
         root_id = getattr(self.repo, "root_id", None)
+        directed = family is not None or role is not None
+        seen = self._directed_seen.setdefault((module, family, role), set()) \
+            if directed and not unseen_only else set()
         for question in questions:
+            if question["id"] in seen:
+                continue
+            if not self._pool_allowed(question, family=family, role=role,
+                                      allow_reserved=unseen_only):
+                continue
             if not self.can_practice(question["id"]):
                 continue
             if unseen_only and self.training.unseen_reason(
@@ -616,9 +704,12 @@ class IndependentSelectionService:
             if not self._links(question["id"], question.get("revision", 1), drafts=drafts):
                 continue
             try:
-                return self.start(question["id"], drafts=drafts, unseen=unseen_only, cohort_id=cohort_id)
+                view = self.start(question["id"], drafts=drafts, unseen=unseen_only,
+                                  cohort_id=cohort_id, family=family, role=role)
             except ValueError:
                 continue
+            seen.add(question["id"])
+            return view
         return None
 
     def _pop_stage_timing(self, session_id):
@@ -994,7 +1085,8 @@ class IndependentSelectionService:
 
     SHORT_KINDS = ("recognition", "conditions", "first_step", "reject_misuse")
 
-    def start_short(self, question_id, kind, *, drafts, reveal="immediate"):
+    def start_short(self, question_id, kind, *, drafts, reveal="immediate",
+                    family=None, role=None):
         """One short judgment only; options never carry the verdict."""
         import json as _json
         from uuid import uuid4
@@ -1012,6 +1104,8 @@ class IndependentSelectionService:
             raise ValueError("本题标签未审核，只能走预览辨型，不进入正式短练统计。")
         if not self.can_practice(question_id):
             raise ValueError("本题属于尚未交卷的模考。")
+        if not self._pool_allowed(question, family=family, role=role):
+            raise ValueError("本题为保留题或不在所选题池，短练不呈现；保留题只走未见复测。")
         group, materials = question_materials(self.repo, question, drafts=drafts)
         if (question.get("group_id") and not group) or any(item is None for item in materials.values()):
             raise ValueError("必要材料缺失。")
@@ -1066,20 +1160,31 @@ class IndependentSelectionService:
                 "body": body, "options": [{"key": item["key"], "label": item["label"]}
                                           for item in options]}
 
-    def next_short(self, module, kind, *, drafts, reveal="immediate"):
+    def next_short(self, module, kind, *, drafts, reveal="immediate",
+                   family=None, role=None):
         from .recognition import label_status
         questions = self.repo.search("question", module=module, drafts=drafts, limit=-1,
                                      matches=lambda item: bool(label_status(item) and is_gradable(item)
                                                                and item.get("primary_node_id")))
         self.rng.shuffle(questions)
+        directed = family is not None or role is not None
+        seen = self._short_seen.setdefault((module, kind, family, role), set()) \
+            if directed else set()
         for question in questions:
+            if question["id"] in seen:
+                continue  # directed pool: never repeat within session
+            if not self._pool_allowed(question, family=family, role=role):
+                continue  # reserved never enters short practice
             if not self.can_practice(question["id"]):
                 continue
             try:
-                return self.start_short(question["id"], kind, drafts=drafts, reveal=reveal)
+                view = self.start_short(question["id"], kind, drafts=drafts,
+                                        reveal=reveal, family=family, role=role)
             except ValueError:
                 continue
-        return None
+            seen.add(question["id"])
+            return view
+        return None  # directed pool exhausted: no fallback, no cycling
 
     def _short_row(self, short_id):
         with self.training._connection() as conn:

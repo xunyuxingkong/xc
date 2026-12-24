@@ -6,6 +6,7 @@ import time
 from collections import Counter
 from uuid import uuid4
 
+from .learning.recognition import pool_allowed
 from .repository import canonical
 from .projections import question_family_key
 from .training import grade, is_gradable, public_question
@@ -266,7 +267,13 @@ class ExamService:
                     and (source_type is None or item['source']['type'] == source_type)
                     and (node_id is None or node_id in [item['primary_node_id'], *item['related_node_ids']])
                     and is_gradable(item)
-                    and item['id'] not in attempted}
+                    and item['id'] not in attempted
+                    # Custom assembly is a system-drawn pool: reserved
+                    # questions never enter (would burn unseen
+                    # eligibility). A formal whole-paper exam is the
+                    # user's explicit paper choice and stays exempt.
+                    and pool_allowed(self.repo.with_family(item)
+                                     if hasattr(self.repo, 'with_family') else item)}
             groups, batches = set(), []
             for qid in sorted(pool):
                 question = pool[qid]

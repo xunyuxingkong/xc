@@ -1,6 +1,7 @@
 """Validated Vault snapshots and a disposable SQLite index."""
 import hashlib
 import json
+import os
 import sqlite3
 import threading
 from contextlib import closing
@@ -53,6 +54,10 @@ class Repository:
         self._validator = None
         self._links_cache = {}
         self._links_lock = threading.Lock()
+        self._schema_identity = None
+        self._schema_lock = threading.Lock()
+        self._snapshot_cache = None
+        self._snapshot_lock = threading.Lock()
         self._family_map = None
         self._partition_map = None
 
@@ -126,57 +131,88 @@ class Repository:
             enriched["family_id"] = families[0]
         return enriched
 
+    def _database_identity(self):
+        try:
+            stat = os.stat(self.database)
+        except OSError:
+            return None
+        return (str(self.database), stat.st_dev, stat.st_ino)
+
     def _connect(self):
         self.database.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(self.database, timeout=15)
         try:
             conn.row_factory = sqlite3.Row
-            conn.execute("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-            conn.execute("""CREATE TABLE IF NOT EXISTS entries (
-                kind TEXT NOT NULL, id TEXT NOT NULL, module TEXT, status TEXT, title TEXT NOT NULL,
-                content TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(kind, id))""")
-            conn.execute("CREATE INDEX IF NOT EXISTS entries_filter ON entries(kind, module, status)")
-            # Derived projections for paper slots, analyses, strategies and variations.
-            # They are rewritten inside the same transaction as `entries`, so a reader
-            # never mixes two revisions.
-            conn.execute("""CREATE TABLE IF NOT EXISTS paper_occurrences (
-                paper_id TEXT NOT NULL, ordinal INTEGER NOT NULL, slot_key TEXT NOT NULL,
-                occurrence_id TEXT NOT NULL, question_id TEXT, question_revision INTEGER,
-                module TEXT, completeness TEXT, status TEXT, payload TEXT NOT NULL,
-                PRIMARY KEY(paper_id, ordinal))""")
-            conn.execute("CREATE INDEX IF NOT EXISTS paper_occurrences_question ON paper_occurrences(question_id)")
-            conn.execute("""CREATE TABLE IF NOT EXISTS analysis_index (
-                question_id TEXT NOT NULL, analysis_id TEXT NOT NULL, question_revision INTEGER NOT NULL,
-                solution_key TEXT NOT NULL, role TEXT, status TEXT, payload TEXT NOT NULL,
-                PRIMARY KEY(question_id, analysis_id))""")
-            # P0-03: one question/revision/strategy may carry several
-            # relations (preferred for one solution, rejected for another,
-            # or a conflicting pair), so the derived key is the link id --
-            # never (question_id, strategy_id), which collapsed them.
-            conn.execute("""CREATE TABLE IF NOT EXISTS question_strategy_index (
-                link_id TEXT NOT NULL, question_id TEXT NOT NULL, strategy_id TEXT NOT NULL,
-                question_revision INTEGER NOT NULL,
-                solution_key TEXT, role TEXT, applicability TEXT, verification TEXT, status TEXT,
-                payload TEXT NOT NULL, PRIMARY KEY(link_id))""")
-            self._migrate_strategy_index(conn)
-            conn.execute("CREATE INDEX IF NOT EXISTS question_strategy_by_strategy ON question_strategy_index(strategy_id, role)")
-            conn.execute("CREATE INDEX IF NOT EXISTS question_strategy_by_question ON question_strategy_index(question_id, strategy_id)")
-            conn.execute("""CREATE TABLE IF NOT EXISTS variation_members (
-                group_id TEXT NOT NULL, member_kind TEXT NOT NULL, member_id TEXT NOT NULL,
-                relation TEXT NOT NULL, PRIMARY KEY(group_id, member_kind, member_id))""")
-            conn.execute("CREATE INDEX IF NOT EXISTS variation_members_member ON variation_members(member_kind, member_id)")
-            try:
-                conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(kind UNINDEXED, id UNINDEXED, content, tokenize='trigram')")
-                conn.execute("CREATE TRIGGER IF NOT EXISTS search_insert AFTER INSERT ON entries BEGIN INSERT INTO search_fts VALUES (new.kind, new.id, new.content); END")
-                conn.execute("CREATE TRIGGER IF NOT EXISTS search_delete AFTER DELETE ON entries BEGIN DELETE FROM search_fts WHERE kind = old.kind AND id = old.id; END")
-                conn.execute("CREATE TRIGGER IF NOT EXISTS search_update AFTER UPDATE ON entries BEGIN DELETE FROM search_fts WHERE kind = old.kind AND id = old.id; INSERT INTO search_fts VALUES (new.kind, new.id, new.content); END")
-            except sqlite3.OperationalError as error:
-                if not any(term in str(error) for term in ("no such tokenizer", "no such module")):
-                    raise
+            # Fast path: once this process has created/verified the schema
+            # for this exact index file, connecting must stay read-only.
+            # CREATE INDEX/TRIGGER IF NOT EXISTS still takes a write lock,
+            # so running the DDL on every UI query froze clicks for the
+            # whole background refresh transaction (15s busy timeout).
+            # The sqlite_master probe is a plain read and also catches a
+            # replaced/emptied file that happens to reuse the identity.
+            if self._schema_identity is not None \
+                    and self._schema_identity == self._database_identity() \
+                    and conn.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='entries'"
+                    ).fetchone():
+                return conn
+            with self._schema_lock:
+                if self._schema_identity is not None \
+                        and self._schema_identity == self._database_identity() \
+                        and conn.execute(
+                            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='entries'"
+                        ).fetchone():
+                    return conn
+                self._ensure_schema(conn)
+                self._schema_identity = self._database_identity()
             return conn
         except BaseException:
             conn.close()
             raise
+
+    def _ensure_schema(self, conn):
+        conn.execute("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        conn.execute("""CREATE TABLE IF NOT EXISTS entries (
+            kind TEXT NOT NULL, id TEXT NOT NULL, module TEXT, status TEXT, title TEXT NOT NULL,
+            content TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(kind, id))""")
+        conn.execute("CREATE INDEX IF NOT EXISTS entries_filter ON entries(kind, module, status)")
+        # Derived projections for paper slots, analyses, strategies and variations.
+        # They are rewritten inside the same transaction as `entries`, so a reader
+        # never mixes two revisions.
+        conn.execute("""CREATE TABLE IF NOT EXISTS paper_occurrences (
+            paper_id TEXT NOT NULL, ordinal INTEGER NOT NULL, slot_key TEXT NOT NULL,
+            occurrence_id TEXT NOT NULL, question_id TEXT, question_revision INTEGER,
+            module TEXT, completeness TEXT, status TEXT, payload TEXT NOT NULL,
+            PRIMARY KEY(paper_id, ordinal))""")
+        conn.execute("CREATE INDEX IF NOT EXISTS paper_occurrences_question ON paper_occurrences(question_id)")
+        conn.execute("""CREATE TABLE IF NOT EXISTS analysis_index (
+            question_id TEXT NOT NULL, analysis_id TEXT NOT NULL, question_revision INTEGER NOT NULL,
+            solution_key TEXT NOT NULL, role TEXT, status TEXT, payload TEXT NOT NULL,
+            PRIMARY KEY(question_id, analysis_id))""")
+        # P0-03: one question/revision/strategy may carry several
+        # relations (preferred for one solution, rejected for another,
+        # or a conflicting pair), so the derived key is the link id --
+        # never (question_id, strategy_id), which collapsed them.
+        conn.execute("""CREATE TABLE IF NOT EXISTS question_strategy_index (
+            link_id TEXT NOT NULL, question_id TEXT NOT NULL, strategy_id TEXT NOT NULL,
+            question_revision INTEGER NOT NULL,
+            solution_key TEXT, role TEXT, applicability TEXT, verification TEXT, status TEXT,
+            payload TEXT NOT NULL, PRIMARY KEY(link_id))""")
+        self._migrate_strategy_index(conn)
+        conn.execute("CREATE INDEX IF NOT EXISTS question_strategy_by_strategy ON question_strategy_index(strategy_id, role)")
+        conn.execute("CREATE INDEX IF NOT EXISTS question_strategy_by_question ON question_strategy_index(question_id, strategy_id)")
+        conn.execute("""CREATE TABLE IF NOT EXISTS variation_members (
+            group_id TEXT NOT NULL, member_kind TEXT NOT NULL, member_id TEXT NOT NULL,
+            relation TEXT NOT NULL, PRIMARY KEY(group_id, member_kind, member_id))""")
+        conn.execute("CREATE INDEX IF NOT EXISTS variation_members_member ON variation_members(member_kind, member_id)")
+        try:
+            conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(kind UNINDEXED, id UNINDEXED, content, tokenize='trigram')")
+            conn.execute("CREATE TRIGGER IF NOT EXISTS search_insert AFTER INSERT ON entries BEGIN INSERT INTO search_fts VALUES (new.kind, new.id, new.content); END")
+            conn.execute("CREATE TRIGGER IF NOT EXISTS search_delete AFTER DELETE ON entries BEGIN DELETE FROM search_fts WHERE kind = old.kind AND id = old.id; END")
+            conn.execute("CREATE TRIGGER IF NOT EXISTS search_update AFTER UPDATE ON entries BEGIN DELETE FROM search_fts WHERE kind = old.kind AND id = old.id; INSERT INTO search_fts VALUES (new.kind, new.id, new.content); END")
+        except sqlite3.OperationalError as error:
+            if not any(term in str(error) for term in ("no such tokenizer", "no such module")):
+                raise
 
     @staticmethod
     def _migrate_strategy_index(conn):
@@ -364,13 +400,15 @@ class Repository:
                         content = " ".join([rid, item["question_id"], item["solution_key"], item["role"]])
                     entries[kind, rid] = (item.get("module"), item.get("status"), title, content, canonical(item))
             derived = self._derived_rows(result)
+            # No source re-hash inside the write transaction: the check
+            # above already ran outside the lock, and re-reading every
+            # source file while holding BEGIN IMMEDIATE blocked all UI
+            # queries behind it. A source edited in the remaining window
+            # simply makes the stored fingerprint stale, which the next
+            # refresh detects and repairs; the committed snapshot itself
+            # is one consistent validated revision.
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
-                try:
-                    if self.source_fingerprint() != fingerprint:
-                        return IndexStatus(self._meta(conn, "revision", 0), False, ("源文件正在修改，请稍后重试。",))
-                except (OSError, ValueError) as exc:
-                    return IndexStatus(self._meta(conn, "revision", 0), False, (str(exc),))
                 revision = self._meta(conn, "revision", 0) if self._ours(conn) else 0
                 if not full and self._ours(conn) and self._meta(conn, "fingerprint") == fingerprint and self._meta(conn, "projection_version") == PROJECTION_VERSION:
                     return IndexStatus(revision, False)
@@ -397,12 +435,26 @@ class Repository:
             return IndexStatus(revision + 1, True)
 
     def learning_snapshot(self):
-        """Read one index revision for all learning projections."""
+        """Read one index revision for all learning projections.
+
+        Cached by (revision, fingerprint) like the knowledge-links index:
+        loading parses every node/question payload, which on the formal
+        root is thousands of JSON documents, and callers ask on ordinary
+        clicks (module switch, search keystroke, home tab). Callers treat
+        the snapshot as read-only; a new revision replaces the cache.
+        """
         with closing(self._connect()) as conn:
             conn.execute("BEGIN")
             if not self._ours(conn):
                 return 0, [], {}, {}
             revision = self._meta(conn, "revision", 0)
+            fingerprint = self._meta(conn, "fingerprint")
+            key = (revision, fingerprint)
+            if fingerprint is not None:
+                with self._snapshot_lock:
+                    cached = self._snapshot_cache
+                if cached is not None and cached[0] == key:
+                    return cached[1]
             tree = self._meta(conn, "taxonomy", [])
             entries = {}
             for row in conn.execute(
@@ -410,7 +462,11 @@ class Repository:
                 "('node','question','curriculum','comparison','demo') ORDER BY id"
             ):
                 entries.setdefault(row["kind"], []).append(json.loads(row["payload"]))
-            return revision, tree, entries, self._meta(conn, "redirects", {})
+            snapshot = (revision, tree, entries, self._meta(conn, "redirects", {}))
+            if fingerprint is not None:
+                with self._snapshot_lock:
+                    self._snapshot_cache = (key, snapshot)
+            return snapshot
 
     def tree(self):
         with closing(self._connect()) as conn:

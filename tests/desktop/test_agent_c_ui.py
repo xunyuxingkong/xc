@@ -264,7 +264,7 @@ class PauseWiringTests(unittest.TestCase):
             stage_timing=lambda sid: {"active_ms": 1000, "paused_ms": 0,
                                       "unavailable_ms": 0,
                                       "timing_status": "measured"})
-        fake_service = NS(strategies=lambda module, drafts: [],
+        fake_service = NS(strategies=lambda module, drafts, **_pool: [],
                           pending_is_locked=lambda: False,
                           discard=lambda: None,
                           unfinished=lambda drafts: None)

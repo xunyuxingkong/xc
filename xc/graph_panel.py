@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import replace
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QComboBox, QFrame, QGraphicsSimpleTextItem, QGraphicsView, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit,
@@ -79,7 +79,13 @@ class GraphPanel(QWidget):
         self.can_reveal = can_reveal
         self.search = QLineEdit()
         self.search.setPlaceholderText('搜索知识点')
-        self.search.textChanged.connect(self.reload)
+        # Debounce: rebuilding the node list and graph per keystroke made
+        # typing (and the clicks queued behind it) stutter.
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.setInterval(180)
+        self._search_timer.timeout.connect(self.reload)
+        self.search.textChanged.connect(lambda *_: self._search_timer.start())
         self.nodes = QListWidget()
         self.nodes.currentItemChanged.connect(self.show_graph)
         left = QFrame()
@@ -209,7 +215,7 @@ class GraphPanel(QWidget):
         else:
             query = self.search.text().strip().casefold()
             nodes = [node for node in self.snapshot.nodes(self.scope)
-                     if query in (node['meta']['id'] + ' ' + node['meta']['title'] + ' ' + node['body']).casefold()]
+                     if not query or query in self.snapshot.node_search_text(node)]
         for node in nodes:
             meta = node['meta']
             label = meta['title'] + (' · 待审核' if meta['status'] != 'published' else '')

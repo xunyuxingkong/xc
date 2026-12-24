@@ -11,9 +11,9 @@ SCOPE_ROLE = ROLE + 1
 def populate(tree, snapshot, scope, available, textbooks, searched):
     items = {}
 
-    def row(parent, title, child_scope, key, enabled=True):
+    def row(parent, title, child_scope, key, enabled=True, tooltip=None):
         item = QTreeWidgetItem([title])
-        item.setToolTip(0, title + ("\n" + child_scope.node_id if child_scope.node_id else ""))
+        item.setToolTip(0, tooltip or title + ("\n" + child_scope.node_id if child_scope.node_id else ""))
         item.setData(0, SCOPE_ROLE, child_scope)
         if child_scope.node_id and enabled:
             item.setData(0, ROLE, child_scope.node_id)
@@ -27,8 +27,13 @@ def populate(tree, snapshot, scope, available, textbooks, searched):
         enabled = key in available
         if enabled or (status == "candidate" and scope.drafts and not searched):
             suffix = {"published": "", "candidate": " · 候选"}.get(status, " · 待审核")
+            # A candidate is a taxonomy placeholder with no readable node
+            # yet, so it is disabled by design -- say so, otherwise the
+            # greyed row reads as a frozen click.
+            tooltip = (f"{title} · 候选\n尚无可读教材内容，暂不可打开；不是界面卡死。"
+                       if not enabled and status == "candidate" else None)
             row(parent, title + suffix, replace(child_scope, node_id=key),
-                (child_scope.chapter_id, key), enabled)
+                (child_scope.chapter_id, key), enabled, tooltip)
 
     module = next((entry for entry in snapshot.taxonomy if entry["id"] == scope.module), None)
     if module is None:
