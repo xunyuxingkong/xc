@@ -7,8 +7,9 @@
 
 ## 基线
 
-- 代码基线：`main@679c5dc` 之上 2026-12-24 冻结8+ENG-03
-  真人裁定批 K6-ZT-377 G4 导入（本提交）；
+- 代码基线：`main@5fdbd830` 之上 2026-12-24 索引阻塞修正
+  K6-ZT-378~382 G4 原地替换完成（本提交，报告见
+  `docs/reports/integration/G4-378-382-20261224.md`）；
   设计基线 `cebe1ee`，产品执行版 v5.2.1，数据契约 G1-D1-R7。
   扩样暂停（366 已建未导入，不启动新族）；partial 待消化已清零。
 - 公开树口径：492 分类、167 知识节点、138 公式、14 通用方法、
@@ -16,9 +17,13 @@
   （扩套 K6-ZT-110~117 收官）、occurrences 7,575、
   questions 7,584（imported 7,572 + original 基线 12）+
   variation 自编反例 9 题 draft = 7,593、assets 869、
-  analyses 7,188（7,179 + 保留题密封三解 9；K6-ZT-367~372
-  报告沿用发布前基线写 7,179，以本行与首批发布报告为准，
-  历史报告不改写）、unclassified 256、strategies 168、
+  analyses 6,882（378 asset 去重 970→869、379 analyses
+  删306改名207 后 7,188→6,882，唯一 id=唯一键；380 节点
+  反向引用补16、381 source_ref 78 改 canonical+3 variation
+  original、382 策略反例 2 悬空改正式 ID；客户端索引
+  2026-12-24 12:48 CST 已重建，index.sqlite3 46.7→129.6MB，
+  desktop.log 最后 Invalid 12:47:46 后零新错误）、
+  unclassified 256、strategies 168、
   strategy_links 2,873（partial 消化 367~375 共 +455）、
   materials/groups 265/265；published 题目18/解析54/策略1
   （承上启下首批，七维全PASS用户授权），
@@ -92,8 +97,9 @@
 ## 阻塞与下一步
 
 - 内容批次至 365、扩套 110~117、partial 消化 367~375、
-  taxonomy revision 376、裁定批 377 已导入（papers 64/64，
-  strategies 168，links 2,873，analyses 7,188，正式资格 3）。
+  taxonomy revision 376、裁定批 377 已导入，索引阻塞修正
+  378~382 已 G4（papers 64/64，strategies 168，links 2,873，
+  analyses 6,882，asset 869，索引已刷新，正式资格 3）。
   首批发布已完成；余真人门槛仅 Windows 实机 24 项、真实闭环
   作答，均 NOT_RUN，待用户在 PC 前执行。实机验收清单已
   自动化：`engineering.cli acceptance init/verify` 按清单
